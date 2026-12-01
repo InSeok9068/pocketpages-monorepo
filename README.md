@@ -62,34 +62,9 @@
 
 ## 순수 JS 라이브러리 후보 (백엔드) - PocketBase JSVM
 
-| 라이브러리          | 용도                                               | 번들러 필요 |
-| ------------------- | -------------------------------------------------- | ----------- |
-| `fflate`            | ZIP/EPUB 압축 해제, 바이너리 압축 데이터 처리      | X           |
-| `fast-xml-parser`   | EPUB 내부 XML, OPF, container.xml 같은 구조 파싱   | X           |
-| `xlsx`              | XLSX 시트·행·열·셀 데이터 읽기 (수식·서식 제외)    | X           |
-| `papaparse`         | CSV 파싱, CSV 확장자 파일 업로드/가져오기 처리     | X           |
-| `node-html-parser`  | HTML 파싱, 본문/메타 추출, 간단한 DOM 탐색         | X           |
-| `html-to-text`      | HTML을 구조 있는 텍스트로 변환, 본문 분석 전처리   | O           |
-| `linkify-it`        | 본문 URL 탐지, 링크 후보 추출                      | X           |
-| `sentence-splitter` | 문장 단위 분리, 텍스트 후처리                      | X           |
-| `he`                | HTML entity 인코딩/디코딩                          | X           |
-| `fuse.js`           | 클라이언트/서버 간단 검색, 퍼지 매칭               | X           |
-| `dayjs`             | 날짜 포맷, 표시용 문자열 처리, 간단한 날짜 계산    | X           |
-| `slugify`           | slug 문자열 생성, URL 친화적인 식별자 변환         | X           |
-| `lodash`            | 배열/객체/문자열 처리를 위한 범용 JS 유틸리티      | X           |
-| `validator`         | 이메일, URL, 숫자/문자열 같은 문자열 단위 검증     | X           |
-| `qs`                | 중첩 query string 파싱, 배열/객체 형태 쿼리 직렬화 | X           |
-| `zod`               | form/body/query 입력값 런타임 검증                 | X           |
+[PocketBase JSVM 라이브러리 호환성](.docs/pocketbase-jsvm-libraries.md)에 검증 버전, 실제 `require()` 경로, 사용 가능한 기능과 주의점을 정리합니다.
 
-- 현재 실측 기준으로 번들러가 필요했던 케이스는 `html-to-text`만 확인됨
-- `xlsx`: JSVM에서는 `require('xlsx/dist/xlsx.mini.min.js')` 사용
-- `qs`: PocketBase JSVM에서는 `6.9.7` exact pin + `require('qs')` 기준으로 사용
-- `lodash`: 전체 import보다 메서드별 경로 import 방식(`per-method import`) 권장
-  ```js
-  const get = require('lodash/get')
-  const debounce = require('lodash/debounce')
-  const isEmpty = require('lodash/isEmpty')
-  ```
+순수 JS로 구현됐다고 해서 모든 기능이 JSVM에서 동작하는 것은 아닙니다. 패키지 버전·배포 엔트리와 실제 사용할 기능을 함께 확인합니다.
 
 ---
 
