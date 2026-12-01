@@ -4,16 +4,23 @@
 
 ## 한눈에 보기
 
-| 구분                        | 라이브러리                                          | 사용 기준                                                         |
-| --------------------------- | --------------------------------------------------- | ----------------------------------------------------------------- |
-| 기존 코드 재사용            | `fflate`, `fast-xml-parser`, `he`, `dayjs`          | EPUB 처리는 Booklog 코드, 업무 날짜는 `dateutil.js` 참고          |
-| 기존 번들 유지              | `html-to-text@9.0.5`                                | 직접 호출도 통과했지만 Booklog는 기존 번들 사용                   |
-| 경로 지정                   | `qs@6.17.1`                                         | `require('qs/dist/qs.js')` 사용. 과거 `6.9.7`은 신규 도입 제외    |
-| 버전 고정                   | `node-html-parser@7.0.2`                            | HTML 파싱·탐색 통과. `9.0.7`은 `atob`가 없어 로딩 실패            |
-| 사용 범위 제한              | `lodash`, `rrule`                                   | `lodash/get`은 통과, `debounce`는 실패. `rrule`은 UTC만 사용      |
-| 외부 업로드에 사용하지 않음 | `xlsx`                                              | npm `0.18.5`는 보안 공지 영향, 공식 CDN `0.20.3` mini는 로딩 실패 |
-| 신규 도입 우선 후보         | `decimal.js`, `jmespath`, `simple-statistics`       | 정밀 연산·JSON 검색·기본 통계 통과                                |
-| 수정 버전 재검증 완료       | `markdown-it@14.3.3`, `diff@8.0.4`, `js-yaml@4.3.2` | Markdown 렌더링·동기 텍스트 비교·YAML 파싱 통과                   |
+JSVM 검증 대상 26개를 모두 정리했다. 정확한 버전과 호출 경로는 아래 상세 표를 참고한다.
+
+| 구분                        | 라이브러리                                              | 사용 기준                                                                |
+| --------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 기존 코드 재사용            | `fflate`, `fast-xml-parser`, `he`, `dayjs`              | EPUB 처리는 Booklog 코드, 업무 날짜는 `dateutil.js` 참고                 |
+| 기존 번들 유지              | `html-to-text@9.0.5`                                    | 직접 호출도 통과했지만 Booklog는 기존 번들 사용                          |
+| 입력값 검증                 | `zod@4.6.7`, `validator@13.15.35`                       | 객체 검증은 동기 `safeParse`, 이메일 형식은 `validator/lib/isEmail` 통과 |
+| 경로 지정                   | `qs@6.17.1`                                             | `require('qs/dist/qs.js')` 사용. 과거 `6.9.7`은 신규 도입 제외           |
+| 버전 고정                   | `node-html-parser@7.0.2`                                | HTML 파싱·탐색 통과. `9.0.7`은 `atob`가 없어 로딩 실패                   |
+| 사용 범위 제한              | `lodash`, `rrule`                                       | `lodash/get`은 통과, `debounce`는 실패. `rrule`은 UTC만 사용             |
+| 외부 업로드에 사용하지 않음 | `xlsx`                                                  | npm `0.18.5`는 보안 공지 영향, 공식 CDN `0.20.3` mini는 로딩 실패        |
+| 신규 도입 우선 후보         | `decimal.js`, `jmespath`, `simple-statistics`           | 정밀 연산·JSON 검색·기본 통계 통과                                       |
+| 수정 버전 재검증 완료       | `markdown-it@14.3.3`, `diff@8.0.4`, `js-yaml@4.3.2`     | Markdown 렌더링·동기 텍스트 비교·YAML 파싱 통과                          |
+| CSV 파싱                    | `papaparse`                                             | 디코딩된 CSV 문자열의 동기 파싱 통과                                     |
+| 텍스트 처리·검색            | `linkify-it`, `sentence-splitter`, `fuse.js`, `slugify` | URL 탐지·영어 문장 분리·동기 퍼지 검색·슬러그 생성 통과                  |
+| 규칙 평가·데이터 변경       | `json-logic-js`, `fast-json-patch`                      | 숫자 비교 규칙 평가·동기 JSON 패치 적용 통과                             |
+| QR 코드                     | `qrcode-generator`                                      | ASCII 입력의 SVG 생성 통과. 한글은 UTF-8 변환과 스캔 확인 필요           |
 
 ## 이 문서에서 말하는 Pure JS
 
