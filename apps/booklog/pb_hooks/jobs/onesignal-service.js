@@ -4,7 +4,7 @@ const { createOneSignalClient } = require('@pocketpages/onesignal')
  * OneSignal로 푸시 메시지를 보냅니다.
  *
  * @param {types.BooklogOneSignalPushInput} input 푸시 발송 입력값
- * @returns {types.BooklogOneSignalResponse} OneSignal 응답 json
+ * @returns {types.BooklogOneSignalResponse} OneSignal 응답 json. 받을 기기가 없으면 `skipReason`이 붙은 오류를 던집니다
  */
 function sendPushNotification(input) {
   /** @type {types.BooklogOneSignalPushInput} */
@@ -61,6 +61,10 @@ function sendPushNotification(input) {
       'notificationId',
       result.notificationId
     )
+
+  if (result.noSubscribedRecipients) {
+    throw Object.assign(new Error('OneSignal 알림을 받을 기기가 없습니다.'), { skipReason: 'no_subscribed_device' })
+  }
 
   if (!result.ok) {
     throw new Error('OneSignal 푸시 발송에 실패했습니다. status=' + result.statusCode + ' error=' + result.errorMessage)

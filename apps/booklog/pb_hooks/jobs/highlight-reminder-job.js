@@ -387,9 +387,11 @@ function run() {
           userId: String(settingsRecord.get('user_id') || '').trim(),
           notificationKey: NOTIFICATION_KEY,
           channel: PUSH_CHANNEL,
-          sendStatus: 'failed',
+          sendStatus: exception && exception.skipReason ? 'skipped' : 'failed',
           dedupeKey: '',
-          errorMessage: String(exception && exception.message ? exception.message : exception),
+          errorMessage:
+            (exception && exception.skipReason)
+            || String(exception && exception.message ? exception.message : exception),
           sentAt: pushSendLogService.getTodayDateText(),
         })
       } catch (logException) {

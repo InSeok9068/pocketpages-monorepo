@@ -60,12 +60,22 @@ function getResponseErrors(responseJson) {
 }
 
 /**
+ * OneSignal 오류 값을 기록용 문자열로 바꿉니다.
+ * @param {unknown} value 오류 값입니다.
+ * @returns {string} 오류 문자열입니다.
+ */
+function errorText(value) {
+  if (value && typeof value === 'object') return JSON.stringify(value)
+  return cleanText(value)
+}
+
+/**
  * 수신 가능한 구독자가 없다는 오류인지 판단합니다.
  * @param {unknown} value 오류 값입니다.
  * @returns {boolean} 수신자 없음이면 true입니다.
  */
 function isNoSubscribedRecipientsMessage(value) {
-  return cleanText(value).indexOf('All included players are not subscribed') >= 0
+  return errorText(value).indexOf('All included players are not subscribed') >= 0
 }
 
 /**
@@ -84,7 +94,7 @@ function buildResult(args) {
   const httpOk = statusCode >= 200 && statusCode < 300
   const noSubscribedRecipients = httpOk && !notificationId
   const ok = httpOk && !!notificationId && errors.length === 0
-  const firstError = errors.length > 0 ? cleanText(errors[0]) : ''
+  const firstError = errors.length > 0 ? errorText(errors[0]) : ''
   const errorMessage = cleanText(args.errorMessage || firstError || responseJson.error || responseJson.message || '')
 
   return {

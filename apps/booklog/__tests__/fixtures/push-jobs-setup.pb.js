@@ -129,6 +129,12 @@ routerAdd('POST', '/_test/push/fail', function (event) {
   return event.json(200, { ok: true })
 })
 
+routerAdd('POST', '/_test/push/no-device', function (event) {
+  const users = String(event.request.url.query().get('users') || '')
+  $app.store().set('test:push:noDeviceFor', users ? users.split(',') : [])
+  return event.json(200, { ok: true })
+})
+
 // 며칠이 지난 상황을 만들려고, 보낸 기록의 날짜와 중복 방지 키를 함께 과거로 옮깁니다.
 routerAdd('POST', '/_test/push/backdate', function (event) {
   const { dateutil } = require('@pocketpages/utils')

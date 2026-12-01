@@ -158,12 +158,19 @@ test('Highlight reminders prefer a quote not sent in the last week and never rep
 
 test('The weekly nudge goes once a week only to readers with no reading this week', async () => {
   const key = 'weekly_reading_nudge'
+  await call('/_test/push/no-device?users=weekuser0000004')
 
   const first = await run('weekly')
   assert.equal(first.matchedUserCount, 3, 'readers who turned the nudge off are not considered')
   let current = await state()
   assert.equal(attemptsFor(current, 'weekuser0000001').length, 1)
   assert.equal(attemptsFor(current, 'weekuser0000004').length, 1, 'reading last week does not count for this week')
+  assert.deepEqual(
+    logsFor(current, 'weekuser0000004', key).map((log) => [log.status, log.reason]),
+    [['skipped', 'no_subscribed_device']],
+    'a reader with no push device is skipped, not recorded as a failed delivery'
+  )
+  await call('/_test/push/no-device?users=')
   assert.equal(attemptsFor(current, 'weekuser0000002').length, 0)
   assert.equal(lastReason(current, 'weekuser0000002', key), 'has_weekly_reading_session')
   assert.equal(attemptsFor(current, 'weekuser0000003').length, 0)
@@ -173,6 +180,12 @@ test('The weekly nudge goes once a week only to readers with no reading this wee
   await run('weekly')
   current = await state()
   assert.equal(attemptsFor(current, 'weekuser0000001').length, 1, 'no second nudge in the same week')
+  assert.equal(
+    attemptsFor(current, 'weekuser0000004').length,
+    2,
+    'a skipped reader is tried again once a device exists'
+  )
+  assert.equal(logsFor(current, 'weekuser0000004', key).at(-1).status, 'sent')
   assert.equal(lastReason(current, 'weekuser0000001', key), 'already_sent_this_week')
 })
 
