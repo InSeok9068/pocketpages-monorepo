@@ -3,22 +3,16 @@ name: Release PocketHost
 on:
   push:
     branches:
-      - 'release/mom-calendar'
+      - 'release/workout'
   workflow_dispatch:
 
 concurrency:
-  group: mom-calendar-pockethost
+  group: workout-pockethost
   cancel-in-progress: true
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-
-    env:
-      PHIO_HOME: /tmp/phio
-      PHIO_INSTANCE_NAME: ${{ secrets.PHIO_INSTANCE_NAME }}
-      PHIO_PASSWORD: ${{ secrets.PHIO_PASSWORD }}
-      PHIO_USERNAME: ${{ secrets.PHIO_USERNAME }}
 
     steps:
       - name: Checkout
@@ -48,52 +42,38 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
 
-      - name: Install PHIO
-        run: npm i -g tsx phio@0.4.0
+      - name: Install PocketHost CLI
+        shell: bash
+        run: curl -fsSL https://pockethost.io/install.sh | POCKETHOST_VERSION=v5.0.0-alpha.12 sh
 
-      - name: Install Mom Calendar runtime dependencies
-        working-directory: apps/mom-calendar
-        run: npm ci --omit=dev
-
-      - name: Restore PHIO deploy key
-        env:
-          PHIO_DEPLOY_KEY_B64: ${{ secrets.PHIO_DEPLOY_KEY_B64 }}
+      - name: Install Workout runtime dependencies
+        working-directory: apps/workout
         run: |
-          if [ -z "$PHIO_DEPLOY_KEY_B64" ]; then
-            echo "Missing GitHub secret: PHIO_DEPLOY_KEY_B64"
-            exit 1
-          fi
+          npm ci --no-audit --no-fund
+          npm prune --omit=dev --no-audit --no-fund
 
-          mkdir -p "$PHIO_HOME"
-          printf '%s' "$PHIO_DEPLOY_KEY_B64" | base64 -d > "$PHIO_HOME/phio_deploy_ed25519"
-          chmod 600 "$PHIO_HOME/phio_deploy_ed25519"
-          ssh-keygen -y -f "$PHIO_HOME/phio_deploy_ed25519" > "$PHIO_HOME/phio_deploy_ed25519.pub"
-
-      - name: Check PHIO account
-        working-directory: apps/mom-calendar
-        run: phio info
+      - name: Prepare shared runtime dependencies
+        run: |
+          npm ci --prefix packages/utils --omit=dev --no-audit --no-fund
+          # 배포 CLI가 공용 패키지와 하위 의존성을 실파일에서 읽도록 한다.
+          unlink apps/workout/node_modules/@pocketpages/utils
+          cp -R packages/utils apps/workout/node_modules/@pocketpages/utils
 
       - name: Deploy to PocketHost
-        working-directory: apps/mom-calendar
-        run: phio deploy
-
-      - name: Upload runtime node_modules
-        working-directory: apps/mom-calendar
+        working-directory: apps/workout
+        env:
+          POCKETHOST_INSTANCE_URL: ${{ vars.POCKETHOST_INSTANCE_URL }}
+          POCKETHOST_TOKEN: ${{ secrets.POCKETHOST_TOKEN }}
         run: |
-          cat > "$RUNNER_TEMP/phio-node-modules.sftp" <<EOF
-          cd $PHIO_INSTANCE_NAME
-          -mkdir node_modules
-          put -r node_modules
-          put pb_hooks/pocketpages.pb.js pb_hooks/pocketpages.pb.js
-          bye
-          EOF
-
-          sftp \
-            -o StrictHostKeyChecking=no \
-            -i "$PHIO_HOME/phio_deploy_ed25519" \
-            -P 2222 \
-            -b "$RUNNER_TEMP/phio-node-modules.sftp" \
-            "$PHIO_USERNAME@ftp.pockethost.io"
+          if [ -z "$POCKETHOST_INSTANCE_URL" ]; then
+            echo "Missing GitHub variable: POCKETHOST_INSTANCE_URL"
+            exit 1
+          fi
+          if [ -z "$POCKETHOST_TOKEN" ]; then
+            echo "Missing GitHub secret: POCKETHOST_TOKEN"
+            exit 1
+          fi
+          pockethost deploy "$POCKETHOST_INSTANCE_URL" --restart
 
       - name: Send Deploy Success
         uses: appleboy/telegram-action@221e6b684967abe813051ee4a37dd61770a83ad3 # v1.0.1
@@ -105,8 +85,8 @@ jobs:
           message: |
             ✅ **Deploy Success**
             *Branch:* `${{ github.ref_name }}`
-            *Service:* `mom-calendar`
-            *PocketHost:* `${{ secrets.PHIO_INSTANCE_NAME }}`
+            *Service:* `workout`
+            *PocketHost:* `${{ vars.POCKETHOST_INSTANCE_URL }}`
             *Commit:* `${{ steps.prep_commit.outputs.commit_message }}`
             [View Commit](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
 
@@ -120,7 +100,7 @@ jobs:
           message: |
             ❌ **Deploy Failed**
             *Branch:* `${{ github.ref_name }}`
-            *Service:* `mom-calendar`
-            *PocketHost:* `${{ secrets.PHIO_INSTANCE_NAME }}`
+            *Service:* `workout`
+            *PocketHost:* `${{ vars.POCKETHOST_INSTANCE_URL }}`
             *Commit:* `${{ steps.prep_commit.outputs.commit_message }}`
             [View Logs](https://github.com/${{ github.repository }}/actions)
