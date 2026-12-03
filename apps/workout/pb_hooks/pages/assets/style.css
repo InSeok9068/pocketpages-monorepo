@@ -902,6 +902,9 @@ input:user-invalid,
 .demo .skin {
   fill: #e3b08f;
 }
+.demo .ear {
+  fill: #d39a77;
+}
 .demo .hair {
   fill: #2b2523;
 }
