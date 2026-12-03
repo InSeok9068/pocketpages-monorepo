@@ -30,7 +30,11 @@ async function loadVoice(name) {
   }
 }
 
-function stopVoice() {
+/**
+ * 재생 중이거나 준비 중인 음성 안내를 멈춥니다.
+ * @returns {void}
+ */
+export function stopVoice() {
   voiceTurn += 1
   voice?.stop()
   voice = null

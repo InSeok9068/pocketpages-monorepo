@@ -448,10 +448,18 @@
       <p
         id="session-next"
         hidden></p>
-      <button
-        id="phase-action"
-        class="primary full-width"
-        type="button"></button>
+      <div class="actions">
+        <button
+          id="pause-timer"
+          type="button"
+          hidden>
+          일시정지
+        </button>
+        <button
+          id="phase-action"
+          class="primary"
+          type="button"></button>
+      </div>
     </footer>
   </section>
 
@@ -461,9 +469,7 @@
     aria-labelledby="end-session-title"
     aria-describedby="end-session-description">
     <h1 id="end-session-title">운동을 끝낼까요?</h1>
-    <p id="end-session-description">
-      지금 끝내면 이번 운동은 기록되지 않아요. 이 창이 떠 있어도 타이머는 멈추지 않아요.
-    </p>
+    <p id="end-session-description">지금 끝내면 이번 운동은 기록되지 않아요.</p>
     <form
       class="actions"
       method="dialog">

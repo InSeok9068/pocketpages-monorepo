@@ -891,6 +891,13 @@ html:has(#session:not([hidden])) {
   padding-block: 0.75rem max(1rem, env(safe-area-inset-bottom));
   background: #fff;
 }
+#pause-timer {
+  min-inline-size: 6rem;
+  border-radius: 1rem;
+}
+.session[data-paused] .session-timer {
+  opacity: 0.5;
+}
 #phase-action[aria-disabled='true'] {
   opacity: 1;
 }

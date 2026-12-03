@@ -1,4 +1,12 @@
-import { allowScreenSleep, isVoiceOn, playCue, setVoiceOn, startDevice, stopDevice } from './workout-device.js'
+import {
+  allowScreenSleep,
+  isVoiceOn,
+  playCue,
+  setVoiceOn,
+  startDevice,
+  stopDevice,
+  stopVoice,
+} from './workout-device.js'
 import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
 import { addRecord } from './workout-store.js'
 
@@ -20,6 +28,7 @@ const ring = document.querySelector('#session-ring')
 const sessionBar = document.querySelector('#session-bar span')
 const nextPreview = document.querySelector('#session-next')
 const playbackButton = document.querySelector('#demo-playback')
+const pauseButton = document.querySelector('#pause-timer')
 const action = document.querySelector('#phase-action')
 const endButton = document.querySelector('#end-session')
 const voiceButton = document.querySelector('#voice-toggle')
@@ -30,6 +39,10 @@ let activeRoutine = null
 let exerciseIndex = 0
 let set = 1
 let timer = null
+let tick = null
+let deadline = 0
+let pausedMs = null
+let pausedByDialog = false
 let actionTimer = null
 let nextAction = null
 let backWatcher = null
@@ -45,7 +58,7 @@ function showNextPreview() {
 }
 
 function showPhase(phase, heading, detail, label, callback, exerciseId) {
-  clearInterval(timer)
+  resetTimer()
   session.dataset.phase = phase
   const totalSets = routine.reduce((total, row) => total + row.sets, 0)
   const doneSets = routine.slice(0, exerciseIndex).reduce((total, row) => total + row.sets, 0) + set - 1
@@ -83,9 +96,10 @@ function showPhase(phase, heading, detail, label, callback, exerciseId) {
 }
 
 function countdown(seconds, done, onTick) {
-  const deadline = Date.now() + seconds * 1000
+  deadline = Date.now() + seconds * 1000
   timerBox.hidden = false
-  function tick() {
+  pauseButton.hidden = session.dataset.phase === 'demo'
+  tick = () => {
     const remainingMs = Math.max(0, deadline - Date.now())
     const remaining = Math.ceil(remainingMs / 1000)
     ring.style.strokeDashoffset = 100 - remainingMs / seconds / 10
@@ -94,8 +108,44 @@ function countdown(seconds, done, onTick) {
     if (remaining === 0) done()
     else onTick?.(seconds - remaining)
   }
+  runTimer()
+}
+
+function runTimer() {
   timer = setInterval(tick, 200)
   tick()
+}
+
+function showPaused(paused) {
+  session.toggleAttribute('data-paused', paused)
+  pauseButton.textContent = paused ? '계속' : '일시정지'
+}
+
+function resetTimer() {
+  clearInterval(timer)
+  timer = null
+  pausedMs = null
+  pausedByDialog = false
+  pauseButton.hidden = true
+  showPaused(false)
+}
+
+function pauseTimer() {
+  if (timer === null) return false
+  clearInterval(timer)
+  timer = null
+  pausedMs = Math.max(0, deadline - Date.now())
+  stopVoice()
+  showPaused(true)
+  return true
+}
+
+function resumeTimer() {
+  if (pausedMs === null) return
+  deadline = Date.now() + pausedMs
+  pausedMs = null
+  showPaused(false)
+  runTimer()
 }
 
 function showDemo() {
@@ -161,7 +211,6 @@ function finishSet() {
 
   if (exerciseIndex === routine.length) {
     endButton.hidden = true
-    endDialog.close()
     showPhase('complete', '루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
     playCue('complete')
     allowScreenSleep()
@@ -198,6 +247,7 @@ function closeSession() {
 
 function confirmEnd() {
   endDialog.returnValue = ''
+  pausedByDialog = pauseTimer() || pausedByDialog
   endDialog.showModal()
 }
 
@@ -233,7 +283,7 @@ export function startSession(entry) {
  * @returns {void}
  */
 export function stopSession() {
-  clearInterval(timer)
+  resetTimer()
   stopDevice()
   session.hidden = true
   endDialog.close()
@@ -252,7 +302,7 @@ export function setupSession(handleClose, handleSaveError) {
   onSaveError = handleSaveError
   playbackButton.addEventListener('click', () => {
     if (!demo.dataset.playback) {
-      clearInterval(timer)
+      resetTimer()
       timerBox.hidden = true
       const exercise = exercises[routine[exerciseIndex].exercise]
       instruction.textContent = `${exercise.cue} 준비되면 운동 시작을 눌러 주세요.`
@@ -264,6 +314,9 @@ export function setupSession(handleClose, handleSaveError) {
   action.addEventListener('click', () => {
     if (!action.hasAttribute('aria-disabled')) nextAction?.()
   })
+  pauseButton.addEventListener('click', () => {
+    if (!pauseTimer()) resumeTimer()
+  })
   endButton.addEventListener('click', confirmEnd)
   voiceButton.setAttribute('aria-pressed', isVoiceOn())
   voiceButton.addEventListener('click', () => {
@@ -272,7 +325,12 @@ export function setupSession(handleClose, handleSaveError) {
   })
   endDialog.addEventListener('close', () => {
     if (session.hidden || endDialog.open) return
-    if (endDialog.returnValue === 'end') closeSession()
-    else watchBack()
+    if (endDialog.returnValue === 'end') {
+      closeSession()
+      return
+    }
+    watchBack()
+    if (pausedByDialog) resumeTimer()
+    pausedByDialog = false
   })
 }
