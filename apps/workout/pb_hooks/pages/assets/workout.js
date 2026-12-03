@@ -15,6 +15,7 @@ import {
 const training = document.querySelector('#training')
 const weekSummary = document.querySelector('#week-summary')
 const weekCount = document.querySelector('#week-count')
+const weekStreak = document.querySelector('#week-streak')
 const weekDays = document.querySelector('#week-days')
 const trainingList = document.querySelector('#training-list')
 const trainingStatus = document.querySelector('#training-status')
@@ -311,16 +312,27 @@ function renderRecords(entries) {
   }
 }
 
+function localMonday(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7))
+}
+
 function renderWeek(entries) {
   const now = new Date()
-  const monday = now.getDate() - ((now.getDay() + 6) % 7)
-  const recordDays = entries.map((entry) => new Date(entry.date).toDateString())
+  const monday = localMonday(now)
+  const recordDays = new Map()
+  const activeWeeks = new Set()
+  for (const entry of entries) {
+    const date = new Date(entry.date)
+    const day = date.toDateString()
+    recordDays.set(day, (recordDays.get(day) ?? 0) + 1)
+    if (date <= now) activeWeeks.add(localMonday(date).toDateString())
+  }
   let activeDays = 0
   let completions = 0
   weekDays.replaceChildren(
     ...['월', '화', '수', '목', '금', '토', '일'].map((label, index) => {
-      const day = new Date(now.getFullYear(), now.getMonth(), monday + index).toDateString()
-      const count = recordDays.filter((recordDay) => recordDay === day).length
+      const day = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index).toDateString()
+      const count = recordDays.get(day) ?? 0
       const item = document.createElement('li')
       item.textContent = label
       if (day === now.toDateString()) item.setAttribute('aria-current', 'date')
@@ -341,6 +353,16 @@ function renderWeek(entries) {
     })
   )
   weekCount.textContent = `${activeDays}일 · ${completions}회 완료`
+
+  const streakWeek = new Date(monday)
+  if (!activeWeeks.has(streakWeek.toDateString())) streakWeek.setDate(streakWeek.getDate() - 7)
+  let streak = 0
+  while (activeWeeks.has(streakWeek.toDateString())) {
+    streak += 1
+    streakWeek.setDate(streakWeek.getDate() - 7)
+  }
+  weekStreak.hidden = streak < 2
+  weekStreak.textContent = streak >= 2 ? `${streak}주 연속 운동 중` : ''
   weekSummary.hidden = false
 }
 

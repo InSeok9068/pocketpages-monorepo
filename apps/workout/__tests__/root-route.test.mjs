@@ -362,6 +362,53 @@ test('weekly progress follows records and mistaken records can be deleted', asyn
   }
 })
 
+test('weekly streak counts active weeks and only breaks after a full missed week', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true })
+    await page.clock.setFixedTime(new Date(2026, 11, 21, 9))
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('계단 오르기')
+    await page.getByLabel('체크만 하기').check()
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+
+    const complete = page.getByRole('button', { name: '완료 기록' })
+    const count = page.locator('#week-count')
+    const streak = page.locator('#week-streak')
+    await complete.click()
+    await expect(count).toHaveText('1일 · 1회 완료')
+    await page.clock.setFixedTime(new Date(2026, 11, 27, 23, 59))
+    await complete.click()
+    await expect(count).toHaveText('2일 · 2회 완료')
+    await expect(streak).toBeHidden()
+
+    await page.clock.setFixedTime(new Date(2026, 11, 28, 0, 1))
+    await complete.click()
+    await expect(streak).toHaveText('2주 연속 운동 중')
+    await expect(streak).toBeVisible()
+    assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth), 320)
+
+    await page.clock.setFixedTime(new Date(2027, 0, 4, 0, 1))
+    await page.evaluate(() => globalThis.document.dispatchEvent(new globalThis.Event('visibilitychange')))
+    await expect(count).toHaveText('0일 · 0회 완료')
+    await expect(streak).toHaveText('2주 연속 운동 중')
+    await complete.click()
+    await expect(streak).toHaveText('3주 연속 운동 중')
+
+    await page.clock.setFixedTime(new Date(2027, 0, 18, 0, 1))
+    await page.evaluate(() => globalThis.document.dispatchEvent(new globalThis.Event('visibilitychange')))
+    await expect(count).toHaveText('0일 · 0회 완료')
+    await expect(streak).toBeHidden()
+    await complete.click()
+    await expect(count).toHaveText('1일 · 1회 완료')
+    await expect(streak).toBeHidden()
+  } finally {
+    await browser.close()
+  }
+})
+
 test('sessions keep the screen awake and play phase cues', async () => {
   const browser = await chromium.launch()
   try {
@@ -1133,7 +1180,9 @@ test('records are grouped under date headings', async () => {
       await complete.click()
       await expect(page.locator('#record-list li')).toHaveCount(count)
     }
+    await expect(page.locator('#week-summary a[href="#records"]')).toHaveCount(0)
     await nav.getByRole('link', { name: '기록' }).click()
+    await expect(page.getByRole('heading', { name: '운동 기록' })).toBeFocused()
     await expect(page.locator('#record-list h2')).toHaveText([
       '오늘 · 12월 3일 목요일',
       '어제 · 12월 2일 수요일',
@@ -1141,9 +1190,6 @@ test('records are grouped under date headings', async () => {
     ])
     await expect(page.locator('#record-list ol').first().locator('time')).toHaveText(['오전 11:43', '오전 12:01'])
 
-    await nav.getByRole('link', { name: '운동' }).click()
-    await page.locator('#week-summary').getByRole('link', { name: '달력' }).click()
-    await expect(page.getByRole('heading', { name: '운동 기록' })).toBeFocused()
     const month = page.locator('#calendar-title')
     const count = page.locator('#calendar-count')
     const done = page.locator('#calendar-days [data-done]')
