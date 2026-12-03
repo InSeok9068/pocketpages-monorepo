@@ -1,5 +1,5 @@
 <script server>
-  meta('title', 'workout')
+  meta('title', '운동')
   meta('description', '내 운동 루틴을 짜고 순서대로 따라 해요.')
 </script>
 
@@ -9,9 +9,11 @@
   <noscript>루틴을 설정하고 진행하려면 자바스크립트를 켜 주세요.</noscript>
   <section id="training" aria-labelledby="training-title">
     <h1 id="training-title" tabindex="-1">운동 시작</h1>
-    <p id="training-status" class="muted">시작할 루틴을 불러오는 중이에요.</p>
+    <div class="training-message">
+      <p id="training-status" class="muted" role="status">시작할 루틴을 불러오는 중이에요.</p>
+      <a id="training-empty-link" href="#library" hidden>루틴 만들러 가기</a>
+    </div>
     <div id="training-list" class="routine-list"></div>
-    <a id="training-empty-link" href="#library" hidden>루틴 만들러 가기</a>
   </section>
 
   <section id="library" aria-labelledby="library-title" hidden>
@@ -38,14 +40,21 @@
 
   <section id="editor" aria-labelledby="editor-title" hidden>
     <h1 id="editor-title" tabindex="-1">루틴 만들기</h1>
-    <p class="muted">등록한 순서대로 운동해요. 휴식은 세트 사이에 적용돼요.</p>
     <form id="routine-form">
       <div class="field">
         <label for="routine-name">루틴 이름</label>
         <input id="routine-name" name="routineName" type="text" maxlength="60" required />
       </div>
-      <div id="exercise-list"></div>
-      <button id="add-exercise" class="full-width" type="button">운동 추가</button>
+      <label class="routine-mode" for="check-only">
+        <input id="check-only" name="checkOnly" type="checkbox" />
+        체크만 하기
+      </label>
+      <fieldset id="routine-exercises" class="routine-exercises">
+        <legend>운동 설정</legend>
+        <p id="routine-timing-hint" class="muted">휴식은 0초로 건너뛸 수 있어요. 횟수제 운동의 1회 시간을 0초로 두면 직접 세트를 마쳐요.</p>
+        <div id="exercise-list"></div>
+        <button id="add-exercise" class="full-width" type="button">운동 추가</button>
+      </fieldset>
       <p id="save-status" class="muted" role="status"></p>
       <div class="actions editor-actions">
         <button id="cancel-edit" type="button">취소</button>
@@ -88,7 +97,9 @@
       </svg>
     </div>
     <p id="phase-instruction"></p>
-    <p id="session-clock" class="clock" role="timer" hidden></p>
+    <p id="rep-progress" class="muted" hidden></p>
+    <p id="session-clock" class="clock" role="timer" aria-label="남은 시간" hidden></p>
+    <button id="demo-playback" class="full-width" type="button" aria-controls="demo" hidden>시범 반복 재생</button>
     <div class="actions">
       <button id="end-session" type="button">운동 종료</button>
       <button id="phase-action" class="primary" type="button"></button>
@@ -97,9 +108,24 @@
 
   <nav id="bottom-nav" class="bottom-nav" aria-label="주 메뉴" hidden>
     <ul>
-      <li><a href="#training" aria-current="page">운동</a></li>
-      <li><a href="#library">루틴</a></li>
-      <li><a href="#records">기록</a></li>
+      <li>
+        <a href="#training" aria-current="page">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4" /></svg>
+          <span>운동</span>
+        </a>
+      </li>
+      <li>
+        <a href="#library">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 3h6M9 10h6m-6 4h6m-6 4h4" /></svg>
+          <span>루틴</span>
+        </a>
+      </li>
+      <li>
+        <a href="#records">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4m8-4v4M4 10h16m-11 5 2 2 4-4" /></svg>
+          <span>기록</span>
+        </a>
+      </li>
     </ul>
   </nav>
 
@@ -123,8 +149,16 @@
           <input name="target" type="number" inputmode="numeric" min="1" max="100" step="1" required />
         </div>
         <div class="field">
-          <label data-label="rest">휴식(초)</label>
+          <label data-label="repSeconds">1회 시간(초)</label>
+          <input name="repSeconds" type="number" inputmode="numeric" min="0" max="60" step="1" aria-describedby="routine-timing-hint" required />
+        </div>
+        <div class="field">
+          <label data-label="rest">세트 사이 휴식(초)</label>
           <input name="rest" type="number" inputmode="numeric" min="0" max="600" step="1" required />
+        </div>
+        <div class="field">
+          <label data-label="transitionRest">다음 운동 전 휴식(초)</label>
+          <input name="transitionRest" type="number" inputmode="numeric" min="0" max="600" step="1" required />
         </div>
       </div>
     </fieldset>
