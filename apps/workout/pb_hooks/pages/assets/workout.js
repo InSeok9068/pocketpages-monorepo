@@ -75,13 +75,20 @@ function refreshRows() {
 }
 
 function addRow(values, open) {
-  values ??= { exercise: 'squat', sets: 1, target: exercises.squat.target, rest: 20 }
+  const added = !values
+  values ??= { exercise: '', sets: 1, target: exercises.squat.target, rest: 20 }
   const row = template.content.firstElementChild.cloneNode(true)
   const details = row.querySelector('details')
   const choice = row.querySelector('select')
   const target = row.elements.namedItem('target')
   const pace = row.elements.namedItem('repSeconds')
   const fields = { repSeconds: defaultRepSeconds, transitionRest: values.rest, ...values }
+  if (added) {
+    const placeholder = new Option('운동을 선택하세요', '')
+    placeholder.disabled = true
+    placeholder.hidden = true
+    choice.add(placeholder)
+  }
   const groups = new Map()
   for (const [id, { name, group }] of Object.entries(exercises)) {
     if (!groups.has(group)) {
@@ -101,12 +108,17 @@ function addRow(values, open) {
   rowSequence += 1
 
   function updateSummary() {
-    row.querySelector('.exercise-name').textContent = exercises[choice.value].name
-    row.querySelector('.exercise-summary').textContent =
-      `${row.elements.namedItem('sets').value || 0}세트 × ${describeTarget({ exercise: choice.value, target: target.value || 0 })}`
+    const exercise = exercises[choice.value]
+    row.querySelector('.exercise-name').textContent = exercise?.name ?? '새 운동'
+    row.querySelector('.exercise-summary').textContent = exercise
+      ? `${row.elements.namedItem('sets').value || 0}세트 × ${describeTarget({ exercise: choice.value, target: target.value || 0 })}`
+      : ''
   }
 
   function updateTarget(reset) {
+    for (const field of row.querySelectorAll('.field:not(.exercise-choice)')) field.hidden = !choice.value
+    updateSummary()
+    if (!choice.value) return
     const exercise = exercises[choice.value]
     const timed = exercise.unit === '초'
     row.querySelector('[data-label="target"]').textContent = timed
@@ -388,7 +400,7 @@ function openEditor(entry) {
   if (entry?.rows.length) {
     for (const row of entry.rows) addRow(row, false)
   } else {
-    addRow(undefined, false)
+    addRow(undefined, true)
   }
   checkOnlyInput.checked = entry?.checkOnly === true
   updateExerciseSettings()

@@ -3,6 +3,7 @@ import { defaultRepSeconds, describeTarget, exercises } from './workout-exercise
 import { addRecord } from './workout-store.js'
 
 const prepSeconds = 8
+const actionDelay = 400
 const session = document.querySelector('#session')
 const progress = document.querySelector('#session-progress')
 const title = document.querySelector('#phase-title')
@@ -29,6 +30,7 @@ let activeRoutine = null
 let exerciseIndex = 0
 let set = 1
 let timer = null
+let actionTimer = null
 let nextAction = null
 let backWatcher = null
 let onClose = null
@@ -73,6 +75,9 @@ function showPhase(phase, heading, detail, label, callback, exerciseId) {
   playbackButton.textContent = '시범 반복 재생'
   action.textContent = label
   nextAction = callback
+  action.setAttribute('aria-disabled', 'true')
+  clearTimeout(actionTimer)
+  actionTimer = setTimeout(() => action.removeAttribute('aria-disabled'), actionDelay)
   title.focus()
   title.parentElement.scrollTop = 0
 }
@@ -256,7 +261,9 @@ export function setupSession(handleClose, handleSaveError) {
     demo.dataset.playback = pause ? 'paused' : 'playing'
     playbackButton.textContent = pause ? '시범 이어서 재생' : '시범 일시정지'
   })
-  action.addEventListener('click', () => nextAction?.())
+  action.addEventListener('click', () => {
+    if (!action.hasAttribute('aria-disabled')) nextAction?.()
+  })
   endButton.addEventListener('click', confirmEnd)
   voiceButton.setAttribute('aria-pressed', isVoiceOn())
   voiceButton.addEventListener('click', () => {

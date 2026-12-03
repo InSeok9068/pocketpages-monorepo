@@ -560,6 +560,7 @@ select {
   font-size: 1.0625rem;
 }
 input:user-invalid,
+select:user-invalid,
 #routine-name:user-invalid {
   outline: 2px solid var(--danger);
 }
@@ -718,6 +719,9 @@ input:user-invalid,
   border-radius: 1rem;
 }
 
+html:has(#session:not([hidden])) {
+  overscroll-behavior-y: none;
+}
 .session {
   position: fixed;
   z-index: 2;
@@ -886,6 +890,9 @@ input:user-invalid,
   flex: none;
   padding-block: 0.75rem max(1rem, env(safe-area-inset-bottom));
   background: #fff;
+}
+#phase-action[aria-disabled='true'] {
+  opacity: 1;
 }
 #session-next {
   margin-block-end: 0.75rem;

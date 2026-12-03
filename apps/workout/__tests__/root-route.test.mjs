@@ -121,7 +121,16 @@ test('mobile users create, save, edit and run separate routines', async () => {
 
     const first = page.getByRole('group', { name: '운동 1' })
     const second = page.getByRole('group', { name: '운동 2' })
+    await expect(first.locator('summary')).toHaveText('새 운동')
+    await expect(first.getByLabel('운동', { exact: true })).toHaveValue('')
+    await expect(first.getByLabel('세트', { exact: true })).toBeHidden()
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await expect(first.getByLabel('운동', { exact: true })).toBeFocused()
+    await expect(page.getByRole('heading', { name: '루틴 만들기' })).toBeVisible()
+    await first.getByLabel('운동', { exact: true }).selectOption('squat')
+    await expect(first.getByLabel('세트', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: '운동 추가' }).click()
+    await expect(second.getByLabel('운동', { exact: true })).toHaveValue('')
     await second.getByLabel('운동', { exact: true }).selectOption('plank')
     await page.getByRole('button', { name: '운동 추가' }).click()
     await page.getByRole('group', { name: '운동 3' }).getByLabel('운동', { exact: true }).selectOption('push-up')
@@ -148,7 +157,7 @@ test('mobile users create, save, edit and run separate routines', async () => {
     await expect(page.getByRole('status')).toHaveText('이 브라우저에 루틴을 저장했어요.')
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('아침 홈트')
-    await first.locator('summary').click()
+    await page.locator('select[name="exercise"]').selectOption('squat')
     await first.getByLabel('1회 시간(초)', { exact: true }).fill('0')
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await expect(page.getByRole('article', { name: '아침 홈트' })).toBeVisible()
@@ -274,7 +283,7 @@ test('check-only routines record a completion without opening a session', async 
     await page.goto(`${service.baseUrl}/#library`)
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('계단 오르기')
-    await page.locator('.exercise summary').click()
+    await page.locator('select[name="exercise"]').selectOption('squat')
     await page.getByLabel('세트', { exact: true }).fill('0')
     await page.getByLabel('체크만 하기').check()
     await expect(page.getByRole('button', { name: '운동 추가' })).toBeHidden()
@@ -387,7 +396,7 @@ test('sessions keep the screen awake and play phase cues', async () => {
     await page.goto(`${service.baseUrl}/#library`)
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('짧은 루틴')
-    await page.locator('.exercise summary').click()
+    await page.locator('select[name="exercise"]').selectOption('squat')
     await page.getByLabel('세트', { exact: true }).fill('2')
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
@@ -444,7 +453,7 @@ test('main screens fit a Galaxy S25 PWA without scrolling', async () => {
       await page.getByRole('button', { name: '새 루틴 만들기' }).click()
       await page.getByLabel('루틴 이름').fill(name)
       assert.deepEqual(await overflow(), [0, 0, 0], '루틴 만들기')
-      await page.locator('.exercise summary').click()
+      await page.locator('select[name="exercise"]').selectOption('squat')
       assert.deepEqual(await overflow(), [0, 0, 0], '운동 하나를 펼친 루틴 만들기')
       await page.getByRole('button', { name: '루틴 등록' }).click()
     }
@@ -478,6 +487,7 @@ test('routines keep the chosen order on the training screen', async () => {
     const create = async (name) => {
       await page.getByRole('button', { name: '새 루틴 만들기' }).click()
       await page.getByLabel('루틴 이름').fill(name)
+      await page.locator('select[name="exercise"]').selectOption('squat')
       await page.getByRole('button', { name: '루틴 등록' }).click()
     }
     await page.goto(`${service.baseUrl}/#library`)
@@ -580,9 +590,10 @@ test('selecting a calendar day shows what was done that day', async () => {
 })
 
 test('the saved app opens without the server and applies complete updates on the next open', async () => {
-  const server = { mode: 'up', transform: (html) => html, pageRequests: 0, missingRequests: 0 }
+  const server = { mode: 'up', transform: (html) => html, pageRequests: 0, assetRequests: 0, missingRequests: 0 }
   const proxy = createServer(async (request, response) => {
     if (request.url === '/') server.pageRequests += 1
+    if (request.url.startsWith('/assets/')) server.assetRequests += 1
     if (request.url.startsWith('/assets/missing.')) server.missingRequests += 1
     if (server.mode === 'down') return request.socket.destroy()
     if (server.mode === 'splash') return response.setHeader('content-type', 'text/html').end('<h1>waking up</h1>')
@@ -620,6 +631,7 @@ test('the saved app opens without the server and applies complete updates on the
     await nav.getByRole('link', { name: '루틴' }).click()
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('오프라인 루틴')
+    await page.locator('select[name="exercise"]').selectOption('squat')
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await nav.getByRole('link', { name: '운동' }).click()
     await page.reload()
@@ -640,19 +652,25 @@ test('the saved app opens without the server and applies complete updates on the
     }, firstCache)
     assert.equal(savedVoices, 26)
     server.mode = 'up'
+    server.assetRequests = 0
     server.transform = (html) => html.replace('운동 시작', '운동 시작 2')
     await page.reload()
     await expect(heading).toHaveText('운동 시작')
     await expect
       .poll(async () => {
         const names = await cacheNames()
-        return names.length === 1 && names[0] !== firstCache
+        return names.length === 2 && names[0] === firstCache
       })
       .toBe(true)
     await page.reload()
     await expect(heading).toHaveText('운동 시작 2')
 
+    assert.equal(server.assetRequests, 0)
+    server.transform = (html) => html.replace('운동 시작', '운동 시작 2').replace('</body>', '<!-- 3 --></body>')
+    await reloadAndCheck()
+    await expect.poll(async () => (await cacheNames()).includes(firstCache)).toBe(false)
     const updated = await cacheNames()
+    assert.equal(updated.length, 2)
     server.mode = 'splash'
     await reloadAndCheck()
     await reloadAndCheck()
@@ -681,6 +699,7 @@ test('the first visible screen is already complete', async () => {
     await page.goto(`${service.baseUrl}/#library`)
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('저녁 홈트')
+    await page.locator('select[name="exercise"]').selectOption('squat')
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await expect(page.getByRole('article', { name: '저녁 홈트' })).toBeVisible()
     await page.addInitScript(() => {
@@ -737,7 +756,7 @@ test('voice guidance follows the phase cues and remembers being turned off', asy
     await page.goto(`${service.baseUrl}/#library`)
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('저녁 홈트')
-    await page.locator('.exercise summary').click()
+    await page.locator('select[name="exercise"]').selectOption('squat')
     await page.getByLabel('세트', { exact: true }).fill('2')
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
@@ -785,6 +804,7 @@ test('cues left over from an ended session do not play in the next one', async (
     await page.goto(`${service.baseUrl}/#library`)
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('저녁 홈트')
+    await page.locator('select[name="exercise"]').selectOption('squat')
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
     const begin = page.getByRole('button', { name: '루틴 시작' })
@@ -810,7 +830,6 @@ test('stretches guide holding poses and free stretching', async () => {
     const choice = page.locator('select[name="exercise"]')
     for (const [index, id] of ['squat', 'hamstring-stretch', 'free-stretch'].entries()) {
       if (index) await page.getByRole('button', { name: '운동 추가' }).click()
-      else await page.locator('.exercise summary').click()
       await choice.last().selectOption(id)
     }
     await expect(page.locator('.exercise summary')).toHaveText([
@@ -841,6 +860,49 @@ test('stretches guide holding poses and free stretching', async () => {
   }
 })
 
+test('late or repeated taps do not skip the next session phase', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.clock.install()
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('저녁 홈트')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await page.getByLabel('세트', { exact: true }).fill('3')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    await page.getByRole('button', { name: '루틴 시작' }).click()
+    const action = page.locator('#phase-action')
+    const session = page.locator('#session')
+    const tapTwice = () =>
+      action.evaluate((button) => {
+        button.click()
+        button.click()
+      })
+    await action.click()
+    await expect(action).not.toHaveAttribute('aria-disabled')
+    await tapTwice()
+    await expect(session).toHaveAttribute('data-phase', 'rest')
+    await expect(page.locator('#session-progress')).toContainText('세트 2 / 3')
+    await expect(action).toHaveCSS('opacity', '1')
+    await expect(action).not.toHaveAttribute('aria-disabled')
+    await page.evaluate(() => {
+      new globalThis.MutationObserver((changes, observer) => {
+        observer.disconnect()
+        globalThis.document.querySelector('#phase-action').click()
+      }).observe(globalThis.document.querySelector('#session'), { attributeFilter: ['data-phase'] })
+    })
+    await page.clock.runFor(20100)
+    await expect(session).toHaveAttribute('data-phase', 'set')
+    await expect(page.locator('#session-progress')).toContainText('세트 2 / 3')
+    await action.click()
+    await expect(session).toHaveAttribute('data-phase', 'rest')
+  } finally {
+    await browser.close()
+  }
+})
+
 test('storage protection is requested once there are routines to keep', async () => {
   const browser = await chromium.launch()
   try {
@@ -858,6 +920,7 @@ test('storage protection is requested once there are routines to keep', async ()
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     assert.equal(await persistCalls(), 0)
     await page.getByLabel('루틴 이름').fill('저녁 홈트')
+    await page.locator('select[name="exercise"]').selectOption('squat')
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await expect.poll(persistCalls).toBe(1)
     await page.reload()
@@ -876,6 +939,7 @@ test('backup files restore routines and records and reject invalid data', async 
       await nav.getByRole('link', { name: '루틴' }).click()
       await page.getByRole('button', { name: '새 루틴 만들기' }).click()
       await page.getByLabel('루틴 이름').fill(name)
+      await page.locator('select[name="exercise"]').selectOption('squat')
       await page.getByRole('button', { name: '루틴 등록' }).click()
     }
     await page.goto(`${service.baseUrl}/#library`)
@@ -1070,7 +1134,7 @@ test('every exercise has a demo and fits a Galaxy S25 PWA', async () => {
       ['밴드', 4],
       ['스트레칭', 6],
     ])
-    const ids = await choice.locator('option').evaluateAll((options) => options.map((option) => option.value))
+    const ids = await choice.locator('optgroup option').evaluateAll((options) => options.map((option) => option.value))
     await page.getByRole('button', { name: '취소' }).click()
     const voiceTypes = await page.evaluate(async (exerciseIds) => {
       const { imports } = JSON.parse(globalThis.document.querySelector('script[type="importmap"]').textContent)
@@ -1087,7 +1151,6 @@ test('every exercise has a demo and fits a Galaxy S25 PWA', async () => {
       await nav.getByRole('link', { name: '루틴' }).click()
       await page.getByRole('button', { name: '새 루틴 만들기' }).click()
       await page.getByLabel('루틴 이름').fill(id)
-      await page.locator('.exercise summary').click()
       await choice.selectOption(id)
       assert.deepEqual(await overflow(), [0, 0, 0, 0], `${id} 편집`)
       await page.getByRole('button', { name: '루틴 등록' }).click()
@@ -1116,9 +1179,8 @@ test('session pictures and timers shrink to fit shorter screens and larger text'
     await page.goto(`${service.baseUrl}/#library`)
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('긴 이름')
-    await page.locator('.exercise summary').click()
     const choice = page.locator('select[name="exercise"]')
-    const ids = await choice.locator('option').evaluateAll((options) => options.map((option) => option.value))
+    const ids = await choice.locator('optgroup option').evaluateAll((options) => options.map((option) => option.value))
     for (const [index, id] of ids.entries()) {
       if (index) await page.getByRole('button', { name: '운동 추가' }).click()
       await choice.last().selectOption(id)
@@ -1177,7 +1239,6 @@ test('one-sided exercises time both sides and announce the switch', async () => 
     const create = async (name, pace) => {
       await page.getByRole('button', { name: '새 루틴 만들기' }).click()
       await page.getByLabel('루틴 이름').fill(name)
-      await page.locator('.exercise summary').click()
       await page.getByLabel('운동', { exact: true }).selectOption('dumbbell-row')
       await expect(page.getByLabel('한쪽 횟수', { exact: true })).toHaveValue('10')
       await page.getByLabel('1회 시간(초)', { exact: true }).fill(pace)
@@ -1214,7 +1275,6 @@ test('one-sided exercises time both sides and announce the switch', async () => 
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '루틴' }).click()
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('버티기')
-    await page.locator('.exercise summary').click()
     await page.getByLabel('운동', { exact: true }).selectOption('side-plank')
     await expect(page.getByLabel('한쪽 유지(초)', { exact: true })).toHaveValue('20')
     await expect(page.locator('.exercise summary')).toHaveText('사이드 플랭크 1세트 × 한쪽 20초')
@@ -1245,7 +1305,7 @@ test('ending a session asks first and back requests do not lose progress', async
     await page.goto(`${service.baseUrl}/#library`)
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('저녁 홈트')
-    await page.locator('.exercise summary').click()
+    await page.locator('select[name="exercise"]').selectOption('squat')
     await page.getByLabel('세트', { exact: true }).fill('2')
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
@@ -1264,7 +1324,10 @@ test('ending a session asks first and back requests do not lose progress', async
         globalThis.dialogCloses += 1
       })
     })
+    const root = page.locator('html')
+    await expect(root).toHaveCSS('overscroll-behavior-y', 'auto')
     await start.tap()
+    await expect(root).toHaveCSS('overscroll-behavior-y', 'none')
     await action.tap()
     await action.tap()
     await expect(page.locator('#phase-instruction')).toHaveText('다음: 스쿼트 2번째 세트 · 10회')
@@ -1310,6 +1373,7 @@ test('ending a session asks first and back requests do not lose progress', async
     await end.tap()
     await dialog.getByRole('button', { name: '끝내기' }).tap()
     await expect(session).toBeHidden()
+    await expect(root).toHaveCSS('overscroll-behavior-y', 'auto')
     await expect(page.locator('#week-count')).toHaveText('1일 · 1회 완료')
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
