@@ -16,6 +16,7 @@ import {
  *   "pending": 1분 제한으로 미뤄진 변경이 있는지 }
  */
 const storageKey = 'workout-auto-backup'
+const retryDelay = 60000
 const status = document.querySelector('#backup-status')
 const summary = document.querySelector('#auto-summary')
 const settingsButton = document.querySelector('#auto-settings')
@@ -36,6 +37,7 @@ const versionList = document.querySelector('#restore-versions')
 
 let newKey = ''
 let running = Promise.resolve()
+let retryTimer = null
 
 function readConfig() {
   try {
@@ -45,8 +47,14 @@ function readConfig() {
   }
 }
 
+function cancelRetry() {
+  clearTimeout(retryTimer)
+  retryTimer = null
+}
+
 function writeConfig(config) {
   localStorage.setItem(storageKey, JSON.stringify(config))
+  if (!config.pending) cancelRetry()
   showSummary()
 }
 
@@ -80,20 +88,31 @@ async function upload(key) {
 
 async function runBackup(force) {
   const config = readConfig()
-  if (!config) return
+  if (!config || retryTimer !== null) return
   const isToday = config.savedAt && new Date(config.savedAt).toDateString() === new Date().toDateString()
   if (isToday && !force && !config.failed && !config.pending) return
   let result
+  let rateLimited = false
   try {
     const data = await readAll()
-    if (!data.routines.length && !data.records.length) return
-    if ((await getDigest(JSON.stringify(data))) === config.digest) return
-    result = await upload(config.key)
+    if ((await getDigest(JSON.stringify(data))) === config.digest) {
+      if (!config.pending && !config.failed) return
+      result = { key: config.key, savedAt: config.savedAt, digest: config.digest, failed: false }
+    } else {
+      result = await upload(config.key)
+    }
   } catch (error) {
-    if (error instanceof VaultError && error.status === 429) result = { ...config, pending: true }
-    else result = { ...config, failed: true }
+    rateLimited = error instanceof VaultError && error.status === 429
+    result = rateLimited ? { ...config, pending: true } : { ...config, failed: true }
   }
-  if (readConfig()?.key === config.key) writeConfig(result)
+  if (readConfig()?.key !== config.key) return
+  writeConfig(result)
+  if (rateLimited) {
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      backupIfNeeded()
+    }, retryDelay)
+  }
 }
 
 /**
@@ -168,6 +187,7 @@ async function enable() {
 }
 
 function turnOff(message) {
+  cancelRetry()
   localStorage.removeItem(storageKey)
   showSummary()
   showBackupView('backup-menu', message)
@@ -272,5 +292,6 @@ export function setupAutoBackup() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') backupIfNeeded()
   })
+  window.addEventListener('online', () => backupIfNeeded())
   backupIfNeeded()
 }
