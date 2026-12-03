@@ -365,8 +365,9 @@ function openSection(focus = true) {
     if (link.hash === `#${section.id}`) link.setAttribute('aria-current', 'page')
     else link.removeAttribute('aria-current')
   }
-  refreshRecords()
+  const refreshed = refreshRecords()
   if (focus) section.querySelector('h1').focus()
+  return refreshed
 }
 
 function updateExerciseSettings() {
@@ -653,7 +654,8 @@ setupBackup(Object.keys(exercises), timedExerciseIds, async () => {
   libraryStatus.textContent = ''
   protectStorage()
 })
-openSection(false)
-initialize()
+Promise.allSettled([openSection(false), initialize()]).then(() => {
+  document.querySelector('.workout').removeAttribute('data-loading')
+})
 // 개발 서버(http)에서는 수정한 화면이 바로 보이도록 저장본을 쓰지 않는다.
 if (location.protocol === 'https:') navigator.serviceWorker?.register('/sw.js').catch(() => {})

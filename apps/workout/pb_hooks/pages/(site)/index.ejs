@@ -11,7 +11,9 @@
   ]
 </script>
 
-<div class="workout">
+<div
+  class="workout"
+  data-loading>
   <%- include('flash-alert.ejs', { flashMessage: params.__flash }) %>
 
   <noscript>루틴을 설정하고 진행하려면 자바스크립트를 켜 주세요.</noscript>
@@ -43,9 +45,7 @@
       <p
         id="training-status"
         class="muted"
-        role="status">
-        시작할 루틴을 불러오는 중이에요.
-      </p>
+        role="status"></p>
       <a
         id="training-empty-link"
         href="#library"
@@ -264,9 +264,7 @@
     <p
       id="records-status"
       class="muted"
-      role="status">
-      기록을 불러오는 중이에요.
-    </p>
+      role="status"></p>
     <div
       id="record-list"
       class="record-list"></div>

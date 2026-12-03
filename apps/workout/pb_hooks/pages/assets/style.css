@@ -64,6 +64,9 @@ h1:focus-visible {
   margin-inline: auto;
   padding: max(1rem, env(safe-area-inset-top)) 1rem 1rem;
 }
+.workout[data-loading] > :not(noscript) {
+  visibility: hidden;
+}
 .workout:has(.bottom-nav:not([hidden])) {
   padding-block-end: calc(0.5rem + var(--nav-space));
 }

@@ -669,6 +669,44 @@ test('the saved app opens without the server and applies complete updates on the
   }
 })
 
+test('the first visible screen is already complete', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('저녁 홈트')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await expect(page.getByRole('article', { name: '저녁 홈트' })).toBeVisible()
+    await page.addInitScript(() => {
+      globalThis.screens = new Set()
+      const sample = () => {
+        const title = globalThis.document.querySelector('h1')
+        if (title?.checkVisibility({ visibilityProperty: true })) {
+          globalThis.screens.add(globalThis.document.querySelector('.workout').innerText)
+        }
+        globalThis.requestAnimationFrame(sample)
+      }
+      sample()
+      const getAll = globalThis.IDBObjectStore.prototype.getAll
+      globalThis.IDBObjectStore.prototype.getAll = function (...args) {
+        const until = performance.now() + 60
+        while (performance.now() < until);
+        return getAll.apply(this, args)
+      }
+    })
+    await page.goto('about:blank')
+    await page.goto(service.baseUrl)
+    await expect(page.getByRole('button', { name: '루틴 시작' })).toBeVisible()
+    await page.waitForTimeout(300)
+    const screens = await page.evaluate(() => [...globalThis.screens])
+    assert.equal(screens.length, 1, screens.join(' → '))
+    assert.match(screens[0], /이번 주[\s\S]*저녁 홈트/)
+  } finally {
+    await browser.close()
+  }
+})
+
 test('storage protection is requested once there are routines to keep', async () => {
   const browser = await chromium.launch()
   try {
