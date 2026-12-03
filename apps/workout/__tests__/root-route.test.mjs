@@ -675,6 +675,105 @@ test('records are grouped under date headings', async () => {
   }
 })
 
+test('every exercise has a demo and fits a Galaxy S25 PWA', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    const overflow = () =>
+      page.evaluate(() =>
+        [globalThis.document.documentElement, globalThis.document.querySelector('#session')].flatMap((box) => [
+          box.scrollWidth - box.clientWidth,
+          box.scrollHeight - box.clientHeight,
+        ])
+      )
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    const choice = page.locator('select[name="exercise"]')
+    const groups = await choice
+      .locator('optgroup')
+      .evaluateAll((items) => items.map((item) => [item.label, item.children.length]))
+    assert.deepEqual(groups, [
+      ['맨몸', 6],
+      ['덤벨', 4],
+      ['밴드', 3],
+    ])
+    const ids = await choice.locator('option').evaluateAll((options) => options.map((option) => option.value))
+    await page.getByRole('button', { name: '취소' }).click()
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    for (const id of ids) {
+      await nav.getByRole('link', { name: '루틴' }).click()
+      await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+      await page.getByLabel('루틴 이름').fill(id)
+      await page.locator('.exercise summary').click()
+      await choice.selectOption(id)
+      assert.deepEqual(await overflow(), [0, 0, 0, 0], `${id} 편집`)
+      await page.getByRole('button', { name: '루틴 등록' }).click()
+      await nav.getByRole('link', { name: '운동' }).click()
+      await page.getByRole('article', { name: id, exact: true }).getByRole('button', { name: '루틴 시작' }).click()
+      await expect(page.locator('#demo svg:visible')).toHaveAttribute('data-demo', id)
+      assert.deepEqual(await overflow(), [0, 0, 0, 0], `${id} 시범`)
+      await page.getByRole('button', { name: '운동 시작' }).click()
+      assert.deepEqual(await overflow(), [0, 0, 0, 0], `${id} 세트`)
+      await page.getByRole('button', { name: '운동 종료' }).click()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('one-sided exercises time both sides and announce the switch', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, reducedMotion: 'reduce' })
+    await page.addInitScript(() => {
+      globalThis.tones = []
+      const start = globalThis.OscillatorNode.prototype.start
+      globalThis.OscillatorNode.prototype.start = function (when) {
+        globalThis.tones.push(this.frequency.value)
+        return start.call(this, when)
+      }
+    })
+    await page.clock.install()
+    await page.goto(`${service.baseUrl}/#library`)
+    const create = async (name, pace) => {
+      await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+      await page.getByLabel('루틴 이름').fill(name)
+      await page.locator('.exercise summary').click()
+      await page.getByLabel('운동', { exact: true }).selectOption('dumbbell-row')
+      await expect(page.getByLabel('한쪽 횟수', { exact: true })).toHaveValue('10')
+      await page.getByLabel('1회 시간(초)', { exact: true }).fill(pace)
+      await expect(page.locator('.exercise summary')).toHaveText('덤벨 로우 1세트 × 한쪽 10회')
+      await page.getByRole('button', { name: '루틴 등록' }).click()
+    }
+    await create('박자', '2')
+    await create('직접', '0')
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    const begin = (name) => page.getByRole('article', { name }).getByRole('button', { name: '루틴 시작' }).click()
+    const progress = page.locator('#rep-progress')
+    await begin('박자')
+    await expect(page.locator('svg[data-demo="dumbbell-row"] .trace').first()).toHaveCSS('animation-name', 'none')
+    await page.locator('#demo-playback').click()
+    await expect(page.locator('svg[data-demo="dumbbell-row"] .trace').first()).toHaveCSS('animation-name', 'demo-trace')
+    await page.getByRole('button', { name: '운동 시작' }).click()
+    await expect(page.locator('#session-clock')).toHaveText('0:40')
+    await expect(progress).toHaveText('첫 번째 쪽 1 / 10회')
+    await page.clock.runFor(19000)
+    await expect(progress).toHaveText('첫 번째 쪽 10 / 10회')
+    await page.clock.runFor(1200)
+    await expect(progress).toHaveText('반대쪽 1 / 10회')
+    await expect.poll(() => page.evaluate(() => globalThis.tones)).toEqual([660, 880, 880, 880])
+    await page.clock.runFor(20000)
+    await expect(page.locator('#phase-title')).toHaveText('루틴 완료')
+    await page.getByRole('button', { name: '운동 목록으로' }).click()
+    await begin('직접')
+    await page.getByRole('button', { name: '운동 시작' }).click()
+    await expect(progress).toHaveText('한쪽 10회')
+    await expect(page.locator('#phase-instruction')).toContainText('양쪽을 모두 마친 뒤')
+  } finally {
+    await browser.close()
+  }
+})
+
 test('existing single routine is migrated once into the saved list', async () => {
   const browser = await chromium.launch()
   try {

@@ -1,4 +1,4 @@
-const cues = { demo: [660], start: [880], rest: [440], complete: [660, 880, 1100] }
+const cues = { demo: [660], start: [880], rest: [440], switch: [880, 880], complete: [660, 880, 1100] }
 
 let audio = null
 let wakeLock = null
@@ -47,7 +47,7 @@ export function stopDevice() {
 
 /**
  * 단계 전환 소리를 재생합니다.
- * @param {'demo' | 'start' | 'rest' | 'complete'} name 전환할 단계
+ * @param {'demo' | 'start' | 'rest' | 'switch' | 'complete'} name 전환할 단계
  * @returns {Promise<void>}
  */
 export async function playCue(name) {

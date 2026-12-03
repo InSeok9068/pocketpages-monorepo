@@ -21,7 +21,7 @@ function isWithin(value, min, max) {
   return Number.isInteger(value) && value >= min && value <= max
 }
 
-function parseRow(row, exerciseIds) {
+function parseRow(row, exerciseIds, timedExerciseIds) {
   requireValid(exerciseIds.includes(row?.exercise))
   requireValid(isWithin(row.sets, 1, 20) && isWithin(row.target, 1, 600) && isWithin(row.rest, 0, 600))
   const parsed = { exercise: row.exercise, sets: row.sets, target: row.target, rest: row.rest }
@@ -29,7 +29,7 @@ function parseRow(row, exerciseIds) {
     ['transitionRest', 600],
     ['repSeconds', 60],
   ]) {
-    if (row[field] == null || (field === 'repSeconds' && row.exercise === 'plank')) continue
+    if (row[field] == null || (field === 'repSeconds' && timedExerciseIds.includes(row.exercise))) continue
     requireValid(isWithin(row[field], 0, max))
     parsed[field] = row[field]
   }
@@ -42,7 +42,7 @@ function parseEntry(entry) {
   return { id: entry.id, name: entry.name }
 }
 
-function parseBackup(text, exerciseIds) {
+function parseBackup(text, exerciseIds, timedExerciseIds) {
   const data = JSON.parse(text)
   requireValid(data?.app === 'workout' && data.version === 1)
   requireValid(Array.isArray(data.routines) && Array.isArray(data.records))
@@ -50,7 +50,7 @@ function parseBackup(text, exerciseIds) {
     const parsed = parseEntry(routine)
     requireValid(Array.isArray(routine.rows) && (routine.rows.length || routine.checkOnly === true))
     parsed.checkOnly = routine.checkOnly === true
-    parsed.rows = routine.rows.map((row) => parseRow(row, exerciseIds))
+    parsed.rows = routine.rows.map((row) => parseRow(row, exerciseIds, timedExerciseIds))
     if (routine.order != null) {
       requireValid(Number.isSafeInteger(routine.order))
       parsed.order = routine.order
@@ -67,7 +67,7 @@ function parseBackup(text, exerciseIds) {
     }
     if (record.rows != null) {
       requireValid(Array.isArray(record.rows))
-      parsed.rows = record.rows.map((row) => parseRow(row, exerciseIds))
+      parsed.rows = record.rows.map((row) => parseRow(row, exerciseIds, timedExerciseIds))
     }
     return parsed
   })
@@ -123,13 +123,13 @@ async function exportData() {
   }
 }
 
-async function readFile(exerciseIds) {
+async function readFile(exerciseIds, timedExerciseIds) {
   const [file] = fileInput.files
   if (!file) return
   status.textContent = ''
   let backup
   try {
-    backup = parseBackup(await file.text(), exerciseIds)
+    backup = parseBackup(await file.text(), exerciseIds, timedExerciseIds)
   } catch {
     showMenu('운동 앱의 백업 파일이 아니거나 내용이 잘못됐어요. 바뀐 데이터는 없어요.')
     return
@@ -168,10 +168,11 @@ async function applyImport(onImported) {
 /**
  * 백업 창의 내보내기와 가져오기를 연결합니다.
  * @param {string[]} exerciseIds 가져올 수 있는 운동 id
+ * @param {string[]} timedExerciseIds 유지 시간으로 하는 운동 id
  * @param {() => Promise<void>} onImported 데이터를 교체한 뒤 실행할 함수
  * @returns {void}
  */
-export function setupBackup(exerciseIds, onImported) {
+export function setupBackup(exerciseIds, timedExerciseIds, onImported) {
   document.querySelector('#open-backup').addEventListener('click', () => {
     showMenu()
     dialog.showModal()
@@ -179,7 +180,7 @@ export function setupBackup(exerciseIds, onImported) {
   dialog.addEventListener('close', () => showMenu())
   exportButton.addEventListener('click', exportData)
   importButton.addEventListener('click', () => fileInput.click())
-  fileInput.addEventListener('change', () => readFile(exerciseIds))
+  fileInput.addEventListener('change', () => readFile(exerciseIds, timedExerciseIds))
   cancelImport.addEventListener('click', () => {
     showMenu('가져오기를 취소했어요.')
     importButton.focus()

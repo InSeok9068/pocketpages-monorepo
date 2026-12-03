@@ -12,14 +12,101 @@ import {
 } from './workout-store.js'
 
 const exercises = {
-  'squat': { name: '스쿼트', unit: '회', target: 10, cue: '발바닥을 바닥에 두고, 엉덩이를 내려갔다가 일어나세요.' },
+  'squat': {
+    name: '스쿼트',
+    group: '맨몸',
+    unit: '회',
+    target: 10,
+    cue: '발바닥을 바닥에 두고, 엉덩이를 내려갔다가 일어나세요.',
+  },
   'push-up': {
     name: '푸시업',
+    group: '맨몸',
     unit: '회',
     target: 8,
     cue: '몸통을 곧게 유지하고, 팔꿈치를 굽혀 내려갔다가 올라오세요.',
   },
-  'plank': { name: '플랭크', unit: '초', target: 20, cue: '팔꿈치를 어깨 아래에 두고, 몸통을 유지하며 호흡하세요.' },
+  'plank': {
+    name: '플랭크',
+    group: '맨몸',
+    unit: '초',
+    target: 20,
+    cue: '팔꿈치를 어깨 아래에 두고, 몸통을 유지하며 호흡하세요.',
+  },
+  'glute-bridge': {
+    name: '글루트 브리지',
+    group: '맨몸',
+    unit: '회',
+    target: 12,
+    cue: '발바닥으로 바닥을 밀며, 어깨부터 무릎까지 곧아지게 엉덩이를 올리세요.',
+  },
+  'reverse-lunge': {
+    name: '리버스 런지',
+    group: '맨몸',
+    unit: '회',
+    target: 8,
+    sided: true,
+    cue: '한 발을 뒤로 보내며 내려갔다가, 앞발로 바닥을 밀며 돌아오세요.',
+  },
+  'dead-bug': {
+    name: '데드버그',
+    group: '맨몸',
+    unit: '회',
+    target: 8,
+    sided: true,
+    cue: '허리를 바닥에 붙인 채, 한 팔과 반대쪽 다리를 함께 뻗으세요.',
+  },
+  'dumbbell-row': {
+    name: '덤벨 로우',
+    group: '덤벨',
+    unit: '회',
+    target: 10,
+    sided: true,
+    cue: '등을 곧게 펴고 숙인 뒤, 팔꿈치를 엉덩이 쪽으로 당기세요.',
+  },
+  'romanian-deadlift': {
+    name: '루마니안 데드리프트',
+    group: '덤벨',
+    unit: '회',
+    target: 10,
+    cue: '무릎을 살짝 굽히고, 등을 편 채 엉덩이를 뒤로 보냈다가 일어나세요.',
+  },
+  'shoulder-press': {
+    name: '숄더프레스',
+    group: '덤벨',
+    unit: '회',
+    target: 10,
+    cue: '허리를 젖히지 말고, 덤벨을 어깨 옆에서 머리 위로 밀어 올리세요.',
+  },
+  'lateral-raise': {
+    name: '사이드 레터럴 레이즈',
+    group: '덤벨',
+    unit: '회',
+    target: 12,
+    cue: '팔꿈치를 살짝 굽히고, 덤벨을 어깨 높이까지 옆으로 올리세요.',
+  },
+  'band-pull-apart': {
+    name: '밴드 풀어파트',
+    group: '밴드',
+    unit: '회',
+    target: 15,
+    cue: '밴드를 가슴 앞에 들고, 어깨를 으쓱하지 않으며 양옆으로 벌리세요.',
+  },
+  'band-row': {
+    name: '밴드 로우',
+    group: '밴드',
+    unit: '회',
+    target: 12,
+    cue: '발에 밴드를 단단히 걸고, 허리를 세운 채 팔꿈치를 뒤로 당기세요.',
+  },
+  'band-knee-raise': {
+    name: '밴드 니 레이즈',
+    group: '밴드',
+    unit: '회',
+    target: 10,
+    sided: true,
+    cue: '의자에 앉아 양발에 밴드를 걸고, 한쪽 무릎을 천천히 올렸다 내리세요.',
+  },
 }
 const defaultRepSeconds = 3
 const prepSeconds = 8
@@ -86,7 +173,8 @@ let timer = null
 let nextAction = null
 
 function describeTarget(row) {
-  return `${row.target}${exercises[row.exercise].unit}`
+  const { sided, unit } = exercises[row.exercise]
+  return `${sided ? '한쪽 ' : ''}${row.target}${unit}`
 }
 
 function refreshRows() {
@@ -107,7 +195,16 @@ function addRow(values, open) {
   const target = row.elements.namedItem('target')
   const pace = row.elements.namedItem('repSeconds')
   const fields = { repSeconds: defaultRepSeconds, transitionRest: values.rest, ...values }
-  for (const [id, exercise] of Object.entries(exercises)) choice.add(new Option(exercise.name, id))
+  const groups = new Map()
+  for (const [id, { name, group }] of Object.entries(exercises)) {
+    if (!groups.has(group)) {
+      const options = document.createElement('optgroup')
+      options.label = group
+      groups.set(group, options)
+      choice.add(options)
+    }
+    groups.get(group).append(new Option(name, id))
+  }
   for (const control of row.elements) {
     if (!control.name) continue
     control.id = `exercise-${rowSequence}-${control.name}`
@@ -117,16 +214,19 @@ function addRow(values, open) {
   rowSequence += 1
 
   function updateSummary() {
-    const exercise = exercises[choice.value]
-    row.querySelector('.exercise-name').textContent = exercise.name
+    row.querySelector('.exercise-name').textContent = exercises[choice.value].name
     row.querySelector('.exercise-summary').textContent =
-      `${row.elements.namedItem('sets').value || 0}세트 × ${target.value || 0}${exercise.unit}`
+      `${row.elements.namedItem('sets').value || 0}세트 × ${describeTarget({ exercise: choice.value, target: target.value || 0 })}`
   }
 
   function updateTarget(reset) {
     const exercise = exercises[choice.value]
     const timed = exercise.unit === '초'
-    row.querySelector('[data-label="target"]').textContent = timed ? '유지 시간(초)' : '횟수'
+    row.querySelector('[data-label="target"]').textContent = timed
+      ? '유지 시간(초)'
+      : exercise.sided
+        ? '한쪽 횟수'
+        : '횟수'
     target.max = timed ? 600 : 100
     pace.disabled = timed
     pace.closest('.field').hidden = timed
@@ -144,7 +244,7 @@ function addRow(values, open) {
     const button = event.target.closest('[data-step]')
     if (!button) return
     const input = button.parentElement.querySelector('input')
-    const amount = Number(button.dataset.step) * (input === target && choice.value === 'plank' ? 5 : 1)
+    const amount = Number(button.dataset.step) * (input === target && exercises[choice.value].unit === '초' ? 5 : 1)
     input.stepUp(amount)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
@@ -241,9 +341,16 @@ function showSet() {
   const exercise = exercises[row.exercise]
   const timed = exercise.unit === '초'
   const pace = row.repSeconds ?? defaultRepSeconds
-  let detail = `${row.target}회를 마친 뒤 세트 완료를 눌러 주세요.`
+  const sides = exercise.sided ? 2 : 1
+  const goal = describeTarget(row)
+  let detail = exercise.sided
+    ? `${goal}씩 양쪽을 모두 마친 뒤 세트 완료를 눌러 주세요.`
+    : `${goal}를 마친 뒤 세트 완료를 눌러 주세요.`
   if (timed) detail = `${row.target}초 동안 자세를 유지하세요.`
-  else if (pace) detail = `목표 ${row.target}회 · 1회당 ${pace}초. 타이머가 끝나면 다음 단계로 넘어가요.`
+  else if (pace)
+    detail = exercise.sided
+      ? `목표 ${goal}씩 · 1회당 ${pace}초. 절반이 지나면 소리에 맞춰 반대쪽으로 바꾸세요.`
+      : `목표 ${goal} · 1회당 ${pace}초. 타이머가 끝나면 다음 단계로 넘어가요.`
   showPhase('set', exercise.name, detail, '세트 완료', finishSet)
   showNextPreview()
   playCue('start')
@@ -251,14 +358,23 @@ function showSet() {
     countdown(row.target, finishSet)
   } else if (pace) {
     repProgress.hidden = false
-    countdown(row.target * pace, finishSet, (elapsed) => {
-      const text = `진행 박자 ${Math.floor(elapsed / pace) + 1} / ${row.target}회`
+    let side = 0
+    countdown(row.target * pace * sides, finishSet, (elapsed) => {
+      const rep = Math.floor(elapsed / pace)
+      const currentSide = Math.floor(rep / row.target)
+      if (currentSide !== side) {
+        side = currentSide
+        playCue('switch')
+      }
+      const label = exercise.sided ? ['첫 번째 쪽', '반대쪽'][side] : '진행 박자'
+      const text = `${label} ${(rep % row.target) + 1} / ${row.target}회`
       if (repProgress.textContent !== text) repProgress.textContent = text
     })
   } else {
     repProgress.hidden = false
     repProgress.dataset.goal = ''
-    repProgress.textContent = describeTarget(row)
+    repProgress.toggleAttribute('data-sided', sides === 2)
+    repProgress.textContent = goal
   }
 }
 
@@ -726,7 +842,8 @@ async function initialize() {
   }
 }
 
-setupBackup(Object.keys(exercises), async () => {
+const timedExerciseIds = Object.keys(exercises).filter((id) => exercises[id].unit === '초')
+setupBackup(Object.keys(exercises), timedExerciseIds, async () => {
   savedRoutines = await listRoutines()
   refreshRoutines()
   await refreshRecords()
