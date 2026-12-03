@@ -79,6 +79,7 @@ test('concurrent module requests are all served', async () => {
     'workout-device',
     'workout-backup',
     'workout-exercises',
+    'workout-presets',
     'workout-session',
   ].map((name) => `/assets/${name}.js`)
   const statuses = new Set()
@@ -1074,6 +1075,146 @@ test('new exercises start with the recommended sets, targets and rests', async (
       'child-pose': [1, 30, 20, 20],
       'free-stretch': [1, 180, 20, 20],
     })
+  } finally {
+    await browser.close()
+  }
+})
+
+test('ready-made routines show their contents before filling the editor', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    const overflow = () =>
+      page.evaluate(() => {
+        const dialog = globalThis.document.querySelector('#preset-dialog')
+        return [dialog.scrollWidth - dialog.clientWidth, dialog.scrollHeight - dialog.clientHeight]
+      })
+    await page.goto(`${service.baseUrl}/#library`)
+    const open = page.getByRole('button', { name: '바로 쓰는 루틴' })
+    const list = page.getByRole('dialog', { name: '바로 쓰는 루틴' })
+    const choose = page.getByRole('button', { name: '이 루틴 쓰기' })
+    await open.click()
+    await expect(list.getByRole('listitem')).toHaveText([
+      /전신 탄탄 A약 27분 · 운동 5개/,
+      /전신 탄탄 B약 26분 · 운동 5개/,
+      /넓은 어깨약 20분 · 운동 4개/,
+      /바쁜 날 7분약 7분 · 운동 4개/,
+      /자기 전 스트레칭약 7분 · 운동 5개/,
+    ])
+    assert.deepEqual(await overflow(), [0, 0])
+    for (const name of ['전신 탄탄 A', '전신 탄탄 B', '넓은 어깨', '바쁜 날 7분', '자기 전 스트레칭']) {
+      const item = list.getByRole('button', { name })
+      await item.click()
+      await expect(page.locator('#preset-name')).toHaveText(name)
+      await expect(page.locator('#preset-name')).toBeFocused()
+      assert.deepEqual(await overflow(), [0, 0], name)
+      await page.getByRole('button', { name: '목록으로' }).click()
+      await expect(item).toBeFocused()
+    }
+    await list.getByRole('button', { name: '바쁜 날 7분' }).click()
+    const preview = page.getByRole('dialog', { name: '바쁜 날 7분' })
+    await expect(preview.locator('dt')).toHaveText(['스쿼트', '푸시업', '덤벨 로우', '플랭크'])
+    await expect(preview.locator('dd')).toHaveText([
+      '1세트 × 20회',
+      '1세트 × 12회',
+      '1세트 × 한쪽 15회',
+      '1세트 × 40초',
+    ])
+    await page.keyboard.press('Escape')
+    await expect(list).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(list).toBeHidden()
+    await expect(open).toBeFocused()
+    await expect(page.getByRole('article')).toHaveCount(0)
+
+    await open.click()
+    await list.getByRole('button', { name: '전신 탄탄 A' }).click()
+    await choose.click()
+    await expect(page.getByRole('heading', { name: '루틴 만들기' })).toBeFocused()
+    await expect(page.getByLabel('루틴 이름')).toHaveValue('전신 탄탄 A')
+    await expect(page.locator('.exercise summary')).toHaveText([
+      '스쿼트 3세트 × 20회',
+      '푸시업 3세트 × 12회',
+      '덤벨 로우 3세트 × 한쪽 15회',
+      '글루트 브리지 3세트 × 20회',
+      '플랭크 2세트 × 40초',
+    ])
+    await page.getByRole('button', { name: '취소' }).click()
+    await expect(page.getByRole('article')).toHaveCount(0)
+    await open.click()
+    await list.getByRole('button', { name: '자기 전 스트레칭' }).click()
+    await choose.click()
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    const saved = page.getByRole('article', { name: '자기 전 스트레칭' })
+    await expect(saved).toContainText('운동 5개 · 총 5세트')
+    await saved.getByRole('button', { name: '수정' }).click()
+    await expect(page.getByRole('heading', { name: '루틴 수정' })).toBeVisible()
+  } finally {
+    await browser.close()
+  }
+})
+
+test('exercises inside a routine can be reordered and saved', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    const reorder = page.getByRole('button', { name: '순서 변경' })
+    const names = page.locator('#exercise-list .exercise-name')
+    await expect(reorder).toBeHidden()
+    await page.getByRole('button', { name: '취소' }).click()
+    await page.getByRole('button', { name: '바로 쓰는 루틴' }).click()
+    await page.getByRole('button', { name: '넓은 어깨' }).click()
+    await page.getByRole('button', { name: '이 루틴 쓰기' }).click()
+    await expect(page.getByRole('button', { name: '운동 1 아래로 이동' })).toBeHidden()
+    await page.locator('.exercise summary').first().click()
+    await page.getByLabel('횟수', { exact: true }).first().fill('9')
+    await reorder.click()
+    await expect(reorder).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('#exercise-list details[open]')).toHaveCount(0)
+    await page
+      .locator('.exercise summary')
+      .nth(1)
+      .click({ position: { x: 20, y: 20 } })
+    await expect(page.locator('#exercise-list details[open]')).toHaveCount(0)
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const root = globalThis.document.documentElement
+        return [root.scrollWidth - root.clientWidth, root.scrollHeight - root.clientHeight]
+      }),
+      [0, 0]
+    )
+    await page.getByRole('button', { name: '운동 1 아래로 이동' }).click()
+    await expect(page.getByRole('button', { name: '운동 2 아래로 이동' })).toBeFocused()
+    await expect(page.locator('#save-status')).toHaveText('숄더프레스: 2번째')
+    await page.getByRole('button', { name: '운동 4 위로 이동' }).click()
+    await expect(names).toHaveText(['사이드 레터럴 레이즈', '숄더프레스', '푸시업', '밴드 풀어파트'])
+    await expect(page.getByRole('button', { name: '운동 1 위로 이동' })).toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByRole('button', { name: '운동 4 아래로 이동' })).toHaveAttribute('aria-disabled', 'true')
+    await reorder.click()
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await page.reload()
+    const edit = page.getByRole('button', { name: '수정' })
+    await edit.click()
+    await expect(page.locator('.exercise summary')).toHaveText([
+      '사이드 레터럴 레이즈 3세트 × 15회',
+      '숄더프레스 3세트 × 9회',
+      '푸시업 3세트 × 12회',
+      '밴드 풀어파트 3세트 × 20회',
+    ])
+    await reorder.click()
+    await page.getByRole('button', { name: '운동 1 아래로 이동' }).click()
+    await page.getByRole('button', { name: '취소' }).click()
+    await edit.click()
+    await expect(reorder).toHaveAttribute('aria-pressed', 'false')
+    await expect(names.first()).toHaveText('사이드 레터럴 레이즈')
+    await reorder.click()
+    await page.getByRole('button', { name: '운동 추가' }).click()
+    await expect(reorder).toHaveAttribute('aria-pressed', 'false')
+    await reorder.click()
+    await page.getByRole('button', { name: '변경 저장' }).click()
+    await expect(page.locator('select[name="exercise"]').last()).toBeFocused()
   } finally {
     await browser.close()
   }

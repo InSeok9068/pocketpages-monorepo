@@ -66,6 +66,13 @@
       tabindex="-1">
       내 루틴
     </h1>
+    <button
+      id="open-presets"
+      class="quiet"
+      type="button"
+      disabled>
+      바로 쓰는 루틴
+    </button>
     <div class="library-actions">
       <button
         id="new-routine"
@@ -90,6 +97,49 @@
       id="routine-list"
       class="routine-list"></div>
   </section>
+
+  <dialog
+    id="preset-dialog"
+    class="delete-dialog"
+    aria-labelledby="preset-title">
+    <div id="preset-list">
+      <h1 id="preset-title">바로 쓰는 루틴</h1>
+      <p>눌러서 구성을 먼저 확인해 보세요.</p>
+      <ul
+        id="preset-items"
+        role="list"></ul>
+      <form method="dialog">
+        <button
+          class="quiet full-width"
+          type="submit">
+          닫기
+        </button>
+      </form>
+    </div>
+    <div
+      id="preset-preview"
+      hidden>
+      <h1
+        id="preset-name"
+        tabindex="-1"></h1>
+      <p id="preset-summary"></p>
+      <dl id="preset-rows"></dl>
+      <p>등록하기 전에 운동과 횟수를 바꿀 수 있어요.</p>
+      <div class="actions">
+        <button
+          id="preset-back"
+          type="button">
+          목록으로
+        </button>
+        <button
+          id="preset-choose"
+          class="primary"
+          type="button">
+          이 루틴 쓰기
+        </button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog
     id="delete-routine-dialog"
@@ -303,6 +353,14 @@
         id="routine-exercises"
         class="routine-exercises">
         <legend>운동 구성</legend>
+        <button
+          id="reorder-exercises"
+          class="quiet"
+          type="button"
+          aria-pressed="false"
+          hidden>
+          순서 변경
+        </button>
         <p
           id="routine-timing-hint"
           class="muted">
@@ -592,6 +650,18 @@
           <% } %>
         </div>
       </details>
+      <div class="exercise-moves">
+        <button
+          type="button"
+          data-move="-1">
+          ↑
+        </button>
+        <button
+          type="button"
+          data-move="1">
+          ↓
+        </button>
+      </div>
     </fieldset>
   </template>
 </div>
@@ -602,6 +672,7 @@
       "/assets/workout-backup.js": "<%= asset('/assets/workout-backup.js') %>",
       "/assets/workout-device.js": "<%= asset('/assets/workout-device.js') %>",
       "/assets/workout-exercises.js": "<%= asset('/assets/workout-exercises.js') %>",
+      "/assets/workout-presets.js": "<%= asset('/assets/workout-presets.js') %>",
       "/assets/workout-session.js": "<%= asset('/assets/workout-session.js') %>",
       "/assets/workout-store.js": "<%= asset('/assets/workout-store.js') %>",
       "/assets/voice/start.mp3": "<%= asset('/assets/voice/start.mp3') %>",

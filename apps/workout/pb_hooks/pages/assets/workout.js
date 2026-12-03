@@ -1,5 +1,6 @@
 import { setupBackup } from './workout-backup.js'
 import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
+import { setupPresets } from './workout-presets.js'
 import { setupSession, startSession, stopSession } from './workout-session.js'
 import {
   addRecord,
@@ -36,6 +37,7 @@ const sections = [training, library, records]
 const routineList = document.querySelector('#routine-list')
 const libraryStatus = document.querySelector('#library-status')
 const newButton = document.querySelector('#new-routine')
+const presetButton = document.querySelector('#open-presets')
 const reorderButton = document.querySelector('#reorder-routines')
 const form = document.querySelector('#routine-form')
 const editor = document.querySelector('#editor')
@@ -47,6 +49,7 @@ const cancelButton = document.querySelector('#cancel-edit')
 const list = document.querySelector('#exercise-list')
 const template = document.querySelector('#exercise-template')
 const addButton = document.querySelector('#add-exercise')
+const reorderExercisesButton = document.querySelector('#reorder-exercises')
 const saveButton = document.querySelector('#save-routine')
 const saveStatus = document.querySelector('#save-status')
 const deleteDialog = document.querySelector('#delete-routine-dialog')
@@ -72,7 +75,35 @@ function refreshRows() {
     const remove = row.querySelector('.remove')
     remove.disabled = rows.length === 1
     remove.setAttribute('aria-label', `운동 ${index + 1} 삭제`)
+    const [up, down] = row.querySelectorAll('[data-move]')
+    up.setAttribute('aria-label', `운동 ${index + 1} 위로 이동`)
+    up.setAttribute('aria-disabled', index === 0)
+    down.setAttribute('aria-label', `운동 ${index + 1} 아래로 이동`)
+    down.setAttribute('aria-disabled', index === rows.length - 1)
   })
+  reorderExercisesButton.hidden = rows.length < 2
+  if (reorderExercisesButton.hidden) setExerciseReordering(false)
+}
+
+function closeRows() {
+  for (const details of list.querySelectorAll('details')) details.open = false
+}
+
+function setExerciseReordering(active) {
+  list.toggleAttribute('data-reordering', active)
+  reorderExercisesButton.setAttribute('aria-pressed', active)
+  if (active) closeRows()
+}
+
+function moveRow(row, button) {
+  const neighbor = Number(button.dataset.move) < 0 ? row.previousElementSibling : row.nextElementSibling
+  if (!neighbor) return
+  if (neighbor === row.previousElementSibling) neighbor.before(row)
+  else neighbor.after(row)
+  refreshRows()
+  row.scrollIntoView({ block: 'nearest' })
+  button.focus({ preventScroll: true })
+  saveStatus.textContent = `${row.querySelector('.exercise-name').textContent}: ${[...list.children].indexOf(row) + 1}번째`
 }
 
 function addRow(values, open) {
@@ -154,6 +185,10 @@ function addRow(values, open) {
   choice.addEventListener('change', () => updateTarget(true))
   updateTarget(false)
   row.addEventListener('input', updateSummary)
+  row.querySelector('summary').addEventListener('click', (event) => {
+    if (list.hasAttribute('data-reordering')) event.preventDefault()
+  })
+  for (const button of row.querySelectorAll('[data-move]')) button.addEventListener('click', () => moveRow(row, button))
   row.addEventListener('click', (event) => {
     const button = event.target.closest('[data-step]')
     if (!button) return
@@ -165,6 +200,7 @@ function addRow(values, open) {
   row.addEventListener(
     'invalid',
     () => {
+      setExerciseReordering(false)
       details.open = true
     },
     true
@@ -425,11 +461,13 @@ function updateExerciseSettings() {
 
 function openEditor(entry) {
   editingId = entry?.id
-  editorTitle.textContent = entry ? '루틴 수정' : '루틴 만들기'
-  saveButton.textContent = entry ? '변경 저장' : '루틴 등록'
+  const editing = editingId !== undefined
+  editorTitle.textContent = editing ? '루틴 수정' : '루틴 만들기'
+  saveButton.textContent = editing ? '변경 저장' : '루틴 등록'
   nameInput.value = entry?.name ?? ''
   nameInput.setCustomValidity('')
   saveStatus.textContent = ''
+  setExerciseReordering(false)
   list.replaceChildren()
   if (entry?.rows.length) {
     for (const row of entry.rows) addRow(row, false)
@@ -628,9 +666,14 @@ reorderButton.addEventListener('click', () => {
 cancelButton.addEventListener('click', () => openSection())
 nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
 checkOnlyInput.addEventListener('change', updateExerciseSettings)
+reorderExercisesButton.addEventListener('click', () => {
+  saveStatus.textContent = ''
+  setExerciseReordering(!list.hasAttribute('data-reordering'))
+})
 addButton.addEventListener('click', () => {
   saveStatus.textContent = ''
-  for (const details of list.querySelectorAll('details')) details.open = false
+  setExerciseReordering(false)
+  closeRows()
   addRow(undefined, true).focus()
 })
 form.addEventListener('input', () => {
@@ -682,8 +725,10 @@ async function initialize() {
   try {
     savedRoutines = await listRoutines()
     refreshRoutines()
-    if (!savedRoutines.length) libraryStatus.textContent = '저장된 루틴이 없어요. 첫 루틴을 만들어 보세요.'
+    if (!savedRoutines.length)
+      libraryStatus.textContent = '저장된 루틴이 없어요. 새로 만들거나 ‘바로 쓰는 루틴’에서 골라 보세요.'
     newButton.disabled = false
+    presetButton.disabled = false
     if (savedRoutines.length) protectStorage()
   } catch {
     libraryStatus.textContent = '이 브라우저의 루틴 저장 공간을 열 수 없어요.'
@@ -694,6 +739,7 @@ async function initialize() {
 setupSession(openSection, () => {
   recordsStatus.textContent = '완료 기록을 저장하지 못했어요.'
 })
+setupPresets(openEditor)
 const timedExerciseIds = Object.keys(exercises).filter((id) => exercises[id].unit === '초')
 setupBackup(Object.keys(exercises), timedExerciseIds, async () => {
   savedRoutines = await listRoutines()
