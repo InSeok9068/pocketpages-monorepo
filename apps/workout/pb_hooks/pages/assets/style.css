@@ -5,9 +5,9 @@
   color: #191f28;
   background: #fff;
   --muted: #5c6570;
-  --accent: #1f5c42;
-  --accent-hover: #184a35;
-  --accent-soft: #e8f1ed;
+  --accent: #6d28d9;
+  --accent-hover: #5b21b6;
+  --accent-soft: #f1ebfd;
   --danger: #b3363b;
   --line: #e9ecef;
   --fill: #f4f5f7;
@@ -749,7 +749,7 @@ input:user-invalid,
   fill: var(--accent);
 }
 .demo .sleeve {
-  fill: #2a7153;
+  fill: #7f45e0;
 }
 .demo .shorts {
   fill: #20282c;
@@ -831,7 +831,7 @@ input:user-invalid,
   fill: #cb9674;
 }
 .demo .far .sleeve {
-  fill: #184a35;
+  fill: #5b21b6;
 }
 .demo .far .shorts {
   fill: #3a444a;
