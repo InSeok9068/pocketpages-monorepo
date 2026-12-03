@@ -71,6 +71,47 @@ async function accessStore(storeName, mode, operation) {
 }
 
 /**
+ * 루틴과 완료 기록을 모두 읽습니다.
+ * @returns {Promise<{ routines: object[], records: object[] }>}
+ */
+export async function readAll() {
+  const db = await database
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(['saved-routines', 'completed-workouts'], 'readonly')
+    const routines = transaction.objectStore('saved-routines').getAll()
+    const records = transaction.objectStore('completed-workouts').getAll()
+    transaction.oncomplete = () => resolve({ routines: routines.result, records: records.result })
+    transaction.onabort = () => reject(transaction.error)
+  })
+}
+
+/**
+ * 루틴과 완료 기록을 모두 교체합니다. 실패하면 기존 데이터를 유지합니다.
+ * @param {{ routines: object[], records: object[] }} data 검증된 백업 데이터
+ * @returns {Promise<void>}
+ */
+export async function replaceAll(data) {
+  const db = await database
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(['saved-routines', 'completed-workouts'], 'readwrite')
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () => reject(transaction.error)
+    try {
+      for (const [storeName, entries] of [
+        ['saved-routines', data.routines],
+        ['completed-workouts', data.records],
+      ]) {
+        const store = transaction.objectStore(storeName)
+        store.clear()
+        for (const entry of entries) store.put(entry)
+      }
+    } catch {
+      transaction.abort()
+    }
+  })
+}
+
+/**
  * 브라우저가 저장 공간을 임의로 지우지 않도록 요청합니다.
  * @returns {Promise<boolean>} 보호 여부
  */

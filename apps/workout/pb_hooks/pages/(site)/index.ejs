@@ -142,6 +142,66 @@
     </form>
   </dialog>
 
+  <dialog
+    id="backup-dialog"
+    class="delete-dialog"
+    aria-labelledby="backup-title">
+    <h1 id="backup-title">백업</h1>
+    <div id="backup-menu">
+      <p>루틴과 운동 기록을 모두 파일 하나로 저장해요.</p>
+      <div class="backup-actions">
+        <button
+          id="export-data"
+          class="primary"
+          type="button"
+          autofocus>
+          내보내기
+        </button>
+        <button
+          id="import-data"
+          type="button">
+          가져오기
+        </button>
+        <input
+          id="import-file"
+          type="file"
+          accept=".json,.txt,application/json,text/plain"
+          aria-label="백업 파일"
+          hidden />
+        <form method="dialog">
+          <button
+            class="quiet full-width"
+            type="submit">
+            닫기
+          </button>
+        </form>
+      </div>
+    </div>
+    <div
+      id="import-confirm"
+      hidden>
+      <p id="import-summary"></p>
+      <p>지금 데이터를 파일 내용으로 모두 교체해요. 되돌릴 수 없어요.</p>
+      <div class="actions">
+        <button
+          id="cancel-import"
+          type="button">
+          취소
+        </button>
+        <button
+          id="confirm-import"
+          class="remove"
+          type="button"
+          aria-describedby="import-summary">
+          교체하기
+        </button>
+      </div>
+    </div>
+    <p
+      id="backup-status"
+      role="status"></p>
+  </dialog>
+
   <section
     id="records"
     aria-labelledby="records-title"
@@ -151,16 +211,21 @@
       tabindex="-1">
       운동 기록
     </h1>
+    <button
+      id="open-backup"
+      class="quiet"
+      type="button">
+      백업
+    </button>
     <p
       id="records-status"
       class="muted"
       role="status">
       기록을 불러오는 중이에요.
     </p>
-    <ol
+    <div
       id="record-list"
-      class="record-list"
-      role="list"></ol>
+      class="record-list"></div>
   </section>
 
   <section
@@ -428,6 +493,7 @@
 <script type="importmap">
   {
     "imports": {
+      "/assets/workout-backup.js": "<%= asset('/assets/workout-backup.js') %>",
       "/assets/workout-device.js": "<%= asset('/assets/workout-device.js') %>",
       "/assets/workout-store.js": "<%= asset('/assets/workout-store.js') %>"
     }

@@ -1,3 +1,4 @@
+import { setupBackup } from './workout-backup.js'
 import { allowScreenSleep, playCue, startDevice, stopDevice } from './workout-device.js'
 import {
   addRecord,
@@ -303,31 +304,57 @@ function finishSet() {
   playCue('rest')
 }
 
+function describeDay(date) {
+  const now = new Date()
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  const options = { month: 'long', day: 'numeric', weekday: 'long' }
+  if (date.getFullYear() !== now.getFullYear()) options.year = 'numeric'
+  const text = date.toLocaleDateString('ko-KR', options)
+  if (date.toDateString() === now.toDateString()) return `오늘 · ${text}`
+  if (date.toDateString() === yesterday.toDateString()) return `어제 · ${text}`
+  return text
+}
+
+function createRecordItem(entry) {
+  const date = new Date(entry.date)
+  const item = document.createElement('li')
+  const name = document.createElement('strong')
+  name.textContent = entry.name
+  const time = document.createElement('time')
+  time.dateTime = entry.date
+  time.textContent = date.toLocaleTimeString('ko-KR', { timeStyle: 'short' })
+  const fullTime = date.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+  const remove = document.createElement('button')
+  remove.type = 'button'
+  remove.className = 'remove quiet'
+  remove.textContent = '삭제'
+  remove.setAttribute('aria-label', `${entry.name} ${fullTime} 기록 삭제`)
+  remove.addEventListener('click', () => {
+    pendingDeleteRecordId = entry.id
+    deleteRecordName.textContent = `${entry.name} (${fullTime})`
+    deleteRecordDialog.showModal()
+  })
+  item.append(name, time, remove)
+  return item
+}
+
 function renderRecords(entries) {
   recordsStatus.textContent = entries.length ? '' : '아직 완료한 운동이 없어요.'
-  const formatter = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
-  recordList.replaceChildren(
-    ...entries.toReversed().map((entry) => {
-      const item = document.createElement('li')
-      const name = document.createElement('strong')
-      name.textContent = entry.name
-      const time = document.createElement('time')
-      time.dateTime = entry.date
-      time.textContent = formatter.format(new Date(entry.date))
-      const remove = document.createElement('button')
-      remove.type = 'button'
-      remove.className = 'remove quiet'
-      remove.textContent = '삭제'
-      remove.setAttribute('aria-label', `${entry.name} ${time.textContent} 기록 삭제`)
-      remove.addEventListener('click', () => {
-        pendingDeleteRecordId = entry.id
-        deleteRecordName.textContent = `${entry.name} (${time.textContent})`
-        deleteRecordDialog.showModal()
-      })
-      item.append(name, time, remove)
-      return item
-    })
-  )
+  recordList.replaceChildren()
+  const days = new Map()
+  for (const entry of entries.toReversed()) {
+    const date = new Date(entry.date)
+    const key = date.toDateString()
+    if (!days.has(key)) {
+      const heading = document.createElement('h2')
+      heading.textContent = describeDay(date)
+      const items = document.createElement('ol')
+      items.setAttribute('role', 'list')
+      recordList.append(heading, items)
+      days.set(key, items)
+    }
+    days.get(key).append(createRecordItem(entry))
+  }
 }
 
 function renderWeek(entries) {
@@ -699,5 +726,12 @@ async function initialize() {
   }
 }
 
+setupBackup(Object.keys(exercises), async () => {
+  savedRoutines = await listRoutines()
+  refreshRoutines()
+  await refreshRecords()
+  libraryStatus.textContent = ''
+  protectStorage()
+})
 openSection(false)
 initialize()

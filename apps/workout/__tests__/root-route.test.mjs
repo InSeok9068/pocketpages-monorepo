@@ -72,7 +72,7 @@ test('the workout manifest and install icons are served from the home page', asy
 })
 
 test('concurrent module requests are all served', async () => {
-  const paths = ['/assets/workout.js', '/assets/workout-store.js', '/assets/workout-device.js']
+  const paths = ['workout', 'workout-store', 'workout-device', 'workout-backup'].map((name) => `/assets/${name}.js`)
   const statuses = new Set()
   for (let round = 0; round < 200; round += 1) {
     await Promise.all(
@@ -521,6 +521,155 @@ test('storage protection is requested once there are routines to keep', async ()
     await expect.poll(persistCalls).toBe(1)
     await page.reload()
     await expect.poll(persistCalls).toBe(1)
+  } finally {
+    await browser.close()
+  }
+})
+
+test('backup files restore routines and records and reject invalid data', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 692 } })
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    const create = async (name) => {
+      await nav.getByRole('link', { name: '루틴' }).click()
+      await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+      await page.getByLabel('루틴 이름').fill(name)
+      await page.getByRole('button', { name: '루틴 등록' }).click()
+    }
+    await page.goto(`${service.baseUrl}/#library`)
+    await create('저녁 홈트')
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('계단 오르기')
+    await page.getByLabel('체크만 하기').check()
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await nav.getByRole('link', { name: '운동' }).click()
+    await page.getByRole('button', { name: '완료 기록' }).click()
+    await expect(page.locator('#week-count')).toHaveText('1일 · 1회 완료')
+
+    const openBackup = async () => {
+      await nav.getByRole('link', { name: '기록' }).click()
+      await page.getByRole('button', { name: '백업' }).click()
+    }
+    await openBackup()
+    const downloading = page.waitForEvent('download')
+    await page.getByRole('button', { name: '내보내기' }).click()
+    const download = await downloading
+    assert.match(download.suggestedFilename(), /^workout-\d{4}-\d{2}-\d{2}\.json$/)
+    const chunks = []
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk)
+    const backup = Buffer.concat(chunks)
+    const data = JSON.parse(backup.toString())
+    assert.equal(data.routines.length, 2)
+    assert.equal(data.records[0].routineId, 2)
+    await page.getByRole('button', { name: '닫기' }).click()
+
+    await create('나중 루틴')
+    await openBackup()
+    const choose = (buffer) =>
+      page.locator('#import-file').setInputFiles({ name: 'backup.txt', mimeType: 'text/plain', buffer })
+    const status = page.locator('#backup-status')
+    const brokenRow = structuredClone(data)
+    brokenRow.routines[0].rows[0].sets = 0
+    const duplicateId = structuredClone(data)
+    duplicateId.routines[1].id = 1
+    for (const invalid of ['not json', 'null', '{}', JSON.stringify(brokenRow), JSON.stringify(duplicateId)]) {
+      await choose(Buffer.from(invalid))
+      await expect(status).toContainText('바뀐 데이터는 없어요')
+      await expect(page.locator('#import-confirm')).toBeHidden()
+    }
+    await expect(page.locator('#routine-list article')).toHaveCount(3)
+
+    await choose(backup)
+    await expect(page.locator('#import-summary')).toHaveText('현재 루틴 3개·기록 1개 → 파일 루틴 2개·기록 1개')
+    await expect(page.getByRole('button', { name: '취소' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('#routine-list article')).toHaveCount(3)
+    await openBackup()
+    const unusedPace = structuredClone(data)
+    Object.assign(unusedPace.routines[0].rows[0], { exercise: 'plank', repSeconds: 99 })
+    await choose(Buffer.from(JSON.stringify(unusedPace)))
+    await page.getByRole('button', { name: '취소' }).click()
+    await choose(backup)
+    await page.getByRole('button', { name: '교체하기' }).click()
+    await expect(status).toHaveText('루틴 2개·기록 1개를 가져왔어요.')
+    await page.getByRole('button', { name: '닫기' }).click()
+    await page.reload()
+    await expect(page.locator('#record-list li')).toHaveText(/계단 오르기/)
+    await nav.getByRole('link', { name: '운동' }).click()
+    await expect(page.locator('#training-list h2')).toHaveText(['저녁 홈트', '계단 오르기'])
+    await expect(page.locator('.today-mark:visible')).toHaveCount(1)
+    await create('새 루틴')
+    await expect(page.locator('#routine-list h2')).toHaveText(['저녁 홈트', '계단 오르기', '새 루틴'])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('mobile export shares a text file and reports cancellation', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.addInitScript(() => {
+      globalThis.navigator.canShare = () => true
+      globalThis.navigator.share = async ({ files }) => {
+        globalThis.shared = { name: files[0].name, text: await files[0].text() }
+        if (globalThis.cancelShare) throw new globalThis.DOMException('', 'AbortError')
+      }
+    })
+    await page.goto(`${service.baseUrl}/#records`)
+    await page.getByRole('button', { name: '백업' }).click()
+    await page.getByRole('button', { name: '내보내기' }).click()
+    await expect(page.locator('#backup-status')).toHaveText('백업 파일을 공유했어요.')
+    const shared = await page.evaluate(() => globalThis.shared)
+    assert.match(shared.name, /^workout-.*\.txt$/)
+    assert.equal(JSON.parse(shared.text).app, 'workout')
+    await page.evaluate(() => {
+      globalThis.cancelShare = true
+    })
+    await page.getByRole('button', { name: '내보내기' }).click()
+    await expect(page.locator('#backup-status')).toHaveText('내보내기를 취소했어요.')
+    await page
+      .locator('#import-file')
+      .setInputFiles({ name: 'backup.txt', mimeType: 'text/plain', buffer: Buffer.from(shared.text) })
+    await expect(page.getByRole('button', { name: '교체하기' })).toBeVisible()
+  } finally {
+    await browser.close()
+  }
+})
+
+test('records are grouped under date headings', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    await page.clock.setFixedTime(new Date(2025, 11, 31, 9, 0))
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('계단 오르기')
+    await page.getByLabel('체크만 하기').check()
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await nav.getByRole('link', { name: '운동' }).click()
+    const complete = page.getByRole('button', { name: '완료 기록' })
+    for (const [index, date] of [
+      new Date(2025, 11, 31, 9, 0),
+      new Date(2026, 11, 1, 9, 0),
+      new Date(2026, 11, 2, 23, 59),
+      new Date(2026, 11, 3, 0, 1),
+      new Date(2026, 11, 3, 11, 43),
+    ].entries()) {
+      await page.clock.setFixedTime(date)
+      await complete.click()
+      await expect(page.locator('#record-list li')).toHaveCount(index + 1)
+    }
+    await nav.getByRole('link', { name: '기록' }).click()
+    await expect(page.locator('#record-list h2')).toHaveText([
+      '오늘 · 12월 3일 목요일',
+      '어제 · 12월 2일 수요일',
+      '12월 1일 화요일',
+      '2025년 12월 31일 수요일',
+    ])
+    await expect(page.locator('#record-list ol').first().locator('time')).toHaveText(['오전 11:43', '오전 12:01'])
   } finally {
     await browser.close()
   }
