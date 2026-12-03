@@ -8,18 +8,32 @@ const exercises = {
   },
   'plank': { name: '플랭크', unit: '초', target: 20, cue: '팔꿈치를 어깨 아래에 두고, 몸통을 유지하며 호흡하세요.' },
 }
-const defaultRoutine = [
-  { exercise: 'squat', sets: 2, target: 10, rest: 20 },
-  { exercise: 'plank', sets: 1, target: 20, rest: 20 },
-]
-
+const training = document.querySelector('#training')
+const trainingList = document.querySelector('#training-list')
+const trainingStatus = document.querySelector('#training-status')
+const trainingEmptyLink = document.querySelector('#training-empty-link')
+const library = document.querySelector('#library')
+const records = document.querySelector('#records')
+const recordList = document.querySelector('#record-list')
+const recordsStatus = document.querySelector('#records-status')
+const navigation = document.querySelector('#bottom-nav')
+const navLinks = [...navigation.querySelectorAll('a')]
+const sections = [training, library, records]
+const routineList = document.querySelector('#routine-list')
+const libraryStatus = document.querySelector('#library-status')
+const newButton = document.querySelector('#new-routine')
 const form = document.querySelector('#routine-form')
 const editor = document.querySelector('#editor')
+const editorTitle = document.querySelector('#editor-title')
+const nameInput = document.querySelector('#routine-name')
+const cancelButton = document.querySelector('#cancel-edit')
 const list = document.querySelector('#exercise-list')
 const template = document.querySelector('#exercise-template')
 const addButton = document.querySelector('#add-exercise')
-const submitButtons = [...form.querySelectorAll('button[type="submit"]')]
+const saveButton = document.querySelector('#save-routine')
 const saveStatus = document.querySelector('#save-status')
+const deleteDialog = document.querySelector('#delete-routine-dialog')
+const deleteName = document.querySelector('#delete-routine-name')
 const session = document.querySelector('#session')
 const progress = document.querySelector('#session-progress')
 const title = document.querySelector('#phase-title')
@@ -30,26 +44,47 @@ const action = document.querySelector('#phase-action')
 const endButton = document.querySelector('#end-session')
 
 let rowSequence = 0
+let savedRoutines = []
+let editingId
+let pendingDeleteId
 let routine = []
+let routineName = ''
 let exerciseIndex = 0
 let set = 1
 let timer = null
 let nextAction = null
 
 const database = new Promise((resolve, reject) => {
-  const request = indexedDB.open('workout', 1)
-  request.onupgradeneeded = () => request.result.createObjectStore('routines')
-  request.onsuccess = () => resolve(request.result)
+  const request = indexedDB.open('workout', 3)
+  request.onupgradeneeded = (event) => {
+    const db = request.result
+    db.createObjectStore('completed-workouts', { keyPath: 'id', autoIncrement: true })
+    if (event.oldVersion < 2) {
+      const store = db.createObjectStore('saved-routines', { keyPath: 'id', autoIncrement: true })
+      if (event.oldVersion === 1) {
+        const legacy = request.transaction.objectStore('routines').get('current')
+        legacy.onsuccess = () => {
+          if (legacy.result?.length) store.add({ name: '내 루틴', rows: legacy.result })
+        }
+      }
+    }
+  }
+  request.onsuccess = () => {
+    const db = request.result
+    db.onversionchange = () => db.close()
+    resolve(db)
+  }
   request.onerror = () => reject(request.error)
   request.onblocked = () => reject(new Error('IndexedDB open blocked'))
 })
 
-async function accessRoutine(rows) {
+async function accessStore(storeName, entry, deleteKey) {
   const db = await database
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction('routines', rows ? 'readwrite' : 'readonly')
-    const store = transaction.objectStore('routines')
-    const request = rows ? store.put(rows, 'current') : store.get('current')
+    const deleting = deleteKey !== undefined
+    const transaction = db.transaction(storeName, entry || deleting ? 'readwrite' : 'readonly')
+    const store = transaction.objectStore(storeName)
+    const request = deleting ? store.delete(deleteKey) : entry ? store.put(entry) : store.getAll()
     transaction.oncomplete = () => resolve(request.result)
     transaction.onabort = () => reject(transaction.error)
   })
@@ -155,7 +190,13 @@ function finishSet() {
 
   if (exerciseIndex === routine.length) {
     endButton.hidden = true
-    showPhase('루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '내 루틴으로', closeSession)
+    showPhase('루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
+    const date = new Date().toISOString()
+    accessStore('completed-workouts', { name: routineName, date }).catch(() => {
+      if (nextAction === closeSession && !session.hidden)
+        instruction.textContent = '운동을 마쳤지만 기록을 저장하지 못했어요.'
+      recordsStatus.textContent = '완료 기록을 저장하지 못했어요.'
+    })
     return
   }
 
@@ -170,13 +211,146 @@ function finishSet() {
   countdown(row.rest, advance)
 }
 
-function closeSession() {
-  clearInterval(timer)
-  session.hidden = true
-  editor.hidden = false
-  document.querySelector('#editor-title').focus()
+async function renderRecords() {
+  try {
+    const entries = await accessStore('completed-workouts')
+    recordsStatus.textContent = entries.length ? '' : '아직 완료한 운동이 없어요.'
+    const formatter = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+    recordList.replaceChildren(
+      ...entries.reverse().map((entry) => {
+        const item = document.createElement('li')
+        item.className = 'routine-card'
+        const name = document.createElement('strong')
+        name.textContent = entry.name
+        const time = document.createElement('time')
+        time.dateTime = entry.date
+        time.textContent = formatter.format(new Date(entry.date))
+        item.append(name, time)
+        return item
+      })
+    )
+  } catch {
+    recordsStatus.textContent = '운동 기록을 불러오지 못했어요.'
+  }
 }
 
+function openSection(focus = true) {
+  const section = sections.find((item) => `#${item.id}` === location.hash) || training
+  clearInterval(timer)
+  editor.hidden = true
+  session.hidden = true
+  navigation.hidden = false
+  for (const item of sections) item.hidden = item !== section
+  for (const link of navLinks) {
+    if (link.hash === `#${section.id}`) link.setAttribute('aria-current', 'page')
+    else link.removeAttribute('aria-current')
+  }
+  if (section === records) renderRecords()
+  if (focus) section.querySelector('h1').focus()
+}
+
+function closeSession() {
+  openSection()
+}
+
+function openEditor(entry) {
+  editingId = entry?.id
+  editorTitle.textContent = entry ? '루틴 수정' : '루틴 만들기'
+  saveButton.textContent = entry ? '변경 저장' : '루틴 등록'
+  nameInput.value = entry?.name ?? ''
+  nameInput.setCustomValidity('')
+  saveStatus.textContent = ''
+  list.replaceChildren()
+  if (entry) {
+    for (const row of entry.rows) addRow(row)
+  } else {
+    addRow()
+  }
+  library.hidden = true
+  navigation.hidden = true
+  editor.hidden = false
+  editorTitle.focus()
+}
+
+function startSession(entry) {
+  routine = entry.rows
+  routineName = entry.name
+  exerciseIndex = 0
+  set = 1
+  training.hidden = true
+  navigation.hidden = true
+  session.hidden = false
+  endButton.hidden = false
+  showDemo()
+}
+
+function renderRoutines(container, editing) {
+  container.replaceChildren()
+  for (const entry of savedRoutines) {
+    const card = document.createElement('article')
+    card.className = 'routine-card'
+    const heading = document.createElement('h2')
+    heading.id = `${container.id}-${entry.id}`
+    card.setAttribute('aria-labelledby', heading.id)
+    heading.textContent = entry.name
+    const summary = document.createElement('p')
+    summary.className = 'muted'
+    summary.textContent = `운동 ${entry.rows.length}개 · 총 ${entry.rows.reduce((total, row) => total + row.sets, 0)}세트`
+    const actions = document.createElement('div')
+    actions.className = 'actions'
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = editing ? '수정' : '루틴 시작'
+    button.addEventListener('click', () => (editing ? openEditor(entry) : startSession(entry)))
+    actions.append(button)
+    if (editing) {
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'remove'
+      remove.textContent = '삭제'
+      remove.addEventListener('click', () => {
+        pendingDeleteId = entry.id
+        deleteName.textContent = entry.name
+        deleteDialog.showModal()
+      })
+      actions.append(remove)
+    } else {
+      button.className = 'primary full-width'
+    }
+    card.append(heading, summary, actions)
+    container.append(card)
+  }
+}
+
+function refreshRoutines() {
+  renderRoutines(routineList, true)
+  renderRoutines(trainingList, false)
+  trainingStatus.textContent = savedRoutines.length ? '' : '저장된 루틴이 없어요. 먼저 루틴을 만들어 보세요.'
+  trainingEmptyLink.hidden = savedRoutines.length > 0
+}
+
+deleteDialog.addEventListener('close', async () => {
+  const id = pendingDeleteId
+  const confirmed = deleteDialog.returnValue === 'delete'
+  pendingDeleteId = undefined
+  deleteDialog.returnValue = ''
+  if (!confirmed || id === undefined) return
+
+  try {
+    await accessStore('saved-routines', undefined, id)
+    savedRoutines = savedRoutines.filter((entry) => entry.id !== id)
+    refreshRoutines()
+    if (!library.hidden) document.querySelector('#library-title').focus()
+    libraryStatus.textContent = '루틴을 삭제했어요.'
+  } catch {
+    libraryStatus.textContent = '루틴을 삭제하지 못했어요.'
+  }
+})
+
+window.addEventListener('hashchange', () => openSection())
+newButton.addEventListener('click', () => openEditor())
+cancelButton.addEventListener('click', () => openSection())
+nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
 addButton.addEventListener('click', () => {
   saveStatus.textContent = ''
   addRow().focus()
@@ -189,43 +363,49 @@ endButton.addEventListener('click', closeSession)
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault()
-  if (submitButtons[0].disabled) return
+  if (saveButton.disabled) return
+  const name = nameInput.value.trim()
+  if (!name) {
+    nameInput.setCustomValidity('루틴 이름을 입력해 주세요.')
+    nameInput.reportValidity()
+    return
+  }
   const rows = [...list.children].map(({ elements }) => ({
     exercise: elements.namedItem('exercise').value,
     sets: elements.namedItem('sets').valueAsNumber,
     target: elements.namedItem('target').valueAsNumber,
     rest: elements.namedItem('rest').valueAsNumber,
   }))
-  for (const button of submitButtons) button.disabled = true
+  const entry = editingId === undefined ? { name, rows } : { id: editingId, name, rows }
+  saveButton.disabled = true
+  cancelButton.disabled = true
   try {
-    await accessRoutine(rows)
-    saveStatus.textContent = '이 브라우저에 루틴을 저장했어요.'
+    const id = await accessStore('saved-routines', entry)
+    const index = savedRoutines.findIndex((saved) => saved.id === id)
+    if (index === -1) savedRoutines.push({ ...entry, id })
+    else savedRoutines[index] = entry
+    refreshRoutines()
+    openSection()
+    libraryStatus.textContent = '이 브라우저에 루틴을 저장했어요.'
   } catch {
     saveStatus.textContent = '이 브라우저에 루틴을 저장할 수 없어요.'
   } finally {
-    for (const button of submitButtons) button.disabled = false
+    saveButton.disabled = false
+    cancelButton.disabled = false
   }
-
-  if (event.submitter?.value !== 'start') return
-  routine = rows
-  exerciseIndex = 0
-  set = 1
-  editor.hidden = true
-  session.hidden = false
-  endButton.hidden = false
-  showDemo()
 })
 
 async function initialize() {
-  let rows
   try {
-    rows = await accessRoutine()
+    savedRoutines = await accessStore('saved-routines')
+    refreshRoutines()
+    if (!savedRoutines.length) libraryStatus.textContent = '저장된 루틴이 없어요. 첫 루틴을 만들어 보세요.'
+    newButton.disabled = false
   } catch {
-    saveStatus.textContent = '저장 공간을 사용할 수 없어 기본 루틴을 불러왔어요.'
+    libraryStatus.textContent = '이 브라우저의 루틴 저장 공간을 열 수 없어요.'
+    trainingStatus.textContent = libraryStatus.textContent
   }
-  for (const row of rows?.length ? rows : defaultRoutine) addRow(row)
-  addButton.disabled = false
-  for (const button of submitButtons) button.disabled = false
 }
 
+openSection(false)
 initialize()

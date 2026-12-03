@@ -25,42 +25,74 @@ test('GET / returns the workout home page', async () => {
   const $ = load(body)
 
   assert.equal(response.status, 200)
-  assert.equal($('h1').first().text().trim(), 'workout')
+  assert.equal($('h1').first().text().trim(), '운동 시작')
   assert.equal($('#routine-form').length, 1)
 })
 
-test('configured sets persist and run through demos, rest, and completion', async () => {
+test('mobile users create, save, edit and run separate routines', async () => {
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage({ viewport: { width: 360, height: 740 }, reducedMotion: 'reduce' })
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 700 },
+      isMobile: true,
+      hasTouch: true,
+      reducedMotion: 'reduce',
+    })
     await page.clock.install()
     await page.goto(service.baseUrl)
+
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    await expect(nav.getByRole('link', { name: '운동' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: '운동 시작' })).toBeVisible()
+    await nav.getByRole('link', { name: '기록' }).click()
+    await expect(page.getByText('아직 완료한 운동이 없어요.')).toBeVisible()
+    await nav.getByRole('link', { name: '루틴' }).click()
+    await expect(nav.getByRole('link', { name: '루틴' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('#routine-form')).toBeHidden()
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await expect(page.getByRole('heading', { name: '루틴 만들기' })).toBeFocused()
+    assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth), 320)
+    await page.getByLabel('루틴 이름').fill('저녁 홈트')
 
     const first = page.getByRole('group', { name: '운동 1' })
     const second = page.getByRole('group', { name: '운동 2' })
     await page.getByRole('button', { name: '운동 추가' }).click()
+    await second.getByLabel('운동', { exact: true }).selectOption('plank')
+    await page.getByRole('button', { name: '운동 추가' }).click()
     await page.getByRole('group', { name: '운동 3' }).getByLabel('운동', { exact: true }).selectOption('push-up')
     await page.getByRole('button', { name: '운동 3 삭제' }).click()
     await first.getByLabel('세트').fill('0')
-    await page.getByRole('button', { name: '루틴 시작' }).click()
-    await expect(page.getByRole('heading', { name: '내 루틴' })).toBeVisible()
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await expect(page.getByRole('heading', { name: '루틴 만들기' })).toBeVisible()
     await first.getByLabel('세트').fill('2')
     await first.getByLabel('횟수').fill('7')
     await first.getByLabel('휴식(초)').fill('2')
     await second.getByLabel('유지 시간(초)').fill('1')
-    await page.getByRole('button', { name: '루틴 저장' }).click()
+    await page.getByRole('button', { name: '루틴 등록' }).click()
     await expect(page.getByRole('status')).toHaveText('이 브라우저에 루틴을 저장했어요.')
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('아침 홈트')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await expect(page.getByRole('article', { name: '아침 홈트' })).toBeVisible()
     await page.reload()
+
+    const evening = page.getByRole('article', { name: '저녁 홈트' })
+    await evening.getByRole('button', { name: '수정' }).click()
     await expect(first.getByLabel('횟수')).toHaveValue('7')
     await expect(second.getByLabel('유지 시간(초)')).toHaveValue('1')
+    await first.getByLabel('횟수').fill('9')
+    await page.getByRole('button', { name: '변경 저장' }).click()
+    await expect(page.getByRole('article')).toHaveCount(2)
 
+    await nav.getByRole('link', { name: '운동' }).click()
     const phase = page.locator('#phase-title')
-    await page.getByRole('button', { name: '루틴 시작' }).click()
+    await evening.getByRole('button', { name: '루틴 시작' }).click()
+    await expect(nav).toBeHidden()
     await expect(phase).toHaveText('스쿼트 시범')
     await expect(page.locator('svg[data-demo="squat"]')).toBeVisible()
     await expect(page.locator('svg[data-demo="squat"] .pose-start')).toHaveCSS('animation-name', 'none')
     await page.getByRole('button', { name: '운동 시작' }).click()
-    await expect(page.locator('#phase-instruction')).toContainText('7회')
+    await expect(page.locator('#phase-instruction')).toContainText('9회')
     await page.getByRole('button', { name: '세트 완료' }).click()
     await expect(phase).toHaveText('휴식')
     await page.clock.fastForward(2200)
@@ -73,8 +105,76 @@ test('configured sets persist and run through demos, rest, and completion', asyn
     await page.getByRole('button', { name: '운동 시작' }).click()
     await page.clock.fastForward(1200)
     await expect(phase).toHaveText('루틴 완료')
-    await page.getByRole('button', { name: '내 루틴으로' }).click()
-    await expect(first.getByLabel('횟수')).toHaveValue('7')
+    await page.getByRole('button', { name: '운동 목록으로' }).click()
+    await expect(evening).toBeVisible()
+    await expect(page.locator('#routine-form')).toBeHidden()
+    assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth), 320)
+    await page.getByRole('article', { name: '아침 홈트' }).getByRole('button', { name: '루틴 시작' }).click()
+    await page.getByRole('button', { name: '운동 종료' }).click()
+    await nav.getByRole('link', { name: '기록' }).click()
+    await expect(page.locator('#record-list li')).toHaveText(/저녁 홈트/)
+    await page.reload()
+    await expect(nav.getByRole('link', { name: '기록' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('#record-list li')).toHaveText(/저녁 홈트/)
+
+    await nav.getByRole('link', { name: '루틴' }).click()
+    const remove = evening.getByRole('button', { name: '삭제' })
+    const dialog = page.getByRole('dialog', { name: '루틴을 삭제할까요?' })
+    await remove.click()
+    await expect(dialog).toContainText('저녁 홈트')
+    await expect(dialog.getByRole('button', { name: '취소' })).toBeFocused()
+    await dialog.getByRole('button', { name: '취소' }).click()
+    await expect(remove).toBeFocused()
+    await remove.click()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(evening).toBeVisible()
+    await remove.click()
+    await dialog.getByRole('button', { name: '루틴 삭제' }).click()
+    await expect(page.getByRole('status')).toHaveText('루틴을 삭제했어요.')
+    await page.reload()
+    await expect(page.getByRole('article', { name: '아침 홈트' })).toBeVisible()
+    await expect(evening).toHaveCount(0)
+    await nav.getByRole('link', { name: '운동' }).click()
+    await expect(page.getByRole('article', { name: '아침 홈트' })).toBeVisible()
+    await expect(evening).toHaveCount(0)
+    await nav.getByRole('link', { name: '기록' }).click()
+    await expect(page.locator('#record-list li')).toHaveText(/저녁 홈트/)
+  } finally {
+    await browser.close()
+  }
+})
+
+test('existing single routine is migrated once into the saved list', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    const seedPage = `${service.baseUrl}/legacy-seed`
+    await page.route(seedPage, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
+    await page.goto(seedPage)
+    await page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const request = globalThis.indexedDB.open('workout', 1)
+          request.onupgradeneeded = () => {
+            request.result
+              .createObjectStore('routines')
+              .put([{ exercise: 'squat', sets: 3, target: 12, rest: 30 }], 'current')
+          }
+          request.onsuccess = () => {
+            request.result.close()
+            resolve()
+          }
+          request.onerror = () => reject(request.error)
+        })
+    )
+    await page.goto(`${service.baseUrl}/#library`)
+    const saved = page.getByRole('article', { name: '내 루틴' })
+    await expect(saved).toContainText('총 3세트')
+    await page.reload()
+    await expect(saved).toHaveCount(1)
+    await saved.getByRole('button', { name: '수정' }).click()
+    await expect(page.getByLabel('횟수')).toHaveValue('12')
   } finally {
     await browser.close()
   }
