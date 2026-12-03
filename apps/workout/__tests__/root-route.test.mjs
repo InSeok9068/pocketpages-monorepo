@@ -509,6 +509,75 @@ test('routines keep the chosen order on the training screen', async () => {
   }
 })
 
+test('selecting a calendar day shows what was done that day', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.clock.setFixedTime(new Date(2026, 11, 3, 12, 0))
+    await page.goto(`${service.baseUrl}/#records`)
+    const row = (exercise, target) => ({ exercise, sets: 2, target, rest: 20, transitionRest: 20, repSeconds: 3 })
+    const rows = [row('squat', 10), row('dumbbell-row', 10), row('plank', 20)]
+    const backup = {
+      app: 'workout',
+      version: 1,
+      routines: [],
+      records: [
+        { id: 1, routineId: 1, name: 'A 루틴', rows, date: new Date(2026, 10, 30, 9, 0).toISOString() },
+        { id: 2, name: '예전 기록', date: new Date(2026, 11, 1, 9, 0).toISOString() },
+        { id: 3, routineId: 1, name: 'A 루틴', rows, date: new Date(2026, 11, 3, 9, 0).toISOString() },
+        { id: 4, routineId: 2, name: '걷기 30분', rows: [], date: new Date(2026, 11, 3, 10, 0).toISOString() },
+      ],
+    }
+    await page.getByRole('button', { name: '백업' }).click()
+    await page
+      .locator('#import-file')
+      .setInputFiles({ name: 'b.txt', mimeType: 'text/plain', buffer: Buffer.from(JSON.stringify(backup)) })
+    await page.getByRole('button', { name: '교체하기' }).click()
+    await page.getByRole('button', { name: '닫기' }).click()
+
+    const items = page.locator('#record-list li')
+    const details = page.locator('#record-list dl')
+    const day = (number) => page.getByRole('button', { name: `${number}일 운동 완료`, exact: true })
+    const clearSelection = page.getByRole('button', { name: '선택 해제' })
+    await expect(items).toHaveCount(3)
+    await expect(details).toHaveCount(0)
+    await expect(page.locator('#calendar-days button')).toHaveCount(2)
+    const box = await day(3).boundingBox()
+    assert.ok(box.width >= 44 && box.height >= 44)
+
+    await day(3).click()
+    await expect(day(3)).toHaveAttribute('aria-pressed', 'true')
+    await expect(day(3)).toBeFocused()
+    await expect(items).toHaveCount(2)
+    await expect(details).toHaveCount(1)
+    await expect(details.locator('dt')).toHaveText(['스쿼트', '덤벨 로우', '플랭크'])
+    await expect(details.locator('dd')).toHaveText(['2세트 × 10회', '2세트 × 한쪽 10회', '2세트 × 20초'])
+    await day(1).click()
+    await expect(day(3)).toHaveAttribute('aria-pressed', 'false')
+    await expect(items).toHaveText([/예전 기록/])
+    await expect(details).toHaveCount(0)
+    await day(1).click()
+    await expect(items).toHaveCount(3)
+    await day(3).click()
+    await clearSelection.click()
+    await expect(items).toHaveCount(3)
+    await expect(day(3)).toBeFocused()
+
+    await day(1).click()
+    await items.getByRole('button', { name: /삭제/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '기록 삭제' }).click()
+    await expect(items).toHaveCount(2)
+    await expect(clearSelection).toBeHidden()
+    await day(3).click()
+    await page.getByRole('button', { name: '이전 달' }).click()
+    await expect(clearSelection).toBeHidden()
+    await expect(day(30)).toHaveAttribute('aria-pressed', 'false')
+    await expect(items).toHaveCount(1)
+  } finally {
+    await browser.close()
+  }
+})
+
 test('storage protection is requested once there are routines to keep', async () => {
   const browser = await chromium.launch()
   try {
@@ -690,17 +759,11 @@ test('records are grouped under date headings', async () => {
     await expect(page.getByRole('table', { name: '2026년 12월' })).toBeVisible()
     await expect(count).toHaveText('3일 · 4회 완료')
     await expect(done).toHaveCount(3)
-    await expect(page.locator('#calendar-days [aria-current="date"]')).toHaveText('✓3일 운동 완료')
+    await expect(page.locator('#calendar-days [aria-current="date"]').getByRole('button')).toHaveAccessibleName(
+      '3일 운동 완료'
+    )
     await expect(page.locator('#calendar-days td')).toHaveCount(32)
-    await expect(page.locator('#calendar-days tr').first().locator('td')).toHaveText([
-      '',
-      '✓1일 운동 완료',
-      '✓2일 운동 완료',
-      '✓3일 운동 완료',
-      '4',
-      '5',
-      '6',
-    ])
+    await expect(page.locator('#calendar-days tr').first().locator('td')).toHaveText(['', '✓', '✓', '✓', '4', '5', '6'])
     await expect(next).toHaveAttribute('aria-disabled', 'true')
     await previous.click()
     await expect(month).toHaveText('2026년 11월')
