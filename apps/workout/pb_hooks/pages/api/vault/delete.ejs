@@ -1,0 +1,30 @@
+<script server>
+  const { findBackups, toVaultId } = resolve('vault-data')
+
+  response.header('Cache-Control', 'no-store')
+
+  if (request.method !== 'POST') {
+    response.json(405, { ok: false, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  const vault = toVaultId((body() || {}).token)
+
+  if (!vault) {
+    response.json(400, { ok: false, message: '복구 키가 올바르지 않습니다.' })
+    return
+  }
+
+  try {
+    $app.runInTransaction(function (txApp) {
+      findBackups(txApp, vault).forEach(function (record) {
+        txApp.delete(record)
+      })
+    })
+    info('api/vault/delete:done', { vault: vault.slice(0, 8) })
+    response.json(200, { ok: true })
+  } catch (exception) {
+    error('api/vault/delete:failed', { vault: vault.slice(0, 8), error: String(exception.message || exception) })
+    response.json(500, { ok: false, message: '백업을 지우지 못했습니다.' })
+  }
+</script>

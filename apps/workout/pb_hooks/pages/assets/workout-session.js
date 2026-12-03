@@ -47,6 +47,7 @@ let actionTimer = null
 let nextAction = null
 let backWatcher = null
 let onClose = null
+let onSaved = null
 let onSaveError = null
 
 function showNextPreview() {
@@ -214,7 +215,7 @@ function finishSet() {
     showPhase('complete', '루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
     playCue('complete')
     allowScreenSleep()
-    addRecord(activeRoutine).catch(() => {
+    addRecord(activeRoutine).then(onSaved, () => {
       if (nextAction === closeSession && !session.hidden)
         instruction.textContent = '운동을 마쳤지만 기록을 저장하지 못했어요.'
       onSaveError()
@@ -294,11 +295,13 @@ export function stopSession() {
 /**
  * 운동 화면의 버튼과 종료 후 동작을 연결합니다.
  * @param {() => void} handleClose 완료하거나 종료했을 때 실행할 함수
+ * @param {() => void} handleSaved 완료 기록을 저장했을 때 실행할 함수
  * @param {() => void} handleSaveError 완료 기록 저장에 실패했을 때 실행할 함수
  * @returns {void}
  */
-export function setupSession(handleClose, handleSaveError) {
+export function setupSession(handleClose, handleSaved, handleSaveError) {
   onClose = handleClose
+  onSaved = handleSaved
   onSaveError = handleSaveError
   playbackButton.addEventListener('click', () => {
     if (!demo.dataset.playback) {

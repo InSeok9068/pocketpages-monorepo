@@ -1,8 +1,7 @@
 import { readAll, replaceAll } from './workout-store.js'
 
 const dialog = document.querySelector('#backup-dialog')
-const menu = document.querySelector('#backup-menu')
-const confirmation = document.querySelector('#import-confirm')
+const views = document.querySelectorAll('[data-backup-view]')
 const summary = document.querySelector('#import-summary')
 const lastBackup = document.querySelector('#last-backup')
 const status = document.querySelector('#backup-status')
@@ -12,7 +11,9 @@ const fileInput = document.querySelector('#import-file')
 const cancelImport = document.querySelector('#cancel-import')
 const confirmImport = document.querySelector('#confirm-import')
 
+let knownExercises = { all: [], timed: [] }
 let pendingBackup = null
+let afterImport = null
 
 function requireValid(condition) {
   if (!condition) throw new Error('Invalid backup')
@@ -22,15 +23,15 @@ function isWithin(value, min, max) {
   return Number.isInteger(value) && value >= min && value <= max
 }
 
-function parseRow(row, exerciseIds, timedExerciseIds) {
-  requireValid(exerciseIds.includes(row?.exercise))
+function parseRow(row) {
+  requireValid(knownExercises.all.includes(row?.exercise))
   requireValid(isWithin(row.sets, 1, 20) && isWithin(row.target, 1, 600) && isWithin(row.rest, 0, 600))
   const parsed = { exercise: row.exercise, sets: row.sets, target: row.target, rest: row.rest }
   for (const [field, max] of [
     ['transitionRest', 600],
     ['repSeconds', 60],
   ]) {
-    if (row[field] == null || (field === 'repSeconds' && timedExerciseIds.includes(row.exercise))) continue
+    if (row[field] == null || (field === 'repSeconds' && knownExercises.timed.includes(row.exercise))) continue
     requireValid(isWithin(row[field], 0, max))
     parsed[field] = row[field]
   }
@@ -43,7 +44,12 @@ function parseEntry(entry) {
   return { id: entry.id, name: entry.name }
 }
 
-function parseBackup(text, exerciseIds, timedExerciseIds) {
+/**
+ * 백업 내용을 검사해 루틴과 기록을 꺼냅니다. 잘못된 내용이면 오류를 냅니다.
+ * @param {string} text 백업 내용
+ * @returns {{ routines: object[], records: object[] }}
+ */
+export function readBackup(text) {
   const data = JSON.parse(text)
   requireValid(data?.app === 'workout' && data.version === 1)
   requireValid(Array.isArray(data.routines) && Array.isArray(data.records))
@@ -51,7 +57,7 @@ function parseBackup(text, exerciseIds, timedExerciseIds) {
     const parsed = parseEntry(routine)
     requireValid(Array.isArray(routine.rows) && (routine.rows.length || routine.checkOnly === true))
     parsed.checkOnly = routine.checkOnly === true
-    parsed.rows = routine.rows.map((row) => parseRow(row, exerciseIds, timedExerciseIds))
+    parsed.rows = routine.rows.map((row) => parseRow(row))
     if (routine.order != null) {
       requireValid(Number.isSafeInteger(routine.order))
       parsed.order = routine.order
@@ -68,7 +74,7 @@ function parseBackup(text, exerciseIds, timedExerciseIds) {
     }
     if (record.rows != null) {
       requireValid(Array.isArray(record.rows))
-      parsed.rows = record.rows.map((row) => parseRow(row, exerciseIds, timedExerciseIds))
+      parsed.rows = record.rows.map((row) => parseRow(row))
     }
     return parsed
   })
@@ -81,7 +87,7 @@ function parseBackup(text, exerciseIds, timedExerciseIds) {
 function showLastBackup() {
   const saved = localStorage.getItem('workout-last-backup')
   if (!saved) {
-    lastBackup.textContent = '아직 백업한 적이 없어요.'
+    lastBackup.textContent = '아직 내보낸 적이 없어요.'
     return
   }
   const date = new Date(saved)
@@ -89,7 +95,7 @@ function showLastBackup() {
   const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000)
   const options = { month: 'long', day: 'numeric' }
   if (date.getFullYear() !== now.getFullYear()) options.year = 'numeric'
-  lastBackup.textContent = `마지막 백업: ${date.toLocaleDateString('ko-KR', options)} (${days > 0 ? `${days}일 전` : '오늘'})`
+  lastBackup.textContent = `마지막 내보내기: ${date.toLocaleDateString('ko-KR', options)} (${days > 0 ? `${days}일 전` : '오늘'})`
 }
 
 function rememberBackup() {
@@ -97,15 +103,31 @@ function rememberBackup() {
   showLastBackup()
 }
 
-function showMenu(message = '') {
-  showLastBackup()
+/**
+ * 백업 창에서 한 화면만 보여 줍니다.
+ * @param {string} id 보여 줄 화면 id
+ * @param {string} [message] 함께 보여 줄 안내
+ * @returns {void}
+ */
+export function showBackupView(id, message = '') {
   pendingBackup = null
-  confirmation.hidden = true
-  menu.hidden = false
+  afterImport = null
+  for (const view of views) view.hidden = view.id !== id
   status.textContent = message
+  dialog.scrollTop = 0
 }
 
-function describe({ routines, records }) {
+function showMenu(message) {
+  showLastBackup()
+  showBackupView('backup-menu', message)
+}
+
+/**
+ * 백업에 든 루틴과 기록 수를 글로 만듭니다.
+ * @param {{ routines: object[], records: object[] }} backup 백업
+ * @returns {string}
+ */
+export function describeBackup({ routines, records }) {
   return `루틴 ${routines.length}개·기록 ${records.length}개`
 }
 
@@ -146,35 +168,47 @@ async function exportData() {
   }
 }
 
-async function readFile(exerciseIds, timedExerciseIds) {
+async function readFile() {
   const [file] = fileInput.files
   if (!file) return
   status.textContent = ''
   let backup
   try {
-    backup = parseBackup(await file.text(), exerciseIds, timedExerciseIds)
+    backup = readBackup(await file.text())
   } catch {
     showMenu('운동 앱의 백업 파일이 아니거나 내용이 잘못됐어요. 바뀐 데이터는 없어요.')
     return
   } finally {
     fileInput.value = ''
   }
+  await offerBackup(backup, '파일')
+}
+
+/**
+ * 현재 데이터와 비교해 보여 주고 교체할지 묻습니다.
+ * @param {{ routines: object[], records: object[] }} backup 검사한 백업
+ * @param {string} source 백업의 출처
+ * @param {() => Promise<string>} [onApplied] 교체한 뒤 실행하고 덧붙일 안내를 돌려주는 함수
+ * @returns {Promise<void>}
+ */
+export async function offerBackup(backup, source, onApplied) {
   try {
-    summary.textContent = `현재 ${describe(await readAll())} → 파일 ${describe(backup)}`
+    summary.textContent = `현재 ${describeBackup(await readAll())} → ${source} ${describeBackup(backup)}`
   } catch {
     showMenu('현재 데이터를 읽지 못했어요.')
     return
   }
   if (!dialog.open) return
+  showBackupView('import-confirm')
   pendingBackup = backup
-  menu.hidden = true
-  confirmation.hidden = false
+  afterImport = onApplied
   cancelImport.focus()
 }
 
 async function applyImport(onImported) {
   if (!pendingBackup) return
   const backup = pendingBackup
+  const onApplied = afterImport
   pendingBackup = null
   try {
     await replaceAll(backup)
@@ -184,7 +218,8 @@ async function applyImport(onImported) {
     return
   }
   await onImported()
-  showMenu(`${describe(backup)}를 가져왔어요.`)
+  const detail = (await onApplied?.()) ?? ''
+  showMenu(`${describeBackup(backup)}를 가져왔어요.${detail}`)
   importButton.focus()
 }
 
@@ -196,6 +231,7 @@ async function applyImport(onImported) {
  * @returns {void}
  */
 export function setupBackup(exerciseIds, timedExerciseIds, onImported) {
+  knownExercises = { all: exerciseIds, timed: timedExerciseIds }
   document.querySelector('#open-backup').addEventListener('click', () => {
     showMenu()
     dialog.showModal()
@@ -203,7 +239,7 @@ export function setupBackup(exerciseIds, timedExerciseIds, onImported) {
   dialog.addEventListener('close', () => showMenu())
   exportButton.addEventListener('click', exportData)
   importButton.addEventListener('click', () => fileInput.click())
-  fileInput.addEventListener('change', () => readFile(exerciseIds, timedExerciseIds))
+  fileInput.addEventListener('change', () => readFile())
   cancelImport.addEventListener('click', () => {
     showMenu('가져오기를 취소했어요.')
     importButton.focus()

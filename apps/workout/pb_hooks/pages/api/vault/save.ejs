@@ -1,0 +1,104 @@
+<script server>
+  const { findBackups, toVaultId } = resolve('vault-data')
+  const MAX_DATA_LENGTH = 300000
+  const MAX_BACKUPS = 5
+  const MAX_VAULTS = 200
+  const MAX_NEW_VAULTS_PER_DAY = 20
+  const MIN_INTERVAL_MS = 60000
+
+  response.header('Cache-Control', 'no-store')
+
+  if (request.method !== 'POST') {
+    response.json(405, { ok: false, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (Number(request.header('Content-Length')) > MAX_DATA_LENGTH + 1000) {
+    response.json(413, { ok: false, message: '백업이 너무 큽니다.' })
+    return
+  }
+
+  const form = body() || {}
+  const vault = toVaultId(form.token)
+  const data = String(form.data || '')
+
+  if (!vault || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+    response.json(400, { ok: false, message: '백업 형식이 올바르지 않습니다.' })
+    return
+  }
+
+  if (data.length > MAX_DATA_LENGTH) {
+    response.json(413, { ok: false, message: '백업이 너무 큽니다.' })
+    return
+  }
+
+  const now = new Date()
+  const today = now.toISOString().slice(0, 10)
+  const logFields = { vault: vault.slice(0, 8), length: data.length }
+  let rejection = null
+  let savedAt = ''
+
+  /**
+   * 새 저장소를 더 만들 수 있는지 확인합니다.
+   *
+   * @param {any} txApp 트랜잭션
+   * @returns {boolean} 가능 여부
+   */
+  function canCreateVault(txApp) {
+    const counts = new DynamicModel({ total: 0, created_today: 0 })
+    txApp
+      .db()
+      .newQuery(
+        'SELECT COUNT(*) AS total, COALESCE(SUM(first_created >= {:today}), 0) AS created_today'
+          + ' FROM (SELECT MIN(created) AS first_created FROM backups GROUP BY vault)'
+      )
+      .bind({ today: today })
+      .one(counts)
+    return counts.total < MAX_VAULTS && counts.created_today < MAX_NEW_VAULTS_PER_DAY
+  }
+
+  dbg('api/vault/save:start', logFields)
+
+  try {
+    $app.runInTransaction(function (txApp) {
+      const backups = findBackups(txApp, vault)
+      const latest = backups[0]
+
+      if (!latest && !canCreateVault(txApp)) {
+        rejection = { status: 503, message: '지금은 새 백업을 시작할 수 없습니다.' }
+        return
+      }
+
+      if (latest && now.getTime() - Date.parse(String(latest.get('updated')).replace(' ', 'T')) < MIN_INTERVAL_MS) {
+        rejection = { status: 429, message: '잠시 뒤에 다시 시도해 주세요.' }
+        return
+      }
+
+      const replacesToday = latest && String(latest.get('created')).slice(0, 10) === today
+      const record = replacesToday ? latest : new Record(txApp.findCollectionByNameOrId('backups'))
+      record.set('vault', vault)
+      record.set('data', data)
+      txApp.save(record)
+      savedAt = String(record.get('updated'))
+
+      if (!replacesToday) {
+        backups.slice(MAX_BACKUPS - 1).forEach(function (old) {
+          txApp.delete(old)
+        })
+      }
+    })
+  } catch (exception) {
+    error('api/vault/save:failed', { vault: logFields.vault, error: String(exception.message || exception) })
+    response.json(500, { ok: false, message: '백업을 저장하지 못했습니다.' })
+    return
+  }
+
+  if (rejection) {
+    warn('api/vault/save:rejected', { vault: logFields.vault, status: rejection.status })
+    response.json(rejection.status, { ok: false, message: rejection.message })
+    return
+  }
+
+  info('api/vault/save:done', logFields)
+  response.json(200, { ok: true, savedAt: savedAt })
+</script>

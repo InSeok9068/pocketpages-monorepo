@@ -1,3 +1,4 @@
+import { backupIfNeeded, setupAutoBackup } from './workout-auto-backup.js'
 import { setupBackup } from './workout-backup.js'
 import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
 import { setupPresets } from './workout-presets.js'
@@ -516,6 +517,7 @@ async function recordQuickWorkout(entry, button) {
   try {
     await addRecord(entry)
     trainingStatus.textContent = `${entry.name} 완료를 기록했어요.`
+    backupIfNeeded(true)
     refreshRecords()
   } catch {
     trainingStatus.textContent = `${entry.name} 완료를 기록하지 못했어요.`
@@ -771,9 +773,13 @@ async function initialize() {
   }
 }
 
-setupSession(openSection, () => {
-  recordsStatus.textContent = '완료 기록을 저장하지 못했어요.'
-})
+setupSession(
+  openSection,
+  () => backupIfNeeded(true),
+  () => {
+    recordsStatus.textContent = '완료 기록을 저장하지 못했어요.'
+  }
+)
 setupPresets(openEditor)
 const timedExerciseIds = Object.keys(exercises).filter((id) => exercises[id].unit === '초')
 setupBackup(Object.keys(exercises), timedExerciseIds, async () => {
@@ -785,6 +791,7 @@ setupBackup(Object.keys(exercises), timedExerciseIds, async () => {
 })
 Promise.allSettled([openSection(false), initialize()]).then(() => {
   document.querySelector('.workout').removeAttribute('data-loading')
+  setupAutoBackup()
 })
 // 개발 서버(http)에서는 수정한 화면이 바로 보이도록 저장본을 쓰지 않는다.
 if (location.protocol === 'https:') navigator.serviceWorker?.register('/sw.js').catch(() => {})

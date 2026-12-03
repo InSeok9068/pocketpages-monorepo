@@ -1414,14 +1414,14 @@ test('mobile export shares a text file and reports cancellation', async () => {
     const lastBackup = page.locator('#last-backup')
     await page.clock.setFixedTime(new Date(2026, 10, 1, 23, 50))
     await page.getByRole('button', { name: '백업' }).click()
-    await expect(lastBackup).toHaveText('아직 백업한 적이 없어요.')
+    await expect(lastBackup).toHaveText('아직 내보낸 적이 없어요.')
     await page.getByRole('button', { name: '내보내기' }).click()
     await expect(page.locator('#backup-status')).toHaveText('백업 파일을 공유했어요.')
-    await expect(lastBackup).toHaveText('마지막 백업: 11월 1일 (오늘)')
+    await expect(lastBackup).toHaveText('마지막 내보내기: 11월 1일 (오늘)')
     for (const [date, text] of [
-      [new Date(2026, 10, 2, 0, 10), '마지막 백업: 11월 1일 (1일 전)'],
-      [new Date(2026, 11, 3, 9, 0), '마지막 백업: 11월 1일 (32일 전)'],
-      [new Date(2027, 0, 1, 9, 0), '마지막 백업: 2026년 11월 1일 (61일 전)'],
+      [new Date(2026, 10, 2, 0, 10), '마지막 내보내기: 11월 1일 (1일 전)'],
+      [new Date(2026, 11, 3, 9, 0), '마지막 내보내기: 11월 1일 (32일 전)'],
+      [new Date(2027, 0, 1, 9, 0), '마지막 내보내기: 2026년 11월 1일 (61일 전)'],
     ]) {
       await page.clock.setFixedTime(date)
       await page.getByRole('button', { name: '닫기' }).click()

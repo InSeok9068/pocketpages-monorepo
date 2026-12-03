@@ -107,6 +107,7 @@
       <p>눌러서 구성을 먼저 확인해 보세요.</p>
       <ul
         id="preset-items"
+        class="choice-list"
         role="list"></ul>
       <form method="dialog">
         <button
@@ -227,7 +228,9 @@
     class="delete-dialog"
     aria-labelledby="backup-title">
     <h1 id="backup-title">백업</h1>
-    <div id="backup-menu">
+    <div
+      id="backup-menu"
+      data-backup-view>
       <p>루틴과 운동 기록을 모두 파일 하나로 저장해요.</p>
       <p id="last-backup"></p>
       <div class="backup-actions">
@@ -249,20 +252,162 @@
           accept=".json,.txt,application/json,text/plain"
           aria-label="백업 파일"
           hidden />
-        <form method="dialog">
-          <button
-            class="quiet full-width"
-            type="submit">
-            닫기
-          </button>
-        </form>
+      </div>
+      <h2 class="auto-heading">자동 백업</h2>
+      <p id="auto-summary"></p>
+      <div class="actions auto-actions">
+        <button
+          id="auto-settings"
+          type="button">
+          켜기
+        </button>
+        <button
+          id="auto-restore"
+          type="button">
+          복구 키로 복원
+        </button>
+      </div>
+      <form method="dialog">
+        <button
+          class="quiet full-width"
+          type="submit">
+          닫기
+        </button>
+      </form>
+    </div>
+    <div
+      id="auto-view"
+      data-backup-view
+      hidden>
+      <h2
+        id="auto-title"
+        tabindex="-1">
+        자동 백업
+      </h2>
+      <p>하루 한 번, 그리고 운동을 마칠 때 암호화해서 서버에 보관해요.</p>
+      <code id="auto-key"></code>
+      <p>
+        <strong>이 키를 잃으면 아무도 복구할 수 없어요.</strong>
+        휴대폰이 아닌 곳에도 보관해 주세요.
+      </p>
+      <div class="actions">
+        <button
+          id="copy-key"
+          type="button">
+          키 복사
+        </button>
+        <button
+          id="share-key"
+          type="button">
+          키 공유
+        </button>
+      </div>
+      <label
+        id="key-kept-label"
+        class="routine-mode"
+        for="key-kept">
+        <input
+          id="key-kept"
+          type="checkbox" />
+        복구 키를 보관했어요
+      </label>
+      <button
+        id="save-now"
+        class="primary full-width"
+        type="button"
+        hidden>
+        지금 백업
+      </button>
+      <div class="actions">
+        <button
+          type="button"
+          data-backup-back>
+          뒤로
+        </button>
+        <button
+          id="disable-auto"
+          type="button"
+          hidden>
+          끄기
+        </button>
+        <button
+          id="enable-auto"
+          class="primary"
+          type="button">
+          켜기
+        </button>
       </div>
     </div>
     <div
+      id="auto-off-view"
+      data-backup-view
+      hidden>
+      <h2
+        id="auto-off-title"
+        tabindex="-1">
+        자동 백업을 끌까요?
+      </h2>
+      <p>휴대폰의 루틴과 기록은 그대로 남아요.</p>
+      <div class="backup-actions">
+        <button
+          id="keep-remote"
+          type="button">
+          끄고 서버 백업은 남기기
+        </button>
+        <button
+          id="clear-remote"
+          class="remove"
+          type="button">
+          끄고 서버 백업도 지우기
+        </button>
+        <button
+          class="quiet"
+          type="button"
+          data-backup-back>
+          취소
+        </button>
+      </div>
+    </div>
+    <div
+      id="restore-view"
+      data-backup-view
+      hidden>
+      <h2>복구 키로 복원</h2>
+      <form
+        id="restore-form"
+        class="field">
+        <label for="restore-key">복구 키</label>
+        <input
+          id="restore-key"
+          type="text"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          required />
+        <div class="actions">
+          <button
+            type="button"
+            data-backup-back>
+            뒤로
+          </button>
+          <button
+            class="primary"
+            type="submit">
+            백업 찾기
+          </button>
+        </div>
+      </form>
+      <ul
+        id="restore-versions"
+        class="choice-list"
+        role="list"></ul>
+    </div>
+    <div
       id="import-confirm"
+      data-backup-view
       hidden>
       <p id="import-summary"></p>
-      <p>지금 데이터를 파일 내용으로 모두 교체해요. 되돌릴 수 없어요.</p>
+      <p>지금 데이터를 백업 내용으로 모두 교체해요. 되돌릴 수 없어요.</p>
       <div class="actions">
         <button
           id="cancel-import"
@@ -695,12 +840,14 @@
 <script type="importmap">
   {
     "imports": {
+      "/assets/workout-auto-backup.js": "<%= asset('/assets/workout-auto-backup.js') %>",
       "/assets/workout-backup.js": "<%= asset('/assets/workout-backup.js') %>",
       "/assets/workout-device.js": "<%= asset('/assets/workout-device.js') %>",
       "/assets/workout-exercises.js": "<%= asset('/assets/workout-exercises.js') %>",
       "/assets/workout-presets.js": "<%= asset('/assets/workout-presets.js') %>",
       "/assets/workout-session.js": "<%= asset('/assets/workout-session.js') %>",
       "/assets/workout-store.js": "<%= asset('/assets/workout-store.js') %>",
+      "/assets/workout-vault.js": "<%= asset('/assets/workout-vault.js') %>",
       "/assets/voice/start.mp3": "<%= asset('/assets/voice/start.mp3') %>",
       "/assets/voice/switch.mp3": "<%= asset('/assets/voice/switch.mp3') %>",
       "/assets/voice/rest.mp3": "<%= asset('/assets/voice/rest.mp3') %>",

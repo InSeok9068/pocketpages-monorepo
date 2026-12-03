@@ -55,7 +55,7 @@ label {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
-h1:focus-visible {
+[tabindex='-1']:focus-visible {
   outline: none;
 }
 
@@ -437,6 +437,56 @@ button.quiet {
   gap: 0.5rem;
   margin-block-start: 1.25rem;
 }
+.delete-dialog h2 {
+  margin-block-end: 0.5rem;
+  font-size: 1.0625rem;
+}
+.auto-heading {
+  margin-block-start: 1.25rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--line);
+}
+.delete-dialog .auto-actions {
+  margin-block: 0.75rem 0.5rem;
+}
+.auto-actions button {
+  padding-inline: 0.5rem;
+}
+#auto-key {
+  display: block;
+  margin-block: 1rem;
+  padding: 1rem 0.5rem;
+  border-radius: 0.875rem;
+  background: var(--fill);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-wrap: balance;
+  user-select: all;
+}
+#auto-view,
+#auto-off-view,
+#restore-view {
+  padding-block-start: 0.5rem;
+}
+#auto-view .actions {
+  margin-block-start: 0.5rem;
+}
+#auto-view code + p {
+  margin-block-end: 1rem;
+}
+#save-now,
+#key-kept-label {
+  margin-block-start: 1rem;
+}
+#restore-form input {
+  border: 1px solid #868e96;
+}
+#restore-versions:empty {
+  display: none;
+}
 #import-summary {
   margin-block-end: 0.5rem;
   color: inherit;
@@ -508,20 +558,20 @@ button.quiet {
 #open-presets {
   color: var(--accent);
 }
-#preset-items {
+.choice-list {
   display: grid;
   gap: 0.5rem;
   margin: 1rem 0 0.5rem;
   padding: 0;
   list-style: none;
 }
-#preset-items button {
+.choice-list button {
   display: grid;
   inline-size: 100%;
   min-block-size: 60px;
   text-align: start;
 }
-#preset-items span {
+.choice-list span {
   color: var(--muted);
   font-size: 0.875rem;
   font-weight: 400;
