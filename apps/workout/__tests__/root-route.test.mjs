@@ -429,7 +429,7 @@ test('main screens fit a Galaxy S25 PWA without scrolling', async () => {
     const overflow = () =>
       page.evaluate(() => {
         const root = globalThis.document.documentElement
-        const session = globalThis.document.querySelector('#session')
+        const session = globalThis.document.querySelector('.session-body')
         return [
           root.scrollWidth - root.clientWidth,
           root.scrollHeight - root.clientHeight,
@@ -690,7 +690,7 @@ test('every exercise has a demo and fits a Galaxy S25 PWA', async () => {
     const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
     const overflow = () =>
       page.evaluate(() =>
-        [globalThis.document.documentElement, globalThis.document.querySelector('#session')].flatMap((box) => [
+        [globalThis.document.documentElement, globalThis.document.querySelector('.session-body')].flatMap((box) => [
           box.scrollWidth - box.clientWidth,
           box.scrollHeight - box.clientHeight,
         ])
@@ -720,11 +720,66 @@ test('every exercise has a demo and fits a Galaxy S25 PWA', async () => {
       await nav.getByRole('link', { name: '운동' }).click()
       await page.getByRole('article', { name: id, exact: true }).getByRole('button', { name: '루틴 시작' }).click()
       await expect(page.locator('#demo svg:visible')).toHaveAttribute('data-demo', id)
+      await expect(page.locator('#tip-focus')).toHaveText(/\S/)
+      await expect(page.locator('#tip-caution')).toHaveText(/\S/)
       assert.deepEqual(await overflow(), [0, 0, 0, 0], `${id} 시범`)
       await page.getByRole('button', { name: '운동 시작' }).click()
+      await expect(page.locator('#tip-focus')).toBeHidden()
+      await expect(page.locator('#tip-caution')).toBeVisible()
       assert.deepEqual(await overflow(), [0, 0, 0, 0], `${id} 세트`)
       await page.getByRole('button', { name: '운동 종료' }).click()
       await page.getByRole('button', { name: '끝내기' }).click()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('session pictures and timers shrink to fit shorter screens and larger text', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('긴 이름')
+    await page.locator('.exercise summary').click()
+    const choice = page.locator('select[name="exercise"]')
+    const ids = await choice.locator('option').evaluateAll((options) => options.map((option) => option.value))
+    for (const [index, id] of ids.entries()) {
+      if (index) await page.getByRole('button', { name: '운동 추가' }).click()
+      await choice.last().selectOption(id)
+    }
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    await page.getByRole('button', { name: '루틴 시작' }).click()
+    const session = page.locator('#session')
+    while ((await session.getAttribute('data-phase')) !== 'complete') {
+      const phase = `${await page.locator('#phase-title').textContent()}`
+      for (const [width, height, fontSize] of [
+        [360, 692, 16],
+        [375, 667, 16],
+        [360, 692, 18],
+        [360, 640, 16],
+      ]) {
+        await page.setViewportSize({ width, height })
+        const result = await page.evaluate((size) => {
+          globalThis.document.documentElement.style.fontSize = `${size}px`
+          const body = globalThis.document.querySelector('.session-body')
+          const timer = globalThis.document.querySelector('#session-timer').getBoundingClientRect()
+          const picture = globalThis.document.querySelector('#demo svg:not([hidden])')?.getBoundingClientRect()
+          return {
+            overflow: [body.scrollWidth - body.clientWidth, body.scrollHeight - body.clientHeight],
+            square: Math.abs(timer.width - timer.height) < 1,
+            visible: !picture?.width || picture.height > 75,
+          }
+        }, fontSize)
+        assert.deepEqual(
+          result,
+          { overflow: [0, 0], square: true, visible: true },
+          `${phase} ${width}x${height} ${fontSize}px`
+        )
+      }
+      await page.locator('#phase-action').click()
     }
   } finally {
     await browser.close()
@@ -815,6 +870,7 @@ test('ending a session asks first and back requests do not lose progress', async
     await action.tap()
     await action.tap()
     await expect(page.locator('#phase-instruction')).toHaveText('다음: 스쿼트 2번째 세트 · 10회')
+    await expect(page.locator('#phase-tips')).toBeHidden()
     assert.equal(
       await action.evaluate((button) => globalThis.getComputedStyle(button).backgroundColor),
       'rgb(25, 31, 40)'

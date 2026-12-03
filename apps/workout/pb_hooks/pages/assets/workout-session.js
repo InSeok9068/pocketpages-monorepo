@@ -7,6 +7,9 @@ const session = document.querySelector('#session')
 const progress = document.querySelector('#session-progress')
 const title = document.querySelector('#phase-title')
 const instruction = document.querySelector('#phase-instruction')
+const tips = document.querySelector('#phase-tips')
+const focusTip = document.querySelector('#tip-focus')
+const cautionTip = document.querySelector('#tip-caution')
 const clock = document.querySelector('#session-clock')
 const repProgress = document.querySelector('#rep-progress')
 const demo = document.querySelector('#demo')
@@ -50,6 +53,13 @@ function showPhase(phase, heading, detail, label, callback, exerciseId) {
     exerciseIndex < routine.length
       ? `운동 ${exerciseIndex + 1} / ${routine.length} · 세트 ${set} / ${routine[exerciseIndex].sets}`
       : ''
+  tips.hidden = phase !== 'demo' && phase !== 'set'
+  if (!tips.hidden) {
+    const { focus, caution } = exercises[routine[exerciseIndex].exercise]
+    focusTip.textContent = focus
+    focusTip.parentElement.hidden = phase === 'set'
+    cautionTip.textContent = caution
+  }
   timerBox.hidden = true
   repProgress.hidden = true
   delete repProgress.dataset.goal
@@ -61,7 +71,7 @@ function showPhase(phase, heading, detail, label, callback, exerciseId) {
   action.textContent = label
   nextAction = callback
   title.focus()
-  session.scrollTop = 0
+  title.parentElement.scrollTop = 0
 }
 
 function countdown(seconds, done, onTick) {
@@ -83,14 +93,7 @@ function countdown(seconds, done, onTick) {
 function showDemo() {
   const row = routine[exerciseIndex]
   const exercise = exercises[row.exercise]
-  showPhase(
-    'demo',
-    `${exercise.name} 시범`,
-    `${exercise.cue} 준비 시간이 끝나면 시작해요.`,
-    '운동 시작',
-    showSet,
-    row.exercise
-  )
+  showPhase('demo', `${exercise.name} 시범`, exercise.cue, '운동 시작', showSet, row.exercise)
   showNextPreview()
   countdown(prepSeconds, showSet)
   playCue('demo')
@@ -109,8 +112,8 @@ function showSet() {
   if (timed) detail = `${row.target}초 동안 자세를 유지하세요.`
   else if (pace)
     detail = exercise.sided
-      ? `목표 ${goal}씩 · 1회당 ${pace}초. 절반이 지나면 소리에 맞춰 반대쪽으로 바꾸세요.`
-      : `목표 ${goal} · 1회당 ${pace}초. 타이머가 끝나면 다음 단계로 넘어가요.`
+      ? `목표 ${goal}씩 · 1회당 ${pace}초. 소리가 나면 반대쪽으로 바꾸세요.`
+      : `목표 ${goal} · 1회당 ${pace}초`
   showPhase('set', exercise.name, detail, '세트 완료', finishSet)
   showNextPreview()
   playCue('start')
