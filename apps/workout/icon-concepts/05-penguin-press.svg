@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">바벨을 머리 위로 드는 펭귄</title>
+  <rect width="256" height="256" rx="56" fill="#D8ECFA"/>
+  <circle cx="128" cy="126" r="83" fill="#EDF8FF"/>
+  <ellipse cx="128" cy="212" rx="75" ry="10" fill="#B0D3EA"/>
+  <g stroke="#27334D" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M100 185q-23 3-27 14-5 13 19 12h23l9-13m32-13q23 3 27 14 5 13-19 12h-23l-9-13" fill="#FFB65C"/>
+    <path d="M91 136Q58 128 61 85l3-9q3-12 14-7 8 4 6 16-2 16 18 24m63 27q33-8 30-51l-3-9q-3-12-14-7-8 4-6 16 2 16-18 24" fill="#567293"/>
+    <path d="M78 155q5-61 50-61t50 61q3 44-50 44t-50-44Z" fill="#567293"/>
+    <path d="M128 127q-17-18-29-1-14 16-9 37 5 26 38 26t38-26q5-21-9-37-12-17-29 1Z" fill="#FFF8E8" stroke="none"/>
+    <path d="M49 65h158" stroke-width="11"/>
+    <rect x="43" y="49" width="15" height="32" rx="6" fill="#7966B7"/>
+    <rect x="58" y="40" width="19" height="50" rx="7" fill="#9880D4"/>
+    <rect x="179" y="40" width="19" height="50" rx="7" fill="#9880D4"/>
+    <rect x="198" y="49" width="15" height="32" rx="6" fill="#7966B7"/>
+    <circle cx="88" cy="72" r="9" fill="#567293"/>
+    <circle cx="168" cy="72" r="9" fill="#567293"/>
+  </g>
+  <path d="M110 141v3m36-3v3" stroke="#27334D" stroke-width="7" stroke-linecap="round"/>
+  <path d="M119 151q9-8 18 0-1 6-9 9-8-3-9-9Z" fill="#FFAD56" stroke="#27334D" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="102" cy="153" rx="7" ry="4" fill="#F8ADAD"/>
+  <ellipse cx="154" cy="153" rx="7" ry="4" fill="#F8ADAD"/>
+  <path d="M125 31v17m-8-8h16m79 68 4 7m-4 4-8 3M48 104l-5 7" fill="none" stroke="#6582BA" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

@@ -657,10 +657,13 @@ test('the saved app opens without the server and applies complete updates on the
     await page.reload()
     await expect(heading).toHaveText('운동 시작')
     await expect
-      .poll(async () => {
-        const names = await cacheNames()
-        return names.length === 2 && names[0] === firstCache
-      })
+      .poll(() =>
+        page.evaluate(async (name) => {
+          const names = await globalThis.caches.keys()
+          const newest = await globalThis.caches.open(names.at(-1))
+          return names.length === 2 && names[0] === name && Boolean(await newest.match('/', { ignoreVary: true }))
+        }, firstCache)
+      )
       .toBe(true)
     await page.reload()
     await expect(heading).toHaveText('운동 시작 2')

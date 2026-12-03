@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">플랭크를 하는 햄스터</title>
+  <rect width="256" height="256" rx="56" fill="#D9F2E1"/>
+  <circle cx="128" cy="123" r="83" fill="#F0FAE4"/>
+  <g stroke="#34314A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M56 179h144q14 0 19 10l6 12q3 7-7 7H38q-9 0-6-7l7-12q5-10 17-10Z" fill="#75C8A3"/>
+    <path d="M97 118q-31-13-44 11-9 18 3 33 7 10-4 17-8 10 6 12 18 0 23-17l4-10q31 10 59-4l17-26q-22-28-64-16Z" fill="#E8A768"/>
+    <path d="M103 120q-14 13-12 43l-10 11q-5 17-23 17-14-2-6-12 11-7 4-17-12-15-3-33 13-24 44-11Z" fill="#7888DB"/>
+    <circle cx="142" cy="98" r="17" fill="#E8A768"/>
+    <circle cx="184" cy="96" r="17" fill="#E8A768"/>
+    <circle cx="143" cy="98" r="6" fill="#F7B493" stroke="none"/>
+    <circle cx="185" cy="96" r="6" fill="#F7B493" stroke="none"/>
+    <path d="M128 124q-2-26 35-28 30-2 38 23 15 10 13 23-2 22-38 23-30 1-42-15-7-9-6-26Z" fill="#E8A768"/>
+    <path d="M147 156l-1 18q-1 12 9 14h27q10 0 10-7t-10-7h-18l3-14" fill="#FFF2D1"/>
+    <path d="M60 148l15 6" stroke="#C9CEFF" stroke-width="4"/>
+  </g>
+  <path d="M174 128c16-1 31 5 34 13-1 11-12 18-32 18-16 0-26-3-32-9 5-12 16-21 30-22Z" fill="#FFF2D1"/>
+  <path d="m164 123 4 2m23-3 4 1m4 12 4 1m-14 6q4 5 9 2" fill="none" stroke="#34314A" stroke-width="4" stroke-linecap="round"/>
+  <ellipse cx="159" cy="137" rx="7" ry="4" fill="#F2A284"/>
+  <path d="M56 92l6 8m-19 1 9 5m143-47v16m-8-8h16" fill="none" stroke="#2C886B" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

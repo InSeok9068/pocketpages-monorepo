@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">덤벨을 드는 토끼</title>
+  <rect width="256" height="256" rx="56" fill="#FCE1EB"/>
+  <circle cx="132" cy="124" r="84" fill="#FFF0F5"/>
+  <ellipse cx="132" cy="213" rx="76" ry="10" fill="#EFB9CF"/>
+  <g stroke="#332344" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M93 155Q86 135 73 136L53 144Q50 167 91 176" fill="#FFF9FC"/>
+    <path d="M103 159Q90 174 90 196Q91 211 111 210H153Q174 208 171 192L157 159Z" fill="#FFF9FC"/>
+    <path d="M110 175Q126 183 153 173L162 197Q141 205 125 194Q113 204 93 200Q91 186 110 175Z" fill="#AE93F0"/>
+    <path d="M105 207h12m26 0h12" fill="none"/>
+    <path d="M97 92C83 70 80 41 93 36C106 31 117 58 118 79S123 92 123 92M135 81C137 59 153 33 166 40C178 47 165 75 153 94" fill="#FFF9FC"/>
+    <path d="M99 51q6 8 9 25m53-21q-6 7-13 23" stroke="#EEA2C2" fill="none"/>
+    <path d="M76 122C76 96 96 81 125 81C156 81 178 96 179 122C180 145 159 159 128 159C97 159 76 145 76 122Z" fill="#FFF9FC"/>
+    <path d="M151 169q23 5 29-17l2-15" fill="none" stroke-width="17"/>
+    <path d="M151 169q23 5 29-17l2-15" fill="none" stroke="#FFF9FC" stroke-width="6"/>
+    <path d="M161 145l44-20" stroke-width="9"/>
+    <rect x="153" y="130" width="15" height="32" rx="6" transform="rotate(-25 160 146)" fill="#996BE6"/>
+    <rect x="198" y="110" width="15" height="32" rx="6" transform="rotate(-25 205 126)" fill="#996BE6"/>
+    <circle cx="182" cy="136" r="9" fill="#FFF9FC"/>
+  </g>
+  <path d="M108 120v3m35-3v3" stroke="#332344" stroke-width="7" stroke-linecap="round"/>
+  <path d="M120 130q7 9 14 0" fill="none" stroke="#332344" stroke-width="3.5" stroke-linecap="round"/>
+  <ellipse cx="98" cy="132" rx="7" ry="4" fill="#F8B4CE"/>
+  <ellipse cx="153" cy="132" rx="7" ry="4" fill="#F8B4CE"/>
+  <path d="M202 80v18m-9-9h18M54 104l5 7m-13 2 8 3" stroke="#B64F87" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

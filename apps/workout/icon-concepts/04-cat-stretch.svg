@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">기지개를 켜는 고양이</title>
+  <rect width="256" height="256" rx="56" fill="#E9DDF9"/>
+  <circle cx="128" cy="121" r="84" fill="#F6EEFF"/>
+  <ellipse cx="129" cy="204" rx="81" ry="10" fill="#D2B9ED"/>
+  <g stroke="#392A4B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M178 114q33-5 34-42 0-12-8-12-7 0-8 10-4 24-27 20" fill="#F4A46B"/>
+    <path d="M96 156q17 1 45-37 20-31 39-22 15 9 13 39l-3 40q-1 10 7 11 10 1 10 8 0 8-11 8h-17q-10 0-13-13l-8-29q-21 24-45 26l-18 14H64q-10 0-10-8t11-8h19l14-14" fill="#F4A46B"/>
+    <path d="M51 139q-9-23-4-36 3-5 10 1l18 13q11-3 23 1l20-14q6-4 8 3 1 16-6 33 5 9 4 18-3 26-41 25-40-1-42-26 0-10 10-18Z" fill="#FFC48E"/>
+    <path d="m55 116 11 8-11 6Zm59 13-10-5 13-8Z" fill="#EF8C99" stroke="none"/>
+    <path d="M97 191H78m82-78 12 5m-29 16 13 7m-64-17-2 8m-11-7 1 7" fill="none" stroke="#C6654F" stroke-width="4.5"/>
+  </g>
+  <path d="M49 157c18-5 27 1 34 6 10-6 20-11 33-6-5 13-15 20-34 20-18 0-29-7-33-20Z" fill="#FFF1D4"/>
+  <path d="M60 151q6-6 12 0m22 0q6-6 12 0m-27 8 4 3 4-3m-4 3q-3 7-8 5m8-5q3 7 8 5" stroke="#392A4B" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M80 68v18m-9-9h18m41-12 5 9m8-18v10" fill="none" stroke="#8960BB" stroke-width="4.5" stroke-linecap="round"/>
+</svg>
