@@ -84,6 +84,7 @@ function addRow(values, open) {
   const target = row.elements.namedItem('target')
   const pace = row.elements.namedItem('repSeconds')
   const fields = { repSeconds: defaultRepSeconds, transitionRest: values.rest, ...values }
+  let rowDefaults = added ? { sets: fields.sets, rest: fields.rest, transitionRest: fields.transitionRest } : null
   if (added) {
     const placeholder = new Option('운동을 선택하세요', '')
     placeholder.disabled = true
@@ -132,7 +133,18 @@ function addRow(values, open) {
     target.max = timed ? 600 : 100
     pace.disabled = timed
     pace.closest('.field').hidden = timed
-    if (reset) target.value = exercise.target
+    if (reset) {
+      target.value = exercise.target
+      if (rowDefaults) {
+        const { sets, rest, transitionRest } = exercise
+        const defaults = { sets, rest, transitionRest }
+        for (const [name, value] of Object.entries(defaults)) {
+          const field = row.elements.namedItem(name)
+          if (field.value === String(rowDefaults[name])) field.value = value
+        }
+        rowDefaults = defaults
+      }
+    }
     for (const button of row.querySelectorAll('[data-step]')) {
       const label = button.closest('.field').querySelector('label').textContent
       button.setAttribute('aria-label', `${label} ${Number(button.dataset.step) < 0 ? '줄이기' : '늘리기'}`)
