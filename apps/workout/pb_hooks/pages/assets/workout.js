@@ -655,3 +655,5 @@ setupBackup(Object.keys(exercises), timedExerciseIds, async () => {
 })
 openSection(false)
 initialize()
+// 개발 서버(http)에서는 수정한 화면이 바로 보이도록 저장본을 쓰지 않는다.
+if (location.protocol === 'https:') navigator.serviceWorker?.register('/sw.js').catch(() => {})

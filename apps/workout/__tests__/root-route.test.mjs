@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
 import { after, before, test } from 'node:test'
 import { load } from 'cheerio'
 import { chromium, expect } from '@playwright/test'
@@ -575,6 +576,96 @@ test('selecting a calendar day shows what was done that day', async () => {
     await expect(items).toHaveCount(1)
   } finally {
     await browser.close()
+  }
+})
+
+test('the saved app opens without the server and applies complete updates on the next open', async () => {
+  const server = { mode: 'up', transform: (html) => html, pageRequests: 0, missingRequests: 0 }
+  const proxy = createServer(async (request, response) => {
+    if (request.url === '/') server.pageRequests += 1
+    if (request.url.startsWith('/assets/missing.')) server.missingRequests += 1
+    if (server.mode === 'down') return request.socket.destroy()
+    if (server.mode === 'splash') return response.setHeader('content-type', 'text/html').end('<h1>waking up</h1>')
+    const upstream = await fetch(`${service.baseUrl}${request.url}`)
+    const type = upstream.headers.get('content-type') ?? ''
+    const body = Buffer.from(await upstream.arrayBuffer())
+    response.writeHead(upstream.status, { 'content-type': type, 'vary': 'Origin' })
+    response.end(request.url === '/' ? server.transform(body.toString()) : body)
+  })
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    const heading = page.locator('#training-title')
+    const cacheNames = () => page.evaluate(() => globalThis.caches.keys())
+    const reloadAndCheck = async () => {
+      const before = server.pageRequests
+      await expect(async () => {
+        await page.reload()
+        await expect.poll(() => server.pageRequests, { timeout: 500 }).toBeGreaterThan(before)
+      }).toPass()
+    }
+    await page.goto(`http://127.0.0.1:${proxy.address().port}/`)
+    await expect(heading).toHaveText('운동 시작')
+    assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 0)
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js')
+      await navigator.serviceWorker.ready
+    })
+    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
+
+    server.mode = 'down'
+    await page.reload()
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    await nav.getByRole('link', { name: '루틴' }).click()
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('오프라인 루틴')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await nav.getByRole('link', { name: '운동' }).click()
+    await page.reload()
+    await page.getByRole('button', { name: '루틴 시작' }).click()
+    await expect(page.locator('#demo svg:visible')).toHaveAttribute('data-demo', 'squat')
+    assert.deepEqual(
+      await page.evaluate(async () => {
+        await globalThis.document.fonts.ready
+        return [...globalThis.document.fonts].map((font) => font.status)
+      }),
+      ['loaded', 'loaded']
+    )
+
+    const [firstCache] = await cacheNames()
+    server.mode = 'up'
+    server.transform = (html) => html.replace('운동 시작', '운동 시작 2')
+    await page.reload()
+    await expect(heading).toHaveText('운동 시작')
+    await expect
+      .poll(async () => {
+        const names = await cacheNames()
+        return names.length === 1 && names[0] !== firstCache
+      })
+      .toBe(true)
+    await page.reload()
+    await expect(heading).toHaveText('운동 시작 2')
+
+    const updated = await cacheNames()
+    server.mode = 'splash'
+    await reloadAndCheck()
+    await reloadAndCheck()
+    await expect(heading).toHaveText('운동 시작 2')
+    server.mode = 'up'
+    server.transform = (html) =>
+      html
+        .replace('운동 시작', '운동 시작 3')
+        .replace('</head>', `<!-- /assets/missing.${'0'.repeat(64)}.js --></head>`)
+    await page.reload()
+    await expect.poll(() => server.missingRequests).toBeGreaterThan(0)
+    await expect.poll(cacheNames).toEqual(updated)
+    await page.reload()
+    await expect(heading).toHaveText('운동 시작 2')
+  } finally {
+    await browser.close()
+    proxy.closeAllConnections()
+    proxy.close()
   }
 })
 
