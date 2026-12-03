@@ -10,7 +10,7 @@ import {
 import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
 import { addRecord } from './workout-store.js'
 
-const prepSeconds = 8
+export const prepSeconds = 10
 const actionDelay = 400
 const session = document.querySelector('#session')
 const progress = document.querySelector('#session-progress')
@@ -99,7 +99,7 @@ function showPhase(phase, heading, detail, label, callback, exerciseId) {
 function countdown(seconds, done, onTick) {
   deadline = Date.now() + seconds * 1000
   timerBox.hidden = false
-  pauseButton.hidden = session.dataset.phase === 'demo'
+  pauseButton.hidden = false
   tick = () => {
     const remainingMs = Math.max(0, deadline - Date.now())
     const remaining = Math.ceil(remainingMs / 1000)
@@ -152,7 +152,14 @@ function resumeTimer() {
 function showDemo() {
   const row = routine[exerciseIndex]
   const exercise = exercises[row.exercise]
-  showPhase('demo', `${exercise.name} 시범`, exercise.cue, '운동 시작', showSet, row.exercise)
+  showPhase(
+    'demo',
+    `${exercise.name} 시범`,
+    `${exercise.cue} ${prepSeconds}초 후 자동 시작해요.`,
+    '운동 시작',
+    showSet,
+    row.exercise
+  )
   showNextPreview()
   countdown(prepSeconds, showSet)
   playCue('demo', row.exercise)
@@ -246,7 +253,13 @@ function closeSession() {
   onClose()
 }
 
-function confirmEnd() {
+/** 운동 완료 화면은 닫고, 진행 중인 운동은 종료 여부를 묻습니다. */
+export function requestSessionClose() {
+  if (session.hidden || endDialog.open) return
+  if (session.dataset.phase === 'complete') {
+    closeSession()
+    return
+  }
   endDialog.returnValue = ''
   pausedByDialog = pauseTimer() || pausedByDialog
   endDialog.showModal()
@@ -257,8 +270,7 @@ function watchBack() {
   backWatcher = new CloseWatcher()
   backWatcher.onclose = () => {
     backWatcher = null
-    if (session.dataset.phase === 'complete') closeSession()
-    else confirmEnd()
+    requestSessionClose()
   }
 }
 
@@ -320,7 +332,7 @@ export function setupSession(handleClose, handleSaved, handleSaveError) {
   pauseButton.addEventListener('click', () => {
     if (!pauseTimer()) resumeTimer()
   })
-  endButton.addEventListener('click', confirmEnd)
+  endButton.addEventListener('click', requestSessionClose)
   voiceButton.setAttribute('aria-pressed', isVoiceOn())
   voiceButton.addEventListener('click', () => {
     setVoiceOn(!isVoiceOn())

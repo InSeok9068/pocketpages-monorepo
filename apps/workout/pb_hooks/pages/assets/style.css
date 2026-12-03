@@ -424,9 +424,24 @@ button.quiet {
   font-weight: 700;
 }
 .calendar .day-mark[data-done] {
+  position: relative;
   background: var(--accent);
   color: #fff;
   font-weight: 700;
+}
+.calendar .day-mark[data-done]::after {
+  content: '✓';
+  position: absolute;
+  inset: auto -0.1875rem -0.125rem auto;
+  display: grid;
+  place-items: center;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  font-size: 0.625rem;
 }
 .calendar [aria-pressed='true'] .day-mark {
   outline: 2px solid var(--accent);
@@ -1113,6 +1128,7 @@ html:has(:is(#session, #editor):not([hidden])) {
 .demo[data-playback] .joint {
   animation: var(--motion) 3s ease-in-out infinite;
 }
+.session[data-paused] .demo .joint,
 .demo[data-playback='paused'] .joint {
   animation-play-state: paused;
 }

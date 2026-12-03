@@ -2,7 +2,7 @@ import { backupIfNeeded, setupAutoBackup } from './workout-auto-backup.js'
 import { setupBackup } from './workout-backup.js'
 import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
 import { setupPresets } from './workout-presets.js'
-import { setupSession, startSession, stopSession } from './workout-session.js'
+import { requestSessionClose, setupSession, startSession, stopSession } from './workout-session.js'
 import {
   addRecord,
   deleteRecord,
@@ -64,6 +64,8 @@ let savedRoutines = []
 let editingId
 let openedForm = ''
 let backWatcher = null
+let viewUrl = ''
+let closingView = false
 let pendingDeleteId
 let pendingDeleteRecordId
 let completedToday = new Set()
@@ -279,7 +281,6 @@ function createCalendarCell(date, completed) {
     return cell
   }
   const day = date.getDate()
-  mark.textContent = '✓'
   mark.setAttribute('aria-hidden', 'true')
   mark.dataset.done = ''
   const button = document.createElement('button')
@@ -441,6 +442,7 @@ async function refreshRecords() {
 }
 
 function openSection(focus = true) {
+  viewUrl = ''
   const section = sections.find((item) => `#${item.id}` === location.hash) || training
   stopSession()
   leaveDialog.close()
@@ -461,6 +463,18 @@ function openSection(focus = true) {
   return refreshed
 }
 
+function enterView() {
+  viewUrl = location.href
+  // Keep one same-document entry so browser Back closes this view before leaving the tab.
+  history.pushState({ workoutView: true }, '')
+}
+
+function closeView() {
+  if (closingView) return
+  closingView = true
+  history.back()
+}
+
 function updateExerciseSettings() {
   exerciseSettings.hidden = checkOnlyInput.checked
   exerciseSettings.disabled = checkOnlyInput.checked
@@ -473,8 +487,8 @@ function readForm() {
 
 function leaveEditor() {
   if (saveButton.disabled) watchBack()
-  else if (readForm() === openedForm) openSection()
-  else leaveDialog.showModal()
+  else if (readForm() === openedForm) closeView()
+  else if (!leaveDialog.open) leaveDialog.showModal()
 }
 
 function watchBack() {
@@ -487,6 +501,7 @@ function watchBack() {
 }
 
 function openEditor(entry) {
+  enterView()
   editingId = entry?.id
   const editing = editingId !== undefined
   editorTitle.textContent = editing ? '루틴 수정' : '루틴 만들기'
@@ -594,6 +609,7 @@ function renderRoutines(container, editing) {
       if (editing) openEditor(entry)
       else if (entry.checkOnly) recordQuickWorkout(entry, button)
       else {
+        enterView()
         training.hidden = true
         navigation.hidden = true
         startSession(entry)
@@ -685,7 +701,24 @@ deleteRecordDialog.addEventListener('close', async () => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && (!training.hidden || !records.hidden)) refreshRecords()
 })
-window.addEventListener('hashchange', () => openSection())
+window.addEventListener('popstate', () => {
+  if (closingView) {
+    closingView = false
+    openSection()
+  } else if (viewUrl) {
+    if (!editor.hidden && !saveButton.disabled && readForm() === openedForm) {
+      openSection()
+      return
+    }
+    // Restore the view's entry while the user decides whether to discard it.
+    history.pushState({ workoutView: true }, '', viewUrl)
+    if (!editor.hidden) leaveEditor()
+    else requestSessionClose()
+  }
+})
+window.addEventListener('hashchange', (event) => {
+  if (!viewUrl && event.newURL === location.href) openSection()
+})
 previousMonthButton.addEventListener('click', () => moveMonth(previousMonthButton, -1))
 nextMonthButton.addEventListener('click', () => moveMonth(nextMonthButton, 1))
 newButton.addEventListener('click', () => openEditor())
@@ -698,7 +731,7 @@ leaveDialog.addEventListener('close', () => {
   const leaving = leaveDialog.returnValue === 'leave'
   leaveDialog.returnValue = ''
   if (editor.hidden || leaveDialog.open) return
-  if (leaving) openSection()
+  if (leaving) closeView()
   else watchBack()
 })
 nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
@@ -748,7 +781,7 @@ form.addEventListener('submit', async (event) => {
     if (index === -1) savedRoutines.push({ ...entry, id })
     else savedRoutines[index] = entry
     refreshRoutines()
-    openSection()
+    closeView()
     libraryStatus.textContent = '이 브라우저에 루틴을 저장했어요.'
   } catch {
     saveStatus.textContent = '이 브라우저에 루틴을 저장할 수 없어요.'
@@ -774,7 +807,7 @@ async function initialize() {
 }
 
 setupSession(
-  openSection,
+  closeView,
   () => backupIfNeeded(true),
   () => {
     recordsStatus.textContent = '완료 기록을 저장하지 못했어요.'

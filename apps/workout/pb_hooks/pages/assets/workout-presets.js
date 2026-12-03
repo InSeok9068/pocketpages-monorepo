@@ -1,6 +1,5 @@
 import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
-
-const prepSeconds = 8
+import { prepSeconds } from './workout-session.js'
 const presets = [
   {
     name: '전신 탄탄 A',
