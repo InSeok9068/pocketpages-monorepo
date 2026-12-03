@@ -21,6 +21,12 @@ const trainingStatus = document.querySelector('#training-status')
 const trainingEmptyLink = document.querySelector('#training-empty-link')
 const library = document.querySelector('#library')
 const records = document.querySelector('#records')
+const calendar = document.querySelector('#calendar')
+const calendarTitle = document.querySelector('#calendar-title')
+const calendarCount = document.querySelector('#calendar-count')
+const calendarDays = document.querySelector('#calendar-days')
+const previousMonthButton = document.querySelector('#previous-month')
+const nextMonthButton = document.querySelector('#next-month')
 const recordList = document.querySelector('#record-list')
 const recordsStatus = document.querySelector('#records-status')
 const navigation = document.querySelector('#bottom-nav')
@@ -53,6 +59,8 @@ let editingId
 let pendingDeleteId
 let pendingDeleteRecordId
 let completedToday = new Set()
+let recordEntries = []
+let monthOffset = 0
 
 function refreshRows() {
   const rows = [...list.children]
@@ -180,8 +188,57 @@ function createRecordItem(entry) {
   return item
 }
 
+function createCalendarCell(date, completed) {
+  const cell = document.createElement('td')
+  const mark = document.createElement('span')
+  mark.className = 'day-mark'
+  mark.textContent = date.getDate()
+  if (date.toDateString() === new Date().toDateString()) cell.setAttribute('aria-current', 'date')
+  cell.append(mark)
+  if (completed) {
+    mark.textContent = '✓'
+    mark.setAttribute('aria-hidden', 'true')
+    mark.dataset.done = ''
+    const done = document.createElement('span')
+    done.className = 'visually-hidden'
+    done.textContent = `${date.getDate()}일 운동 완료`
+    cell.append(done)
+  }
+  return cell
+}
+
+function renderMonth() {
+  const now = new Date()
+  const first = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1)
+  const next = new Date(first.getFullYear(), first.getMonth() + 1, 1)
+  const entries = recordEntries.filter(({ date }) => new Date(date) >= first && new Date(date) < next)
+  const completedDays = new Set(entries.map(({ date }) => new Date(date).getDate()))
+  calendarTitle.textContent = first.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long' })
+  calendarCount.textContent = `${completedDays.size}일 · ${entries.length}회 완료`
+  previousMonthButton.setAttribute('aria-disabled', !recordEntries.some(({ date }) => new Date(date) < first))
+  nextMonthButton.setAttribute('aria-disabled', monthOffset === 0)
+  calendarDays.replaceChildren()
+  const cells = Array.from({ length: (first.getDay() + 6) % 7 }, () => document.createElement('td'))
+  for (const date = new Date(first); date < next; date.setDate(date.getDate() + 1)) {
+    cells.push(createCalendarCell(date, completedDays.has(date.getDate())))
+  }
+  while (cells.length) calendarDays.insertRow().append(...cells.splice(0, 7))
+  calendar.hidden = false
+  renderRecords(entries)
+}
+
+function moveMonth(button, offset) {
+  if (button.getAttribute('aria-disabled') === 'true') return
+  monthOffset += offset
+  renderMonth()
+}
+
 function renderRecords(entries) {
-  recordsStatus.textContent = entries.length ? '' : '아직 완료한 운동이 없어요.'
+  recordsStatus.textContent = entries.length
+    ? ''
+    : recordEntries.length
+      ? '이 달에는 완료한 운동이 없어요.'
+      : '아직 완료한 운동이 없어요.'
   recordList.replaceChildren()
   const days = new Map()
   for (const entry of entries.toReversed()) {
@@ -245,7 +302,8 @@ async function refreshRecords() {
     completedToday = new Set(
       entries.filter((entry) => new Date(entry.date).toDateString() === today).map((entry) => entry.routineId)
     )
-    renderRecords(entries)
+    recordEntries = entries
+    renderMonth()
     renderWeek(entries)
     updateTodayMarks()
   } catch {
@@ -257,6 +315,7 @@ function openSection(focus = true) {
   const section = sections.find((item) => `#${item.id}` === location.hash) || training
   stopSession()
   setReordering(false)
+  monthOffset = 0
   editor.hidden = true
   navigation.hidden = false
   for (const item of sections) item.hidden = item !== section
@@ -465,9 +524,11 @@ deleteRecordDialog.addEventListener('close', async () => {
 })
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && !training.hidden) refreshRecords()
+  if (document.visibilityState === 'visible' && (!training.hidden || !records.hidden)) refreshRecords()
 })
 window.addEventListener('hashchange', () => openSection())
+previousMonthButton.addEventListener('click', () => moveMonth(previousMonthButton, -1))
+nextMonthButton.addEventListener('click', () => moveMonth(nextMonthButton, 1))
 newButton.addEventListener('click', () => openEditor())
 reorderButton.addEventListener('click', () => {
   setReordering(reorderButton.getAttribute('aria-pressed') !== 'true')

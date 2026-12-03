@@ -660,25 +660,62 @@ test('records are grouped under date headings', async () => {
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await nav.getByRole('link', { name: '운동' }).click()
     const complete = page.getByRole('button', { name: '완료 기록' })
-    for (const [index, date] of [
-      new Date(2025, 11, 31, 9, 0),
-      new Date(2026, 11, 1, 9, 0),
-      new Date(2026, 11, 2, 23, 59),
-      new Date(2026, 11, 3, 0, 1),
-      new Date(2026, 11, 3, 11, 43),
-    ].entries()) {
+    for (const [date, count] of [
+      [new Date(2025, 11, 31, 9, 0), 1],
+      [new Date(2026, 11, 1, 9, 0), 1],
+      [new Date(2026, 11, 2, 23, 59), 2],
+      [new Date(2026, 11, 3, 0, 1), 3],
+      [new Date(2026, 11, 3, 11, 43), 4],
+    ]) {
       await page.clock.setFixedTime(date)
       await complete.click()
-      await expect(page.locator('#record-list li')).toHaveCount(index + 1)
+      await expect(page.locator('#record-list li')).toHaveCount(count)
     }
     await nav.getByRole('link', { name: '기록' }).click()
     await expect(page.locator('#record-list h2')).toHaveText([
       '오늘 · 12월 3일 목요일',
       '어제 · 12월 2일 수요일',
       '12월 1일 화요일',
-      '2025년 12월 31일 수요일',
     ])
     await expect(page.locator('#record-list ol').first().locator('time')).toHaveText(['오전 11:43', '오전 12:01'])
+
+    await nav.getByRole('link', { name: '운동' }).click()
+    await page.locator('#week-summary').getByRole('link', { name: '달력' }).click()
+    await expect(page.getByRole('heading', { name: '운동 기록' })).toBeFocused()
+    const month = page.locator('#calendar-title')
+    const count = page.locator('#calendar-count')
+    const done = page.locator('#calendar-days [data-done]')
+    const previous = page.getByRole('button', { name: '이전 달' })
+    const next = page.getByRole('button', { name: '다음 달' })
+    await expect(page.getByRole('table', { name: '2026년 12월' })).toBeVisible()
+    await expect(count).toHaveText('3일 · 4회 완료')
+    await expect(done).toHaveCount(3)
+    await expect(page.locator('#calendar-days [aria-current="date"]')).toHaveText('✓3일 운동 완료')
+    await expect(page.locator('#calendar-days td')).toHaveCount(32)
+    await expect(page.locator('#calendar-days tr').first().locator('td')).toHaveText([
+      '',
+      '✓1일 운동 완료',
+      '✓2일 운동 완료',
+      '✓3일 운동 완료',
+      '4',
+      '5',
+      '6',
+    ])
+    await expect(next).toHaveAttribute('aria-disabled', 'true')
+    await previous.click()
+    await expect(month).toHaveText('2026년 11월')
+    await expect(page.locator('#records-status')).toHaveText('이 달에는 완료한 운동이 없어요.')
+    for (let step = 0; step < 11; step += 1) await previous.click()
+    await expect(month).toHaveText('2025년 12월')
+    await expect(count).toHaveText('1일 · 1회 완료')
+    await expect(page.locator('#record-list h2')).toHaveText(['2025년 12월 31일 수요일'])
+    await expect(previous).toHaveAttribute('aria-disabled', 'true')
+    await expect(previous).toBeFocused()
+    await next.click()
+    await expect(month).toHaveText('2026년 1월')
+    await nav.getByRole('link', { name: '운동' }).click()
+    await nav.getByRole('link', { name: '기록' }).click()
+    await expect(month).toHaveText('2026년 12월')
   } finally {
     await browser.close()
   }

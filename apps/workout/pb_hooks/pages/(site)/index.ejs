@@ -27,7 +27,13 @@
       id="week-summary"
       class="week-summary"
       hidden>
-      <h2>이번 주</h2>
+      <div class="week-heading">
+        <h2>이번 주</h2>
+        <a href="#records">
+          달력
+          <span aria-hidden="true">›</span>
+        </a>
+      </div>
       <p id="week-count"></p>
       <ol
         id="week-days"
@@ -217,6 +223,44 @@
       type="button">
       백업
     </button>
+    <div
+      id="calendar"
+      class="calendar"
+      hidden>
+      <div class="calendar-heading">
+        <button
+          id="previous-month"
+          class="quiet"
+          type="button"
+          aria-label="이전 달">
+          ‹
+        </button>
+        <div
+          class="calendar-title"
+          aria-live="polite"
+          aria-atomic="true">
+          <h2 id="calendar-title"></h2>
+          <p id="calendar-count"></p>
+        </div>
+        <button
+          id="next-month"
+          class="quiet"
+          type="button"
+          aria-label="다음 달">
+          ›
+        </button>
+      </div>
+      <table aria-labelledby="calendar-title">
+        <thead>
+          <tr>
+            <% for (const weekday of ['월', '화', '수', '목', '금', '토', '일']) { %>
+            <th scope="col"><%= weekday %></th>
+            <% } %>
+          </tr>
+        </thead>
+        <tbody id="calendar-days"></tbody>
+      </table>
+    </div>
     <p
       id="records-status"
       class="muted"
