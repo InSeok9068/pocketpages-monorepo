@@ -52,6 +52,7 @@ const addButton = document.querySelector('#add-exercise')
 const reorderExercisesButton = document.querySelector('#reorder-exercises')
 const saveButton = document.querySelector('#save-routine')
 const saveStatus = document.querySelector('#save-status')
+const leaveDialog = document.querySelector('#leave-editor-dialog')
 const deleteDialog = document.querySelector('#delete-routine-dialog')
 const deleteName = document.querySelector('#delete-routine-name')
 const deleteRecordDialog = document.querySelector('#delete-record-dialog')
@@ -60,6 +61,8 @@ const deleteRecordName = document.querySelector('#delete-record-name')
 let rowSequence = 0
 let savedRoutines = []
 let editingId
+let openedForm = ''
+let backWatcher = null
 let pendingDeleteId
 let pendingDeleteRecordId
 let completedToday = new Set()
@@ -439,6 +442,9 @@ async function refreshRecords() {
 function openSection(focus = true) {
   const section = sections.find((item) => `#${item.id}` === location.hash) || training
   stopSession()
+  leaveDialog.close()
+  backWatcher?.destroy()
+  backWatcher = null
   setReordering(false)
   monthOffset = 0
   selectedDay = null
@@ -457,6 +463,26 @@ function openSection(focus = true) {
 function updateExerciseSettings() {
   exerciseSettings.hidden = checkOnlyInput.checked
   exerciseSettings.disabled = checkOnlyInput.checked
+}
+
+function readForm() {
+  const rows = [...list.children].map((row) => [...row.elements].filter(({ name }) => name).map(({ value }) => value))
+  return JSON.stringify([nameInput.value, checkOnlyInput.checked, rows])
+}
+
+function leaveEditor() {
+  if (saveButton.disabled) watchBack()
+  else if (readForm() === openedForm) openSection()
+  else leaveDialog.showModal()
+}
+
+function watchBack() {
+  if (backWatcher || !('CloseWatcher' in window)) return
+  backWatcher = new CloseWatcher()
+  backWatcher.onclose = () => {
+    backWatcher = null
+    leaveEditor()
+  }
 }
 
 function openEditor(entry) {
@@ -479,6 +505,8 @@ function openEditor(entry) {
   library.hidden = true
   navigation.hidden = true
   editor.hidden = false
+  openedForm = readForm()
+  watchBack()
   editorTitle.focus()
 }
 
@@ -663,7 +691,14 @@ reorderButton.addEventListener('click', () => {
   setReordering(reorderButton.getAttribute('aria-pressed') !== 'true')
   libraryStatus.textContent = ''
 })
-cancelButton.addEventListener('click', () => openSection())
+cancelButton.addEventListener('click', leaveEditor)
+leaveDialog.addEventListener('close', () => {
+  const leaving = leaveDialog.returnValue === 'leave'
+  leaveDialog.returnValue = ''
+  if (editor.hidden || leaveDialog.open) return
+  if (leaving) openSection()
+  else watchBack()
+})
 nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
 checkOnlyInput.addEventListener('change', updateExerciseSettings)
 reorderExercisesButton.addEventListener('click', () => {

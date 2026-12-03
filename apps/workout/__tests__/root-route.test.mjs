@@ -1206,6 +1206,7 @@ test('exercises inside a routine can be reordered and saved', async () => {
     await reorder.click()
     await page.getByRole('button', { name: '운동 1 아래로 이동' }).click()
     await page.getByRole('button', { name: '취소' }).click()
+    await page.getByRole('button', { name: '나가기' }).click()
     await edit.click()
     await expect(reorder).toHaveAttribute('aria-pressed', 'false')
     await expect(names.first()).toHaveText('사이드 레터럴 레이즈')
@@ -1215,6 +1216,76 @@ test('exercises inside a routine can be reordered and saved', async () => {
     await reorder.click()
     await page.getByRole('button', { name: '변경 저장' }).click()
     await expect(page.locator('select[name="exercise"]').last()).toBeFocused()
+  } finally {
+    await browser.close()
+  }
+})
+
+test('leaving the editor asks only when something was changed', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.goto(`${service.baseUrl}/#library`)
+    const create = page.getByRole('button', { name: '새 루틴 만들기' })
+    const cancel = page.getByRole('button', { name: '취소' })
+    const editor = page.locator('#editor')
+    const name = page.getByLabel('루틴 이름')
+    const dialog = page.getByRole('dialog', { name: '저장하지 않고 나갈까요?' })
+    const usePreset = async () => {
+      await page.getByRole('button', { name: '바로 쓰는 루틴' }).click()
+      await page.getByRole('button', { name: '넓은 어깨' }).click()
+      await page.getByRole('button', { name: '이 루틴 쓰기' }).click()
+    }
+    const root = page.locator('html')
+    await expect(root).toHaveCSS('overscroll-behavior-y', 'auto')
+    await create.click()
+    await expect(root).toHaveCSS('overscroll-behavior-y', 'none')
+    await cancel.click()
+    await expect(editor).toBeHidden()
+    await expect(root).toHaveCSS('overscroll-behavior-y', 'auto')
+    await create.click()
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeHidden()
+
+    await usePreset()
+    await cancel.click()
+    await expect(editor).toBeHidden()
+    await usePreset()
+    await page.getByRole('button', { name: '순서 변경' }).click()
+    await page.getByRole('button', { name: '운동 1 아래로 이동' }).click()
+    await cancel.click()
+    await expect(dialog.getByRole('button', { name: '계속 편집' })).toBeFocused()
+    await dialog.getByRole('button', { name: '계속 편집' }).click()
+    await expect(page.locator('#exercise-list .exercise-name').first()).toHaveText('사이드 레터럴 레이즈')
+    await page.getByRole('button', { name: '운동 2 위로 이동' }).click()
+    await cancel.click()
+    await expect(editor).toBeHidden()
+
+    await create.click()
+    await name.fill('저녁 홈트')
+    for (let round = 0; round < 3; round += 1) {
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeVisible()
+      await dialog.getByRole('button', { name: '계속 편집' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(name).toHaveValue('저녁 홈트')
+      await page.waitForTimeout(300)
+    }
+    await page.keyboard.press('Escape')
+    await dialog.getByRole('button', { name: '나가기' }).click()
+    await expect(editor).toBeHidden()
+    await expect(page.getByRole('article')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+
+    await create.click()
+    await expect(name).toHaveValue('')
+    await name.fill('저녁 홈트')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await expect(editor).toBeHidden()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('article', { name: '저녁 홈트' })).toBeVisible()
   } finally {
     await browser.close()
   }
@@ -1340,9 +1411,23 @@ test('mobile export shares a text file and reports cancellation', async () => {
       }
     })
     await page.goto(`${service.baseUrl}/#records`)
+    const lastBackup = page.locator('#last-backup')
+    await page.clock.setFixedTime(new Date(2026, 10, 1, 23, 50))
     await page.getByRole('button', { name: '백업' }).click()
+    await expect(lastBackup).toHaveText('아직 백업한 적이 없어요.')
     await page.getByRole('button', { name: '내보내기' }).click()
     await expect(page.locator('#backup-status')).toHaveText('백업 파일을 공유했어요.')
+    await expect(lastBackup).toHaveText('마지막 백업: 11월 1일 (오늘)')
+    for (const [date, text] of [
+      [new Date(2026, 10, 2, 0, 10), '마지막 백업: 11월 1일 (1일 전)'],
+      [new Date(2026, 11, 3, 9, 0), '마지막 백업: 11월 1일 (32일 전)'],
+      [new Date(2027, 0, 1, 9, 0), '마지막 백업: 2026년 11월 1일 (61일 전)'],
+    ]) {
+      await page.clock.setFixedTime(date)
+      await page.getByRole('button', { name: '닫기' }).click()
+      await page.getByRole('button', { name: '백업' }).click()
+      await expect(lastBackup).toHaveText(text)
+    }
     const shared = await page.evaluate(() => globalThis.shared)
     assert.match(shared.name, /^workout-.*\.txt$/)
     assert.equal(JSON.parse(shared.text).app, 'workout')
@@ -1351,6 +1436,7 @@ test('mobile export shares a text file and reports cancellation', async () => {
     })
     await page.getByRole('button', { name: '내보내기' }).click()
     await expect(page.locator('#backup-status')).toHaveText('내보내기를 취소했어요.')
+    await expect(lastBackup).toContainText('61일 전')
     await page
       .locator('#import-file')
       .setInputFiles({ name: 'backup.txt', mimeType: 'text/plain', buffer: Buffer.from(shared.text) })

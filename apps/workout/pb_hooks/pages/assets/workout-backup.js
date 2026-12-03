@@ -4,6 +4,7 @@ const dialog = document.querySelector('#backup-dialog')
 const menu = document.querySelector('#backup-menu')
 const confirmation = document.querySelector('#import-confirm')
 const summary = document.querySelector('#import-summary')
+const lastBackup = document.querySelector('#last-backup')
 const status = document.querySelector('#backup-status')
 const exportButton = document.querySelector('#export-data')
 const importButton = document.querySelector('#import-data')
@@ -77,7 +78,27 @@ function parseBackup(text, exerciseIds, timedExerciseIds) {
   return { routines, records }
 }
 
+function showLastBackup() {
+  const saved = localStorage.getItem('workout-last-backup')
+  if (!saved) {
+    lastBackup.textContent = '아직 백업한 적이 없어요.'
+    return
+  }
+  const date = new Date(saved)
+  const now = new Date()
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000)
+  const options = { month: 'long', day: 'numeric' }
+  if (date.getFullYear() !== now.getFullYear()) options.year = 'numeric'
+  lastBackup.textContent = `마지막 백업: ${date.toLocaleDateString('ko-KR', options)} (${days > 0 ? `${days}일 전` : '오늘'})`
+}
+
+function rememberBackup() {
+  localStorage.setItem('workout-last-backup', new Date().toISOString())
+  showLastBackup()
+}
+
 function showMenu(message = '') {
+  showLastBackup()
   pendingBackup = null
   confirmation.hidden = true
   menu.hidden = false
@@ -94,6 +115,7 @@ function download(text, name) {
   link.download = `${name}.json`
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+  rememberBackup()
   status.textContent = '백업 파일을 내려받아요. 휴대폰 밖에도 보관해 주세요.'
 }
 
@@ -116,6 +138,7 @@ async function exportData() {
   }
   try {
     await navigator.share({ files })
+    rememberBackup()
     status.textContent = '백업 파일을 공유했어요.'
   } catch (error) {
     if (error.name === 'AbortError') status.textContent = '내보내기를 취소했어요.'

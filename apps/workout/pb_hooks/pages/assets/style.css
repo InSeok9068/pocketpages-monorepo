@@ -782,7 +782,7 @@ select:user-invalid,
   border-radius: 1rem;
 }
 
-html:has(#session:not([hidden])) {
+html:has(:is(#session, #editor):not([hidden])) {
   overscroll-behavior-y: none;
 }
 .session {

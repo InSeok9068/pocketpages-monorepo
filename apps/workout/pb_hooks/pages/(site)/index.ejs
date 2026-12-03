@@ -170,6 +170,31 @@
   </dialog>
 
   <dialog
+    id="leave-editor-dialog"
+    class="delete-dialog"
+    aria-labelledby="leave-editor-title"
+    aria-describedby="leave-editor-description">
+    <h1 id="leave-editor-title">저장하지 않고 나갈까요?</h1>
+    <p id="leave-editor-description">바꾼 내용이 사라져요.</p>
+    <form
+      class="actions"
+      method="dialog">
+      <button
+        type="submit"
+        value="stay"
+        autofocus>
+        계속 편집
+      </button>
+      <button
+        class="remove"
+        type="submit"
+        value="leave">
+        나가기
+      </button>
+    </form>
+  </dialog>
+
+  <dialog
     id="delete-record-dialog"
     class="delete-dialog"
     aria-labelledby="delete-record-title"
@@ -204,6 +229,7 @@
     <h1 id="backup-title">백업</h1>
     <div id="backup-menu">
       <p>루틴과 운동 기록을 모두 파일 하나로 저장해요.</p>
+      <p id="last-backup"></p>
       <div class="backup-actions">
         <button
           id="export-data"
