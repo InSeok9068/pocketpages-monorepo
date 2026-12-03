@@ -17,6 +17,7 @@ const nextPreview = document.querySelector('#session-next')
 const playbackButton = document.querySelector('#demo-playback')
 const action = document.querySelector('#phase-action')
 const endButton = document.querySelector('#end-session')
+const endDialog = document.querySelector('#end-session-dialog')
 
 let routine = []
 let activeRoutine = null
@@ -24,6 +25,7 @@ let exerciseIndex = 0
 let set = 1
 let timer = null
 let nextAction = null
+let backWatcher = null
 let onClose = null
 let onSaveError = null
 
@@ -148,6 +150,7 @@ function finishSet() {
 
   if (exerciseIndex === routine.length) {
     endButton.hidden = true
+    endDialog.close()
     showPhase('complete', '루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
     playCue('complete')
     allowScreenSleep()
@@ -170,7 +173,7 @@ function finishSet() {
   showPhase(
     'rest',
     nextExercise ? '다음 운동 전 휴식' : '세트 사이 휴식',
-    `다음: ${nextName} ${set}세트 · ${describeTarget(routine[exerciseIndex])}`,
+    `다음: ${nextName} ${set}번째 세트 · ${describeTarget(routine[exerciseIndex])}`,
     '휴식 건너뛰기',
     advance
   )
@@ -180,6 +183,21 @@ function finishSet() {
 
 function closeSession() {
   onClose()
+}
+
+function confirmEnd() {
+  endDialog.returnValue = ''
+  endDialog.showModal()
+}
+
+function watchBack() {
+  if (backWatcher || !('CloseWatcher' in window)) return
+  backWatcher = new CloseWatcher()
+  backWatcher.onclose = () => {
+    backWatcher = null
+    if (session.dataset.phase === 'complete') closeSession()
+    else confirmEnd()
+  }
 }
 
 /**
@@ -195,6 +213,7 @@ export function startSession(entry) {
   session.hidden = false
   endButton.hidden = false
   startDevice()
+  watchBack()
   showDemo()
 }
 
@@ -206,6 +225,9 @@ export function stopSession() {
   clearInterval(timer)
   stopDevice()
   session.hidden = true
+  endDialog.close()
+  backWatcher?.destroy()
+  backWatcher = null
 }
 
 /**
@@ -229,5 +251,10 @@ export function setupSession(handleClose, handleSaveError) {
     playbackButton.textContent = pause ? '시범 이어서 재생' : '시범 일시정지'
   })
   action.addEventListener('click', () => nextAction?.())
-  endButton.addEventListener('click', closeSession)
+  endButton.addEventListener('click', confirmEnd)
+  endDialog.addEventListener('close', () => {
+    if (session.hidden || endDialog.open) return
+    if (endDialog.returnValue === 'end') closeSession()
+    else watchBack()
+  })
 }

@@ -225,6 +225,7 @@ test('mobile users create, save, edit and run separate routines', async () => {
     await expect(clock).toBeHidden()
     await expect(page.locator('#phase-instruction')).toContainText('세트 완료를 눌러 주세요')
     await page.getByRole('button', { name: '운동 종료' }).click()
+    await page.getByRole('button', { name: '끝내기' }).click()
     await nav.getByRole('link', { name: '기록' }).click()
     await expect(page.locator('#record-list li')).toHaveText(/저녁 홈트/)
     await page.reload()
@@ -399,6 +400,7 @@ test('sessions keep the screen awake and play phase cues', async () => {
     })
     await expect.poll(heldLocks).toBe(1)
     await page.getByRole('button', { name: '운동 종료' }).click()
+    await page.getByRole('button', { name: '끝내기' }).click()
     await expect.poll(heldLocks).toBe(0)
 
     await begin.click()
@@ -722,6 +724,7 @@ test('every exercise has a demo and fits a Galaxy S25 PWA', async () => {
       await page.getByRole('button', { name: '운동 시작' }).click()
       assert.deepEqual(await overflow(), [0, 0, 0, 0], `${id} 세트`)
       await page.getByRole('button', { name: '운동 종료' }).click()
+      await page.getByRole('button', { name: '끝내기' }).click()
     }
   } finally {
     await browser.close()
@@ -776,6 +779,86 @@ test('one-sided exercises time both sides and announce the switch', async () => 
     await page.getByRole('button', { name: '운동 시작' }).click()
     await expect(progress).toHaveText('한쪽 10회')
     await expect(page.locator('#phase-instruction')).toContainText('양쪽을 모두 마친 뒤')
+  } finally {
+    await browser.close()
+  }
+})
+
+test('ending a session asks first and back requests do not lose progress', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.clock.install()
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('저녁 홈트')
+    await page.locator('.exercise summary').click()
+    await page.getByLabel('세트', { exact: true }).fill('2')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    const start = page.getByRole('button', { name: '루틴 시작' })
+    const action = page.locator('#phase-action')
+    const session = page.locator('#session')
+    const end = page.getByRole('button', { name: '운동 종료' })
+    const dialog = page.getByRole('dialog', { name: '운동을 끝낼까요?' })
+    const closed = async (count) => {
+      await expect(dialog).toBeHidden()
+      await expect.poll(() => page.evaluate(() => globalThis.dialogCloses)).toBe(count)
+    }
+    await page.locator('#end-session-dialog').evaluate((element) => {
+      globalThis.dialogCloses = 0
+      element.addEventListener('close', () => {
+        globalThis.dialogCloses += 1
+      })
+    })
+    await start.tap()
+    await action.tap()
+    await action.tap()
+    await expect(page.locator('#phase-instruction')).toHaveText('다음: 스쿼트 2번째 세트 · 10회')
+    assert.equal(
+      await action.evaluate((button) => globalThis.getComputedStyle(button).backgroundColor),
+      'rgb(25, 31, 40)'
+    )
+
+    await end.tap()
+    await expect(dialog.getByRole('button', { name: '계속하기' })).toBeFocused()
+    await dialog.getByRole('button', { name: '계속하기' }).tap()
+    await closed(1)
+    await expect(session).toHaveAttribute('data-phase', 'rest')
+    for (let round = 0; round < 3; round += 1) {
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeVisible()
+      await page.keyboard.press('Escape')
+      await closed(round + 2)
+      await expect(session).toBeVisible()
+    }
+
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    await page.locator('#end-session-dialog').evaluate((element) => {
+      element.close()
+      element.showModal()
+    })
+    await expect.poll(() => page.evaluate(() => globalThis.dialogCloses)).toBe(5)
+    await page.keyboard.press('Escape')
+    await closed(6)
+
+    await end.tap()
+    await page.clock.runFor(52000)
+    await expect(session).toHaveAttribute('data-phase', 'complete')
+    await expect(dialog).toBeHidden()
+    await expect(page.locator('#phase-title')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(session).toBeHidden()
+    await expect(page.locator('#week-count')).toHaveText('1일 · 1회 완료')
+
+    await start.tap()
+    await end.tap()
+    await dialog.getByRole('button', { name: '끝내기' }).tap()
+    await expect(session).toBeHidden()
+    await expect(page.locator('#week-count')).toHaveText('1일 · 1회 완료')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
   } finally {
     await browser.close()
   }

@@ -5,9 +5,9 @@
   color: #191f28;
   background: #fff;
   --muted: #5c6570;
-  --accent: #6d28d9;
-  --accent-hover: #5b21b6;
-  --accent-soft: #f1ebfd;
+  --accent: #191f28;
+  --accent-hover: #333d4b;
+  --accent-soft: #eceef1;
   --danger: #b3363b;
   --line: #e9ecef;
   --fill: #f4f5f7;
@@ -93,8 +93,13 @@ button {
   font-weight: 700;
   cursor: pointer;
 }
-button:not(:disabled):hover {
-  background: var(--fill-hover);
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled):hover {
+    background: var(--fill-hover);
+  }
+}
+button:not(:disabled, [aria-disabled='true']):active {
+  opacity: 0.75;
 }
 button:disabled,
 button[aria-disabled='true'] {
@@ -108,16 +113,20 @@ button.primary {
   color: #fff;
   font-size: 1.0625rem;
 }
-button.primary:not(:disabled):hover {
-  background: var(--accent-hover);
+@media (hover: hover) and (pointer: fine) {
+  button.primary:not(:disabled):hover {
+    background: var(--accent-hover);
+  }
 }
 button.quiet {
   background: transparent;
   color: var(--muted);
   font-size: 0.9375rem;
 }
-button.quiet:not(:disabled):hover {
-  background: var(--fill-hover);
+@media (hover: hover) and (pointer: fine) {
+  button.quiet:not(:disabled):hover {
+    background: var(--fill-hover);
+  }
 }
 .delete-dialog button.remove {
   background: var(--danger);
@@ -285,8 +294,10 @@ button.quiet:not(:disabled):hover {
   background: #fff;
   color: var(--accent);
 }
-#training-list [data-kind='check'] button:hover {
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  #training-list [data-kind='check'] button:hover {
+    background: #dfe3e8;
+  }
 }
 .library-actions {
   display: flex;
@@ -299,8 +310,8 @@ button.quiet:not(:disabled):hover {
   border-radius: 1rem;
 }
 #reorder-routines[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent);
+  color: #fff;
 }
 #routine-list:not([data-reordering]) .move-actions,
 #routine-list[data-reordering] .manage-actions {
@@ -318,8 +329,10 @@ button.quiet:not(:disabled):hover {
   background: transparent;
   color: var(--accent);
 }
-#routine-list button:hover {
-  background: var(--fill-hover);
+@media (hover: hover) and (pointer: fine) {
+  #routine-list button:hover {
+    background: var(--fill-hover);
+  }
 }
 
 #records {
@@ -746,10 +759,10 @@ input:user-invalid,
   fill: #2b2523;
 }
 .demo .shirt {
-  fill: var(--accent);
+  fill: #55779a;
 }
 .demo .sleeve {
-  fill: #7f45e0;
+  fill: #688aad;
 }
 .demo .shorts {
   fill: #20282c;
@@ -831,7 +844,7 @@ input:user-invalid,
   fill: #cb9674;
 }
 .demo .far .sleeve {
-  fill: #5b21b6;
+  fill: #42607e;
 }
 .demo .far .shorts {
   fill: #3a444a;

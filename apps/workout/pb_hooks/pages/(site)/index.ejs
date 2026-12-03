@@ -381,6 +381,33 @@
     </footer>
   </section>
 
+  <dialog
+    id="end-session-dialog"
+    class="delete-dialog"
+    aria-labelledby="end-session-title"
+    aria-describedby="end-session-description">
+    <h1 id="end-session-title">운동을 끝낼까요?</h1>
+    <p id="end-session-description">
+      지금 끝내면 이번 운동은 기록되지 않아요. 이 창이 떠 있어도 타이머는 멈추지 않아요.
+    </p>
+    <form
+      class="actions"
+      method="dialog">
+      <button
+        type="submit"
+        value="continue"
+        autofocus>
+        계속하기
+      </button>
+      <button
+        class="remove"
+        type="submit"
+        value="end">
+        끝내기
+      </button>
+    </form>
+  </dialog>
+
   <nav
     id="bottom-nav"
     class="bottom-nav"

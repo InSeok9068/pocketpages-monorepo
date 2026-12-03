@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="120" fill="#FFFFFF" />
-  <ellipse cx="256" cy="362" rx="116" ry="22" fill="#EBE6F5" />
+  <ellipse cx="256" cy="362" rx="116" ry="22" fill="#E9ECEF" />
   <g transform="rotate(-12 256 242)">
-    <rect x="185" y="224" width="142" height="36" rx="18" fill="#9A8BB8" />
-    <rect x="211" y="230" width="90" height="8" rx="4" fill="#DDD2F3" />
-    <rect x="108" y="193" width="54" height="98" rx="18" fill="#A78BDB" />
-    <rect x="350" y="193" width="54" height="98" rx="18" fill="#A78BDB" />
-    <rect x="147" y="155" width="64" height="174" rx="22" fill="#6D28D9" />
-    <rect x="301" y="155" width="64" height="174" rx="22" fill="#6D28D9" />
-    <path d="M165 177v130m154-130v130" fill="none" stroke="#CDB8F5" stroke-width="8" stroke-linecap="round" />
+    <rect x="185" y="224" width="142" height="36" rx="18" fill="#8B95A1" />
+    <rect x="211" y="230" width="90" height="8" rx="4" fill="#D1D6DB" />
+    <rect x="108" y="193" width="54" height="98" rx="18" fill="#4E5968" />
+    <rect x="350" y="193" width="54" height="98" rx="18" fill="#4E5968" />
+    <rect x="147" y="155" width="64" height="174" rx="22" fill="#191F28" />
+    <rect x="301" y="155" width="64" height="174" rx="22" fill="#191F28" />
+    <path d="M165 177v130m154-130v130" fill="none" stroke="#8B95A1" stroke-width="8" stroke-linecap="round" />
   </g>
 </svg>
