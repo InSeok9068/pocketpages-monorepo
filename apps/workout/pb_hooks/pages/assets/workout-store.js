@@ -6,6 +6,7 @@
  * {
  *   "id": 1,                  // 자동 증가 키
  *   "name": "저녁 홈트",
+ *   "order": 1,               // 화면에 보이는 순서. 작은 값이 먼저
  *   "checkOnly": false,       // true면 운동 진행 없이 완료만 기록
  *   "rows": [                 // 운동 순서. checkOnly면 빈 배열이거나 이전 설정 유지
  *     {
@@ -18,8 +19,8 @@
  *     }
  *   ]
  * }
- * 예전 항목에는 checkOnly, repSeconds, transitionRest가 없을 수 있음
- * (없으면 각각 false, 3, rest 값으로 처리)
+ * 예전 항목에는 order, checkOnly, repSeconds, transitionRest가 없을 수 있음
+ * (없으면 각각 id, false, 3, rest 값으로 처리)
  *
  * completed-workouts: 완료 기록 (완료 1회 = 항목 1개)
  * {
@@ -70,11 +71,32 @@ async function accessStore(storeName, mode, operation) {
 }
 
 /**
- * 저장한 루틴 목록을 반환합니다.
+ * 저장한 루틴을 정한 순서대로 반환합니다.
  * @returns {Promise<object[]>}
  */
-export function listRoutines() {
-  return accessStore('saved-routines', 'readonly', (store) => store.getAll())
+export async function listRoutines() {
+  const routines = await accessStore('saved-routines', 'readonly', (store) => store.getAll())
+  return routines
+    .map((routine) => ({ ...routine, order: routine.order ?? routine.id }))
+    .sort((a, b) => a.order - b.order || a.id - b.id)
+}
+
+/**
+ * 루틴 순서를 저장합니다.
+ * @param {number[]} ids 보여 줄 순서대로 나열한 루틴 id
+ * @returns {Promise<void>}
+ */
+export async function saveRoutineOrder(ids) {
+  await accessStore('saved-routines', 'readwrite', (store) => {
+    const request = store.getAll()
+    request.onsuccess = () => {
+      for (const routine of request.result) {
+        const index = ids.indexOf(routine.id)
+        if (index !== -1) store.put({ ...routine, order: index + 1 })
+      }
+    }
+    return request
+  })
 }
 
 /**

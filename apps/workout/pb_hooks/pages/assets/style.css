@@ -288,6 +288,28 @@ button.quiet:not(:disabled):hover {
 #training-list [data-kind='check'] button:hover {
   background: var(--accent-soft);
 }
+.library-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.library-actions .primary {
+  flex: 1;
+}
+#reorder-routines {
+  border-radius: 1rem;
+}
+#reorder-routines[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+#routine-list:not([data-reordering]) .move-actions,
+#routine-list[data-reordering] .manage-actions {
+  display: none;
+}
+#routine-list .move-actions button {
+  padding: 0;
+  font-size: 1.25rem;
+}
 #routine-list .actions {
   gap: 0;
   margin-inline-end: -0.5rem;

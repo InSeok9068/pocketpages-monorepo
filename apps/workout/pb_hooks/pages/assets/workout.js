@@ -1,5 +1,13 @@
 import { allowScreenSleep, playCue, startDevice, stopDevice } from './workout-device.js'
-import { addRecord, deleteRecord, deleteRoutine, listRecords, listRoutines, saveRoutine } from './workout-store.js'
+import {
+  addRecord,
+  deleteRecord,
+  deleteRoutine,
+  listRecords,
+  listRoutines,
+  saveRoutine,
+  saveRoutineOrder,
+} from './workout-store.js'
 
 const exercises = {
   'squat': { name: '스쿼트', unit: '회', target: 10, cue: '발바닥을 바닥에 두고, 엉덩이를 내려갔다가 일어나세요.' },
@@ -30,6 +38,7 @@ const sections = [training, library, records]
 const routineList = document.querySelector('#routine-list')
 const libraryStatus = document.querySelector('#library-status')
 const newButton = document.querySelector('#new-routine')
+const reorderButton = document.querySelector('#reorder-routines')
 const form = document.querySelector('#routine-form')
 const editor = document.querySelector('#editor')
 const editorTitle = document.querySelector('#editor-title')
@@ -350,7 +359,7 @@ function renderWeek(entries) {
     })
   )
   weekCount.textContent = `${activeDays}일 · ${completions}회 완료`
-  weekSummary.hidden = entries.length === 0
+  weekSummary.hidden = false
 }
 
 function updateTodayMarks() {
@@ -378,6 +387,7 @@ function openSection(focus = true) {
   const section = sections.find((item) => `#${item.id}` === location.hash) || training
   clearInterval(timer)
   stopDevice()
+  setReordering(false)
   editor.hidden = true
   session.hidden = true
   navigation.hidden = false
@@ -447,6 +457,42 @@ async function recordQuickWorkout(entry, button) {
   }
 }
 
+function setReordering(active) {
+  routineList.toggleAttribute('data-reordering', active)
+  reorderButton.setAttribute('aria-pressed', active)
+}
+
+function updateMoveButtons() {
+  const cards = [...routineList.children]
+  cards.forEach((card, index) => {
+    const [up, down] = card.querySelectorAll('.move-actions button')
+    up.setAttribute('aria-disabled', index === 0)
+    down.setAttribute('aria-disabled', index === cards.length - 1)
+  })
+}
+
+async function moveRoutine(entry, card, button, offset) {
+  const from = savedRoutines.findIndex((saved) => saved.id === entry.id)
+  const to = from + offset
+  if (to < 0 || to >= savedRoutines.length) return
+  const reordered = [...savedRoutines]
+  reordered.splice(to, 0, ...reordered.splice(from, 1))
+  savedRoutines = reordered.map((saved, index) => ({ ...saved, order: index + 1 }))
+  routineList.insertBefore(card, offset < 0 ? card.previousElementSibling : card.nextElementSibling.nextElementSibling)
+  button.focus()
+  updateMoveButtons()
+  renderRoutines(trainingList, false)
+  updateTodayMarks()
+  libraryStatus.textContent = `${entry.name}: ${to + 1}번째`
+  try {
+    await saveRoutineOrder(savedRoutines.map((saved) => saved.id))
+  } catch {
+    savedRoutines = await listRoutines().catch(() => savedRoutines)
+    refreshRoutines()
+    libraryStatus.textContent = '루틴 순서를 저장하지 못했어요.'
+  }
+}
+
 function renderRoutines(container, editing) {
   container.replaceChildren()
   for (const entry of savedRoutines) {
@@ -492,16 +538,36 @@ function renderRoutines(container, editing) {
         deleteDialog.showModal()
       })
       actions.append(remove)
+      actions.classList.add('manage-actions')
     } else {
       button.className = 'primary'
     }
     card.append(heading, summary, actions)
+    if (editing) {
+      const moves = document.createElement('footer')
+      moves.className = 'actions move-actions'
+      for (const [offset, symbol, label] of [
+        [-1, '↑', '위로'],
+        [1, '↓', '아래로'],
+      ]) {
+        const move = document.createElement('button')
+        move.type = 'button'
+        move.textContent = symbol
+        move.setAttribute('aria-label', `${entry.name} ${label} 이동`)
+        move.addEventListener('click', () => moveRoutine(entry, card, move, offset))
+        moves.append(move)
+      }
+      card.append(moves)
+    }
     container.append(card)
   }
 }
 
 function refreshRoutines() {
   renderRoutines(routineList, true)
+  updateMoveButtons()
+  reorderButton.hidden = savedRoutines.length < 2
+  if (reorderButton.hidden) setReordering(false)
   renderRoutines(trainingList, false)
   updateTodayMarks()
   trainingStatus.textContent = savedRoutines.length ? '' : '저장된 루틴이 없어요. 먼저 루틴을 만들어 보세요.'
@@ -548,6 +614,10 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('hashchange', () => openSection())
 newButton.addEventListener('click', () => openEditor())
+reorderButton.addEventListener('click', () => {
+  setReordering(reorderButton.getAttribute('aria-pressed') !== 'true')
+  libraryStatus.textContent = ''
+})
 cancelButton.addEventListener('click', () => openSection())
 nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
 checkOnlyInput.addEventListener('change', updateExerciseSettings)
@@ -593,7 +663,8 @@ form.addEventListener('submit', async (event) => {
         transitionRest: elements.namedItem('transitionRest').valueAsNumber,
         repSeconds: elements.namedItem('repSeconds').valueAsNumber,
       }))
-  const entry = { name, rows, checkOnly }
+  const order = savedRoutines.find((entry) => entry.id === editingId)?.order ?? (savedRoutines.at(-1)?.order ?? 0) + 1
+  const entry = { name, order, rows, checkOnly }
   if (editingId !== undefined) entry.id = editingId
   saveButton.disabled = true
   cancelButton.disabled = true
