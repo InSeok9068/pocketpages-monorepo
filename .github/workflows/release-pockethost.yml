@@ -52,13 +52,6 @@ jobs:
           npm ci --no-audit --no-fund
           npm prune --omit=dev --no-audit --no-fund
 
-      - name: Prepare shared runtime dependencies
-        run: |
-          npm ci --prefix packages/utils --omit=dev --no-audit --no-fund
-          # 배포 CLI가 공용 패키지와 하위 의존성을 실파일에서 읽도록 한다.
-          unlink apps/workout/node_modules/@pocketpages/utils
-          cp -R packages/utils apps/workout/node_modules/@pocketpages/utils
-
       - name: Deploy to PocketHost
         working-directory: apps/workout
         env:
