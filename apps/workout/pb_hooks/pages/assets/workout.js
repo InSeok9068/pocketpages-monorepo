@@ -1,3 +1,6 @@
+import { allowScreenSleep, playCue, startDevice, stopDevice } from './workout-device.js'
+import { addRecord, deleteRecord, deleteRoutine, listRecords, listRoutines, saveRoutine } from './workout-store.js'
+
 const exercises = {
   'squat': { name: '스쿼트', unit: '회', target: 10, cue: '발바닥을 바닥에 두고, 엉덩이를 내려갔다가 일어나세요.' },
   'push-up': {
@@ -11,6 +14,9 @@ const exercises = {
 const defaultRepSeconds = 3
 const prepSeconds = 8
 const training = document.querySelector('#training')
+const weekSummary = document.querySelector('#week-summary')
+const weekCount = document.querySelector('#week-count')
+const weekDays = document.querySelector('#week-days')
 const trainingList = document.querySelector('#training-list')
 const trainingStatus = document.querySelector('#training-status')
 const trainingEmptyLink = document.querySelector('#training-empty-link')
@@ -38,6 +44,8 @@ const saveButton = document.querySelector('#save-routine')
 const saveStatus = document.querySelector('#save-status')
 const deleteDialog = document.querySelector('#delete-routine-dialog')
 const deleteName = document.querySelector('#delete-routine-name')
+const deleteRecordDialog = document.querySelector('#delete-record-dialog')
+const deleteRecordName = document.querySelector('#delete-record-name')
 const session = document.querySelector('#session')
 const progress = document.querySelector('#session-progress')
 const title = document.querySelector('#phase-title')
@@ -53,48 +61,14 @@ let rowSequence = 0
 let savedRoutines = []
 let editingId
 let pendingDeleteId
+let pendingDeleteRecordId
+let completedToday = new Set()
 let routine = []
-let routineName = ''
+let activeRoutine = null
 let exerciseIndex = 0
 let set = 1
 let timer = null
 let nextAction = null
-
-const database = new Promise((resolve, reject) => {
-  const request = indexedDB.open('workout', 3)
-  request.onupgradeneeded = (event) => {
-    const db = request.result
-    db.createObjectStore('completed-workouts', { keyPath: 'id', autoIncrement: true })
-    if (event.oldVersion < 2) {
-      const store = db.createObjectStore('saved-routines', { keyPath: 'id', autoIncrement: true })
-      if (event.oldVersion === 1) {
-        const legacy = request.transaction.objectStore('routines').get('current')
-        legacy.onsuccess = () => {
-          if (legacy.result?.length) store.add({ name: '내 루틴', rows: legacy.result })
-        }
-      }
-    }
-  }
-  request.onsuccess = () => {
-    const db = request.result
-    db.onversionchange = () => db.close()
-    resolve(db)
-  }
-  request.onerror = () => reject(request.error)
-  request.onblocked = () => reject(new Error('IndexedDB open blocked'))
-})
-
-async function accessStore(storeName, entry, deleteKey) {
-  const db = await database
-  return new Promise((resolve, reject) => {
-    const deleting = deleteKey !== undefined
-    const transaction = db.transaction(storeName, entry || deleting ? 'readwrite' : 'readonly')
-    const store = transaction.objectStore(storeName)
-    const request = deleting ? store.delete(deleteKey) : entry ? store.put(entry) : store.getAll()
-    transaction.oncomplete = () => resolve(request.result)
-    transaction.onabort = () => reject(transaction.error)
-  })
-}
 
 function refreshRows() {
   const rows = [...list.children]
@@ -184,6 +158,7 @@ function showDemo() {
   const exercise = exercises[row.exercise]
   showPhase(`${exercise.name} 시범`, `${exercise.cue} 준비 시간이 끝나면 시작해요.`, '운동 시작', showSet, row.exercise)
   countdown(prepSeconds, showSet)
+  playCue('demo')
 }
 
 function showSet() {
@@ -195,6 +170,7 @@ function showSet() {
   if (timed) detail = `${row.target}초 동안 자세를 유지하세요.`
   else if (pace) detail = `목표 ${row.target}회 · 1회당 ${pace}초. 타이머가 끝나면 다음 단계로 넘어가요.`
   showPhase(exercise.name, detail, '세트 완료', finishSet)
+  playCue('start')
   if (timed) {
     countdown(row.target, finishSet)
   } else if (pace) {
@@ -219,7 +195,9 @@ function finishSet() {
   if (exerciseIndex === routine.length) {
     endButton.hidden = true
     showPhase('루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
-    saveCompletedWorkout(routineName).catch(() => {
+    playCue('complete')
+    allowScreenSleep()
+    addRecord(activeRoutine).catch(() => {
       if (nextAction === closeSession && !session.hidden)
         instruction.textContent = '운동을 마쳤지만 기록을 저장하지 못했어요.'
       recordsStatus.textContent = '완료 기록을 저장하지 못했어요.'
@@ -242,30 +220,86 @@ function finishSet() {
     advance
   )
   countdown(rest, advance)
+  playCue('rest')
 }
 
-function saveCompletedWorkout(name) {
-  return accessStore('completed-workouts', { name, date: new Date().toISOString() })
-}
-
-async function renderRecords() {
-  try {
-    const entries = await accessStore('completed-workouts')
-    recordsStatus.textContent = entries.length ? '' : '아직 완료한 운동이 없어요.'
-    const formatter = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
-    recordList.replaceChildren(
-      ...entries.reverse().map((entry) => {
-        const item = document.createElement('li')
-        item.className = 'routine-card'
-        const name = document.createElement('strong')
-        name.textContent = entry.name
-        const time = document.createElement('time')
-        time.dateTime = entry.date
-        time.textContent = formatter.format(new Date(entry.date))
-        item.append(name, time)
-        return item
+function renderRecords(entries) {
+  recordsStatus.textContent = entries.length ? '' : '아직 완료한 운동이 없어요.'
+  const formatter = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+  recordList.replaceChildren(
+    ...entries.toReversed().map((entry) => {
+      const item = document.createElement('li')
+      item.className = 'routine-card'
+      const name = document.createElement('strong')
+      name.textContent = entry.name
+      const time = document.createElement('time')
+      time.dateTime = entry.date
+      time.textContent = formatter.format(new Date(entry.date))
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'remove'
+      remove.textContent = '삭제'
+      remove.setAttribute('aria-label', `${entry.name} ${time.textContent} 기록 삭제`)
+      remove.addEventListener('click', () => {
+        pendingDeleteRecordId = entry.id
+        deleteRecordName.textContent = `${entry.name} (${time.textContent})`
+        deleteRecordDialog.showModal()
       })
+      item.append(name, time, remove)
+      return item
+    })
+  )
+}
+
+function renderWeek(entries) {
+  const now = new Date()
+  const monday = now.getDate() - ((now.getDay() + 6) % 7)
+  const recordDays = entries.map((entry) => new Date(entry.date).toDateString())
+  let activeDays = 0
+  let completions = 0
+  weekDays.replaceChildren(
+    ...['월', '화', '수', '목', '금', '토', '일'].map((label, index) => {
+      const day = new Date(now.getFullYear(), now.getMonth(), monday + index).toDateString()
+      const count = recordDays.filter((recordDay) => recordDay === day).length
+      const item = document.createElement('li')
+      item.textContent = label
+      if (day === now.toDateString()) item.setAttribute('aria-current', 'date')
+      const mark = document.createElement('span')
+      mark.className = 'week-mark'
+      mark.setAttribute('aria-hidden', 'true')
+      item.append(mark)
+      if (count) {
+        activeDays += 1
+        completions += count
+        mark.textContent = '✓'
+        const done = document.createElement('span')
+        done.className = 'visually-hidden'
+        done.textContent = '운동 완료'
+        item.append(done)
+      }
+      return item
+    })
+  )
+  weekCount.textContent = `${activeDays}일 · ${completions}회 완료`
+  weekSummary.hidden = entries.length === 0
+}
+
+function updateTodayMarks() {
+  for (const mark of trainingList.querySelectorAll('.today-mark')) {
+    mark.hidden = !completedToday.has(Number(mark.dataset.routineId))
+  }
+}
+
+async function refreshRecords() {
+  try {
+    const entries = await listRecords()
+    const today = new Date().toDateString()
+    completedToday = new Set(
+      entries.filter((entry) => new Date(entry.date).toDateString() === today).map((entry) => entry.routineId)
     )
+    renderRecords(entries)
+    renderWeek(entries)
+    updateTodayMarks()
   } catch {
     recordsStatus.textContent = '운동 기록을 불러오지 못했어요.'
   }
@@ -274,6 +308,7 @@ async function renderRecords() {
 function openSection(focus = true) {
   const section = sections.find((item) => `#${item.id}` === location.hash) || training
   clearInterval(timer)
+  stopDevice()
   editor.hidden = true
   session.hidden = true
   navigation.hidden = false
@@ -282,7 +317,7 @@ function openSection(focus = true) {
     if (link.hash === `#${section.id}`) link.setAttribute('aria-current', 'page')
     else link.removeAttribute('aria-current')
   }
-  if (section === records) renderRecords()
+  refreshRecords()
   if (focus) section.querySelector('h1').focus()
 }
 
@@ -318,13 +353,14 @@ function openEditor(entry) {
 
 function startSession(entry) {
   routine = entry.rows
-  routineName = entry.name
+  activeRoutine = entry
   exerciseIndex = 0
   set = 1
   training.hidden = true
   navigation.hidden = true
   session.hidden = false
   endButton.hidden = false
+  startDevice()
   showDemo()
 }
 
@@ -332,9 +368,9 @@ async function recordQuickWorkout(entry, button) {
   if (button.hasAttribute('aria-disabled')) return
   button.setAttribute('aria-disabled', 'true')
   try {
-    await saveCompletedWorkout(entry.name)
+    await addRecord(entry)
     trainingStatus.textContent = `${entry.name} 완료를 기록했어요.`
-    if (!records.hidden) renderRecords()
+    refreshRecords()
   } catch {
     trainingStatus.textContent = `${entry.name} 완료를 기록하지 못했어요.`
   } finally {
@@ -357,6 +393,14 @@ function renderRoutines(container, editing) {
     summary.textContent = entry.checkOnly
       ? '체크만 하는 루틴'
       : `운동 ${entry.rows.length}개 · 총 ${entry.rows.reduce((total, row) => total + row.sets, 0)}세트`
+    if (!editing) {
+      const mark = document.createElement('strong')
+      mark.className = 'today-mark'
+      mark.dataset.routineId = entry.id
+      mark.textContent = '✓ 오늘 완료'
+      mark.hidden = true
+      summary.append(' ', mark)
+    }
     const actions = document.createElement('footer')
     actions.className = 'actions'
     const button = document.createElement('button')
@@ -390,6 +434,7 @@ function renderRoutines(container, editing) {
 function refreshRoutines() {
   renderRoutines(routineList, true)
   renderRoutines(trainingList, false)
+  updateTodayMarks()
   trainingStatus.textContent = savedRoutines.length ? '' : '저장된 루틴이 없어요. 먼저 루틴을 만들어 보세요.'
   trainingEmptyLink.hidden = savedRoutines.length > 0
 }
@@ -402,7 +447,7 @@ deleteDialog.addEventListener('close', async () => {
   if (!confirmed || id === undefined) return
 
   try {
-    await accessStore('saved-routines', undefined, id)
+    await deleteRoutine(id)
     savedRoutines = savedRoutines.filter((entry) => entry.id !== id)
     refreshRoutines()
     if (!library.hidden) document.querySelector('#library-title').focus()
@@ -412,6 +457,26 @@ deleteDialog.addEventListener('close', async () => {
   }
 })
 
+deleteRecordDialog.addEventListener('close', async () => {
+  const id = pendingDeleteRecordId
+  const confirmed = deleteRecordDialog.returnValue === 'delete'
+  pendingDeleteRecordId = undefined
+  deleteRecordDialog.returnValue = ''
+  if (!confirmed || id === undefined) return
+
+  try {
+    await deleteRecord(id)
+    await refreshRecords()
+    if (!records.hidden) document.querySelector('#records-title').focus()
+    recordsStatus.textContent = `기록을 삭제했어요. ${recordsStatus.textContent}`.trim()
+  } catch {
+    recordsStatus.textContent = '기록을 삭제하지 못했어요.'
+  }
+})
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !training.hidden) refreshRecords()
+})
 window.addEventListener('hashchange', () => openSection())
 newButton.addEventListener('click', () => openEditor())
 cancelButton.addEventListener('click', () => openSection())
@@ -463,7 +528,7 @@ form.addEventListener('submit', async (event) => {
   saveButton.disabled = true
   cancelButton.disabled = true
   try {
-    const id = await accessStore('saved-routines', entry)
+    const id = await saveRoutine(entry)
     const index = savedRoutines.findIndex((saved) => saved.id === id)
     if (index === -1) savedRoutines.push({ ...entry, id })
     else savedRoutines[index] = entry
@@ -480,7 +545,7 @@ form.addEventListener('submit', async (event) => {
 
 async function initialize() {
   try {
-    savedRoutines = await accessStore('saved-routines')
+    savedRoutines = await listRoutines()
     refreshRoutines()
     if (!savedRoutines.length) libraryStatus.textContent = '저장된 루틴이 없어요. 첫 루틴을 만들어 보세요.'
     newButton.disabled = false

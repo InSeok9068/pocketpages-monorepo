@@ -7,6 +7,24 @@ import { startService } from '@pocketpages/test-support/service-harness'
 
 let service
 
+function readRecords(page) {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = globalThis.indexedDB.open('workout')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const request = open.result.transaction('completed-workouts').objectStore('completed-workouts').getAll()
+          request.onerror = () => reject(request.error)
+          request.onsuccess = () => {
+            open.result.close()
+            resolve(request.result)
+          }
+        }
+      })
+  )
+}
+
 before(async () => {
   service = await startService({
     serviceName: 'workout',
@@ -52,6 +70,21 @@ test('the workout manifest and install icons are served from the home page', asy
       assert.equal(`${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`, icon.sizes)
     }
   }
+})
+
+test('concurrent module requests are all served', async () => {
+  const paths = ['/assets/workout.js', '/assets/workout-store.js', '/assets/workout-device.js']
+  const statuses = new Set()
+  for (let round = 0; round < 200; round += 1) {
+    await Promise.all(
+      paths.map(async (path) => {
+        const response = await fetch(`${service.baseUrl}${path}`)
+        await response.arrayBuffer()
+        statuses.add(response.status)
+      })
+    )
+  }
+  assert.deepEqual([...statuses], [200])
 })
 
 test('mobile users create, save, edit and run separate routines', async () => {
@@ -180,6 +213,12 @@ test('mobile users create, save, edit and run separate routines', async () => {
     await page.reload()
     await expect(nav.getByRole('link', { name: '기록' })).toHaveAttribute('aria-current', 'page')
     await expect(page.locator('#record-list li')).toHaveText(/저녁 홈트/)
+    const [record] = await readRecords(page)
+    assert.equal(record.routineId, 1)
+    assert.deepEqual(record.rows, [
+      { exercise: 'squat', sets: 2, target: 9, rest: 2, transitionRest: 4, repSeconds: 1 },
+      { exercise: 'plank', sets: 1, target: 1, rest: 20, transitionRest: 20, repSeconds: 3 },
+    ])
 
     await nav.getByRole('link', { name: '루틴' }).click()
     const remove = evening.getByRole('button', { name: '삭제' })
@@ -240,6 +279,127 @@ test('check-only routines record a completion without opening a session', async 
   }
 })
 
+test('weekly progress follows records and mistaken records can be deleted', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true })
+    await page.clock.setFixedTime(new Date(2026, 11, 6, 23, 30))
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('계단 오르기')
+    await page.getByLabel('체크만 하기').check()
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    await nav.getByRole('link', { name: '운동' }).click()
+    const week = page.locator('#week-summary')
+    const todayMark = page.locator('#training-list .today-mark')
+    await expect(week).toBeHidden()
+    await expect(todayMark).toBeHidden()
+    const complete = page.getByRole('button', { name: '완료 기록' })
+    await complete.click()
+    await expect(week).toContainText('1일 · 1회 완료')
+    await expect(todayMark).toBeVisible()
+    await expect(complete).toBeFocused()
+    await complete.click()
+    await expect(week).toContainText('1일 · 2회 완료')
+    await expect(week.locator('[aria-current="date"]')).toHaveText('일✓운동 완료')
+    assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth), 320)
+
+    await nav.getByRole('link', { name: '기록' }).click()
+    const items = page.locator('#record-list li')
+    await expect(items).toHaveCount(2)
+    const dialog = page.getByRole('dialog', { name: '기록을 삭제할까요?' })
+    const remove = items.first().getByRole('button', { name: /삭제/ })
+    await remove.click()
+    await expect(dialog.getByRole('button', { name: '취소' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(remove).toBeFocused()
+    await expect(items).toHaveCount(2)
+    await remove.click()
+    await dialog.getByRole('button', { name: '기록 삭제' }).click()
+    await expect(items).toHaveCount(1)
+    await expect(page.getByRole('status')).toHaveText('기록을 삭제했어요.')
+    await expect(page.locator('#records-title')).toBeFocused()
+
+    await nav.getByRole('link', { name: '운동' }).click()
+    await expect(week).toContainText('1일 · 1회 완료')
+    await page.clock.setFixedTime(new Date(2026, 11, 7, 0, 10))
+    await page.evaluate(() => globalThis.document.dispatchEvent(new globalThis.Event('visibilitychange')))
+    await expect(week).toContainText('0일 · 0회 완료')
+    await expect(todayMark).toBeHidden()
+  } finally {
+    await browser.close()
+  }
+})
+
+test('sessions keep the screen awake and play phase cues', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.addInitScript(() => {
+      globalThis.heldLocks = 0
+      globalThis.tones = []
+      Object.defineProperty(globalThis.navigator, 'wakeLock', {
+        value: {
+          request: async () => {
+            const lock = {
+              released: false,
+              release: async () => {
+                if (!lock.released) globalThis.heldLocks -= 1
+                lock.released = true
+              },
+            }
+            globalThis.heldLocks += 1
+            globalThis.lastLock = lock
+            return lock
+          },
+        },
+      })
+      const start = globalThis.OscillatorNode.prototype.start
+      globalThis.OscillatorNode.prototype.start = function (when) {
+        globalThis.tones.push(Math.round(this.frequency.value))
+        return start.call(this, when)
+      }
+    })
+    const heldLocks = () => page.evaluate(() => globalThis.heldLocks)
+    const tones = () => page.evaluate(() => globalThis.tones)
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('짧은 루틴')
+    await page.getByLabel('세트', { exact: true }).fill('2')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    const begin = page.getByRole('button', { name: '루틴 시작' })
+    await begin.click()
+    await expect.poll(heldLocks).toBe(1)
+    await expect.poll(tones).toEqual([660])
+    await page.evaluate(async () => {
+      await globalThis.lastLock.release()
+      globalThis.document.dispatchEvent(new globalThis.Event('visibilitychange'))
+    })
+    await expect.poll(heldLocks).toBe(1)
+    await page.getByRole('button', { name: '운동 종료' }).click()
+    await expect.poll(heldLocks).toBe(0)
+
+    await begin.click()
+    await expect.poll(heldLocks).toBe(1)
+    await expect.poll(tones).toEqual([660, 660])
+    await page.getByRole('button', { name: '운동 시작' }).click()
+    await expect.poll(tones).toEqual([660, 660, 880])
+    await page.getByRole('button', { name: '세트 완료' }).click()
+    await expect.poll(tones).toEqual([660, 660, 880, 440])
+    await page.getByRole('button', { name: '휴식 건너뛰기' }).click()
+    await expect.poll(tones).toEqual([660, 660, 880, 440, 880])
+    await page.getByRole('button', { name: '세트 완료' }).click()
+    await expect.poll(tones).toEqual([660, 660, 880, 440, 880, 660, 880, 1100])
+    await expect.poll(heldLocks).toBe(0)
+    await page.getByRole('button', { name: '운동 목록으로' }).click()
+    await expect(page.locator('#training-list .today-mark')).toBeVisible()
+  } finally {
+    await browser.close()
+  }
+})
+
 test('existing single routine is migrated once into the saved list', async () => {
   const browser = await chromium.launch()
   try {
@@ -272,6 +432,14 @@ test('existing single routine is migrated once into the saved list', async () =>
     await expect(page.getByLabel('횟수')).toHaveValue('12')
     await expect(page.getByLabel('1회 시간(초)')).toHaveValue('3')
     await expect(page.getByLabel('다음 운동 전 휴식(초)')).toHaveValue('30')
+    await page.getByLabel('체크만 하기').check()
+    await page.getByRole('button', { name: '변경 저장' }).click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    await saved.getByRole('button', { name: '완료 기록' }).click()
+    await expect(page.getByRole('status')).toHaveText('내 루틴 완료를 기록했어요.')
+    const [record] = await readRecords(page)
+    assert.equal(record.routineId, 1)
+    assert.deepEqual(record.rows, [])
   } finally {
     await browser.close()
   }

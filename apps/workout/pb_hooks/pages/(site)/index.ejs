@@ -9,6 +9,11 @@
   <noscript>루틴을 설정하고 진행하려면 자바스크립트를 켜 주세요.</noscript>
   <section id="training" aria-labelledby="training-title">
     <h1 id="training-title" tabindex="-1">운동 시작</h1>
+    <div id="week-summary" class="week-summary" hidden>
+      <h2>이번 주</h2>
+      <p id="week-count"></p>
+      <ol id="week-days" role="list"></ol>
+    </div>
     <div class="training-message">
       <p id="training-status" class="muted" role="status">시작할 루틴을 불러오는 중이에요.</p>
       <a id="training-empty-link" href="#library" hidden>루틴 만들러 가기</a>
@@ -32,9 +37,18 @@
     </form>
   </dialog>
 
+  <dialog id="delete-record-dialog" class="delete-dialog" aria-labelledby="delete-record-title" aria-describedby="delete-record-description">
+    <h1 id="delete-record-title">기록을 삭제할까요?</h1>
+    <p id="delete-record-description"><strong id="delete-record-name"></strong> 완료 기록을 삭제해요. 루틴은 남아요.</p>
+    <form class="actions" method="dialog">
+      <button type="submit" value="cancel" autofocus>취소</button>
+      <button class="remove" type="submit" value="delete">기록 삭제</button>
+    </form>
+  </dialog>
+
   <section id="records" aria-labelledby="records-title" hidden>
     <h1 id="records-title" tabindex="-1">운동 기록</h1>
-    <p id="records-status" class="muted">기록을 불러오는 중이에요.</p>
+    <p id="records-status" class="muted" role="status">기록을 불러오는 중이에요.</p>
     <ol id="record-list" class="record-list"></ol>
   </section>
 
@@ -165,4 +179,12 @@
   </template>
 </div>
 
+<script type="importmap">
+  {
+    "imports": {
+      "/assets/workout-device.js": "<%= asset('/assets/workout-device.js') %>",
+      "/assets/workout-store.js": "<%= asset('/assets/workout-store.js') %>"
+    }
+  }
+</script>
 <script type="module" src="<%= asset('/assets/workout.js') %>"></script>
