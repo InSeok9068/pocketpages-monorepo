@@ -739,7 +739,17 @@ input:user-invalid,
   font-weight: 700;
 }
 .session-top .quiet {
-  margin-inline: auto -0.75rem;
+  margin-inline-end: -0.75rem;
+}
+.session-top #voice-toggle {
+  display: grid;
+  place-items: center;
+  margin-inline: auto 0;
+  padding: 0;
+}
+#voice-toggle[aria-pressed='true'] .voice-off,
+#voice-toggle[aria-pressed='false'] .voice-on {
+  display: none;
 }
 .session-bar {
   flex: none;

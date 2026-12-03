@@ -1,4 +1,4 @@
-import { allowScreenSleep, playCue, startDevice, stopDevice } from './workout-device.js'
+import { allowScreenSleep, isVoiceOn, playCue, setVoiceOn, startDevice, stopDevice } from './workout-device.js'
 import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
 import { addRecord } from './workout-store.js'
 
@@ -20,6 +20,7 @@ const nextPreview = document.querySelector('#session-next')
 const playbackButton = document.querySelector('#demo-playback')
 const action = document.querySelector('#phase-action')
 const endButton = document.querySelector('#end-session')
+const voiceButton = document.querySelector('#voice-toggle')
 const endDialog = document.querySelector('#end-session-dialog')
 
 let routine = []
@@ -96,7 +97,7 @@ function showDemo() {
   showPhase('demo', `${exercise.name} 시범`, exercise.cue, '운동 시작', showSet, row.exercise)
   showNextPreview()
   countdown(prepSeconds, showSet)
-  playCue('demo')
+  playCue('demo', row.exercise)
 }
 
 function showSet() {
@@ -215,7 +216,7 @@ export function startSession(entry) {
   set = 1
   session.hidden = false
   endButton.hidden = false
-  startDevice()
+  startDevice(routine.map((row) => row.exercise))
   watchBack()
   showDemo()
 }
@@ -255,6 +256,11 @@ export function setupSession(handleClose, handleSaveError) {
   })
   action.addEventListener('click', () => nextAction?.())
   endButton.addEventListener('click', confirmEnd)
+  voiceButton.setAttribute('aria-pressed', isVoiceOn())
+  voiceButton.addEventListener('click', () => {
+    setVoiceOn(!isVoiceOn())
+    voiceButton.setAttribute('aria-pressed', isVoiceOn())
+  })
   endDialog.addEventListener('close', () => {
     if (session.hidden || endDialog.open) return
     if (endDialog.returnValue === 'end') closeSession()

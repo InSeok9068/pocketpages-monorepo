@@ -1,5 +1,9 @@
 const cues = { demo: [660], start: [880], rest: [440], switch: [880, 880], complete: [660, 880, 1100] }
+const voiceNames = ['start', 'switch', 'rest', 'complete']
+const voices = new Map()
 
+let voice = null
+let voiceTurn = 0
 let audio = null
 let wakeLock = null
 let keepAwake = false
@@ -15,15 +19,63 @@ async function requestWakeLock() {
   }
 }
 
+async function loadVoice(name) {
+  try {
+    const response = await fetch(import.meta.resolve(`/assets/voice/${name}.mp3`))
+    return await audio.decodeAudioData(await response.arrayBuffer())
+  } catch {
+    voices.delete(name)
+    return null
+  }
+}
+
+function stopVoice() {
+  voiceTurn += 1
+  voice?.stop()
+  voice = null
+}
+
+async function playVoice(name, startAt) {
+  stopVoice()
+  const turn = voiceTurn
+  const buffer = isVoiceOn() && (await voices.get(name))
+  if (!buffer || turn !== voiceTurn) return
+  voice = new AudioBufferSourceNode(audio, { buffer })
+  voice.connect(audio.destination)
+  voice.start(Math.max(startAt, audio.currentTime))
+}
+
 /**
- * 화면을 켜 두고 소리를 준비합니다. 사용자 클릭 안에서 호출합니다.
+ * 음성 안내를 켜 두었는지 확인합니다.
+ * @returns {boolean}
+ */
+export function isVoiceOn() {
+  return localStorage.getItem('workout-voice') !== 'off'
+}
+
+/**
+ * 음성 안내를 켜거나 끄고 선택을 기억합니다.
+ * @param {boolean} on 켤지 여부
  * @returns {void}
  */
-export function startDevice() {
+export function setVoiceOn(on) {
+  localStorage.setItem('workout-voice', on ? 'on' : 'off')
+  if (!on) stopVoice()
+}
+
+/**
+ * 화면을 켜 두고 소리를 준비합니다. 사용자 클릭 안에서 호출합니다.
+ * @param {string[]} exerciseIds 이름을 음성으로 안내할 운동 id
+ * @returns {void}
+ */
+export function startDevice(exerciseIds) {
   keepAwake = true
   requestWakeLock()
   audio ??= new AudioContext()
   audio.resume().catch(() => {})
+  for (const name of [...voiceNames, ...exerciseIds]) {
+    if (!voices.has(name)) voices.set(name, loadVoice(name))
+  }
 }
 
 /**
@@ -42,21 +94,24 @@ export function allowScreenSleep() {
  */
 export function stopDevice() {
   allowScreenSleep()
+  stopVoice()
   audio?.suspend().catch(() => {})
 }
 
 /**
- * 단계 전환 소리를 재생합니다.
+ * 단계 전환 소리를 재생하고 음성 안내가 있으면 이어서 재생합니다.
  * @param {'demo' | 'start' | 'rest' | 'switch' | 'complete'} name 전환할 단계
+ * @param {string} [voiceName] 이어서 재생할 음성. 없으면 단계 이름과 같은 음성
  * @returns {Promise<void>}
  */
-export async function playCue(name) {
+export async function playCue(name, voiceName = name) {
   if (!audio) return
   try {
     await audio.resume()
   } catch {
     return
   }
+  playVoice(voiceName, audio.currentTime + cues[name].length * 0.2 + 0.05)
   cues[name].forEach((frequency, index) => {
     const startAt = audio.currentTime + index * 0.2
     const endAt = startAt + 0.18

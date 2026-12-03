@@ -634,6 +634,11 @@ test('the saved app opens without the server and applies complete updates on the
     )
 
     const [firstCache] = await cacheNames()
+    const savedVoices = await page.evaluate(async (name) => {
+      const requests = await (await globalThis.caches.open(name)).keys()
+      return requests.filter((request) => request.url.endsWith('.mp3')).length
+    }, firstCache)
+    assert.equal(savedVoices, 17)
     server.mode = 'up'
     server.transform = (html) => html.replace('운동 시작', '운동 시작 2')
     await page.reload()
@@ -702,6 +707,62 @@ test('the first visible screen is already complete', async () => {
     const screens = await page.evaluate(() => [...globalThis.screens])
     assert.equal(screens.length, 1, screens.join(' → '))
     assert.match(screens[0], /이번 주[\s\S]*저녁 홈트/)
+  } finally {
+    await browser.close()
+  }
+})
+
+test('voice guidance follows the phase cues and remembers being turned off', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.addInitScript(() => {
+      globalThis.voices = []
+      globalThis.decoded = 0
+      const decode = globalThis.BaseAudioContext.prototype.decodeAudioData
+      globalThis.BaseAudioContext.prototype.decodeAudioData = async function (...args) {
+        const buffer = await decode.apply(this, args)
+        globalThis.decoded += 1
+        return buffer
+      }
+      const start = globalThis.AudioBufferSourceNode.prototype.start
+      globalThis.AudioBufferSourceNode.prototype.start = function (...args) {
+        globalThis.voices.push(this.buffer.duration)
+        return start.apply(this, args)
+      }
+    })
+    const played = () => page.evaluate(() => globalThis.voices.length)
+    const toggle = page.getByRole('button', { name: '음성 안내' })
+    const action = page.locator('#phase-action')
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('저녁 홈트')
+    await page.locator('.exercise summary').click()
+    await page.getByLabel('세트', { exact: true }).fill('2')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    await page.getByRole('button', { name: '루틴 시작' }).click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => page.evaluate(() => globalThis.decoded)).toBe(5)
+    await expect.poll(played).toBe(1)
+    await action.click()
+    await expect.poll(played).toBe(2)
+    await action.click()
+    await expect.poll(played).toBe(3)
+    assert.ok((await page.evaluate(() => globalThis.voices)).every((seconds) => seconds > 0.4 && seconds < 3))
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await action.click()
+    await page.waitForTimeout(300)
+    assert.equal(await played(), 3)
+
+    await page.reload()
+    await page.getByRole('button', { name: '루틴 시작' }).click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await toggle.click()
+    await expect.poll(() => page.evaluate(() => globalThis.decoded)).toBe(5)
+    await action.click()
+    await expect.poll(played).toBe(1)
   } finally {
     await browser.close()
   }
@@ -937,6 +998,16 @@ test('every exercise has a demo and fits a Galaxy S25 PWA', async () => {
     ])
     const ids = await choice.locator('option').evaluateAll((options) => options.map((option) => option.value))
     await page.getByRole('button', { name: '취소' }).click()
+    const voiceTypes = await page.evaluate(async (exerciseIds) => {
+      const { imports } = JSON.parse(globalThis.document.querySelector('script[type="importmap"]').textContent)
+      return Promise.all(
+        exerciseIds.map(async (id) => (await fetch(imports[`/assets/voice/${id}.mp3`])).headers.get('content-type'))
+      )
+    }, ids)
+    assert.deepEqual(
+      voiceTypes,
+      ids.map(() => 'audio/mpeg')
+    )
     const nav = page.getByRole('navigation', { name: '주 메뉴' })
     for (const id of ids) {
       await nav.getByRole('link', { name: '루틴' }).click()

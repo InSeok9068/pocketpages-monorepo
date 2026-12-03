@@ -345,6 +345,25 @@
     <header class="session-top">
       <p id="session-progress"></p>
       <button
+        id="voice-toggle"
+        class="quiet"
+        type="button"
+        aria-label="음성 안내"
+        aria-pressed="true">
+        <svg
+          class="nav-icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true">
+          <path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" />
+          <path
+            class="voice-on"
+            d="M15.500 9a4.200 4.200 0 0 1 0 6m2.700-8.700a8 8 0 0 1 0 11.400" />
+          <path
+            class="voice-off"
+            d="m16 9.500 5 5m0-5-5 5" />
+        </svg>
+      </button>
+      <button
         id="end-session"
         class="quiet"
         type="button">
@@ -579,7 +598,24 @@
       "/assets/workout-device.js": "<%= asset('/assets/workout-device.js') %>",
       "/assets/workout-exercises.js": "<%= asset('/assets/workout-exercises.js') %>",
       "/assets/workout-session.js": "<%= asset('/assets/workout-session.js') %>",
-      "/assets/workout-store.js": "<%= asset('/assets/workout-store.js') %>"
+      "/assets/workout-store.js": "<%= asset('/assets/workout-store.js') %>",
+      "/assets/voice/start.mp3": "<%= asset('/assets/voice/start.mp3') %>",
+      "/assets/voice/switch.mp3": "<%= asset('/assets/voice/switch.mp3') %>",
+      "/assets/voice/rest.mp3": "<%= asset('/assets/voice/rest.mp3') %>",
+      "/assets/voice/complete.mp3": "<%= asset('/assets/voice/complete.mp3') %>",
+      "/assets/voice/squat.mp3": "<%= asset('/assets/voice/squat.mp3') %>",
+      "/assets/voice/push-up.mp3": "<%= asset('/assets/voice/push-up.mp3') %>",
+      "/assets/voice/plank.mp3": "<%= asset('/assets/voice/plank.mp3') %>",
+      "/assets/voice/glute-bridge.mp3": "<%= asset('/assets/voice/glute-bridge.mp3') %>",
+      "/assets/voice/reverse-lunge.mp3": "<%= asset('/assets/voice/reverse-lunge.mp3') %>",
+      "/assets/voice/dead-bug.mp3": "<%= asset('/assets/voice/dead-bug.mp3') %>",
+      "/assets/voice/dumbbell-row.mp3": "<%= asset('/assets/voice/dumbbell-row.mp3') %>",
+      "/assets/voice/romanian-deadlift.mp3": "<%= asset('/assets/voice/romanian-deadlift.mp3') %>",
+      "/assets/voice/shoulder-press.mp3": "<%= asset('/assets/voice/shoulder-press.mp3') %>",
+      "/assets/voice/lateral-raise.mp3": "<%= asset('/assets/voice/lateral-raise.mp3') %>",
+      "/assets/voice/band-pull-apart.mp3": "<%= asset('/assets/voice/band-pull-apart.mp3') %>",
+      "/assets/voice/band-row.mp3": "<%= asset('/assets/voice/band-row.mp3') %>",
+      "/assets/voice/band-knee-raise.mp3": "<%= asset('/assets/voice/band-knee-raise.mp3') %>"
     }
   }
 </script>
