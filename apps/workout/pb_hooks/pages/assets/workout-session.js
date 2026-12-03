@@ -8,6 +8,7 @@ const progress = document.querySelector('#session-progress')
 const title = document.querySelector('#phase-title')
 const instruction = document.querySelector('#phase-instruction')
 const tips = document.querySelector('#phase-tips')
+const focusLabel = document.querySelector('#tip-focus-label')
 const focusTip = document.querySelector('#tip-focus')
 const cautionTip = document.querySelector('#tip-caution')
 const clock = document.querySelector('#session-clock')
@@ -56,7 +57,8 @@ function showPhase(phase, heading, detail, label, callback, exerciseId) {
       : ''
   tips.hidden = phase !== 'demo' && phase !== 'set'
   if (!tips.hidden) {
-    const { focus, caution } = exercises[routine[exerciseIndex].exercise]
+    const { focus, caution, group } = exercises[routine[exerciseIndex].exercise]
+    focusLabel.textContent = group === '스트레칭' ? '부위' : '자극'
     focusTip.textContent = focus
     focusTip.parentElement.hidden = phase === 'set'
     cautionTip.textContent = caution
@@ -110,7 +112,8 @@ function showSet() {
   let detail = exercise.sided
     ? `${goal}씩 양쪽을 모두 마친 뒤 세트 완료를 눌러 주세요.`
     : `${goal}를 마친 뒤 세트 완료를 눌러 주세요.`
-  if (timed) detail = `${row.target}초 동안 자세를 유지하세요.`
+  const hold = exercise.hold ?? '자세를 유지하세요'
+  if (timed) detail = exercise.sided ? `${goal}씩 ${hold}. 소리가 나면 반대쪽으로 바꾸세요.` : `${goal} 동안 ${hold}.`
   else if (pace)
     detail = exercise.sided
       ? `목표 ${goal}씩 · 1회당 ${pace}초. 소리가 나면 반대쪽으로 바꾸세요.`
@@ -118,20 +121,19 @@ function showSet() {
   showPhase('set', exercise.name, detail, '세트 완료', finishSet)
   showNextPreview()
   playCue('start')
-  if (timed) {
-    countdown(row.target, finishSet)
-  } else if (pace) {
-    repProgress.hidden = false
+  if (timed || pace) {
+    const sideSeconds = timed ? row.target : row.target * pace
+    repProgress.hidden = timed && !exercise.sided
     let side = 0
-    countdown(row.target * pace * sides, finishSet, (elapsed) => {
-      const rep = Math.floor(elapsed / pace)
-      const currentSide = Math.floor(rep / row.target)
+    countdown(sideSeconds * sides, finishSet, (elapsed) => {
+      const currentSide = Math.floor(elapsed / sideSeconds)
       if (currentSide !== side) {
         side = currentSide
         playCue('switch')
       }
       const label = exercise.sided ? ['첫 번째 쪽', '반대쪽'][side] : '진행 박자'
-      const text = `${label} ${(rep % row.target) + 1} / ${row.target}회`
+      const rep = Math.floor((elapsed % sideSeconds) / pace) + 1
+      const text = timed ? label : `${label} ${rep} / ${row.target}회`
       if (repProgress.textContent !== text) repProgress.textContent = text
     })
   } else {

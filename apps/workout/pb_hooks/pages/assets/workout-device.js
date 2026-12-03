@@ -5,6 +5,7 @@ const voices = new Map()
 let voice = null
 let voiceTurn = 0
 let audio = null
+let audioSession = 0
 let wakeLock = null
 let keepAwake = false
 
@@ -94,6 +95,7 @@ export function allowScreenSleep() {
  */
 export function stopDevice() {
   allowScreenSleep()
+  audioSession += 1
   stopVoice()
   audio?.suspend().catch(() => {})
 }
@@ -106,11 +108,13 @@ export function stopDevice() {
  */
 export async function playCue(name, voiceName = name) {
   if (!audio) return
+  const startedIn = audioSession
   try {
     await audio.resume()
   } catch {
     return
   }
+  if (startedIn !== audioSession) return
   playVoice(voiceName, audio.currentTime + cues[name].length * 0.2 + 0.05)
   cues[name].forEach((frequency, index) => {
     const startAt = audio.currentTime + index * 0.2

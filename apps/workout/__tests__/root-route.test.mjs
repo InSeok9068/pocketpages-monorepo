@@ -638,7 +638,7 @@ test('the saved app opens without the server and applies complete updates on the
       const requests = await (await globalThis.caches.open(name)).keys()
       return requests.filter((request) => request.url.endsWith('.mp3')).length
     }, firstCache)
-    assert.equal(savedVoices, 17)
+    assert.equal(savedVoices, 26)
     server.mode = 'up'
     server.transform = (html) => html.replace('운동 시작', '운동 시작 2')
     await page.reload()
@@ -763,6 +763,79 @@ test('voice guidance follows the phase cues and remembers being turned off', asy
     await expect.poll(() => page.evaluate(() => globalThis.decoded)).toBe(5)
     await action.click()
     await expect.poll(played).toBe(1)
+  } finally {
+    await browser.close()
+  }
+})
+
+test('cues left over from an ended session do not play in the next one', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.addInitScript(() => {
+      globalThis.tones = []
+      globalThis.waiting = []
+      globalThis.AudioContext.prototype.resume = () => new Promise((resolve) => globalThis.waiting.push(resolve))
+      const start = globalThis.OscillatorNode.prototype.start
+      globalThis.OscillatorNode.prototype.start = function (when) {
+        globalThis.tones.push(this.frequency.value)
+        return start.call(this, when)
+      }
+    })
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('저녁 홈트')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    const begin = page.getByRole('button', { name: '루틴 시작' })
+    await begin.click()
+    await page.getByRole('button', { name: '운동 시작' }).click()
+    await page.getByRole('button', { name: '운동 종료' }).click()
+    await page.getByRole('button', { name: '끝내기' }).click()
+    await begin.click()
+    await page.evaluate(() => globalThis.waiting.forEach((resolve) => resolve()))
+    await expect.poll(() => page.evaluate(() => globalThis.tones)).toEqual([660])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('stretches guide holding poses and free stretching', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('마무리')
+    const choice = page.locator('select[name="exercise"]')
+    for (const [index, id] of ['squat', 'hamstring-stretch', 'free-stretch'].entries()) {
+      if (index) await page.getByRole('button', { name: '운동 추가' }).click()
+      else await page.locator('.exercise summary').click()
+      await choice.last().selectOption(id)
+    }
+    await expect(page.locator('.exercise summary')).toHaveText([
+      '스쿼트 1세트 × 10회',
+      '햄스트링 스트레칭 1세트 × 한쪽 30초',
+      '자유 스트레칭 1세트 × 180초',
+    ])
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    await page.getByRole('button', { name: '루틴 시작' }).click()
+    const action = page.locator('#phase-action')
+    const detail = page.locator('#phase-instruction')
+    const label = page.locator('#tip-focus-label')
+    await expect(label).toHaveText('자극')
+    for (let step = 0; step < 3; step += 1) await action.click()
+    await expect(label).toHaveText('부위')
+    await action.click()
+    await expect(detail).toHaveText('한쪽 30초씩 편하게 늘려 주세요. 소리가 나면 반대쪽으로 바꾸세요.')
+    await expect(page.locator('#session-clock')).toHaveText('1:00')
+    await action.click()
+    await action.click()
+    await expect(detail).toHaveText('특정 자세 없이, 뻐근한 곳을 자유롭게 스트레칭해 주세요.')
+    await action.click()
+    await expect(detail).toHaveText('180초 동안 자유롭게 스트레칭해 주세요.')
+    await expect(page.locator('#session-clock')).toHaveText('3:00')
   } finally {
     await browser.close()
   }
@@ -992,9 +1065,10 @@ test('every exercise has a demo and fits a Galaxy S25 PWA', async () => {
       .locator('optgroup')
       .evaluateAll((items) => items.map((item) => [item.label, item.children.length]))
     assert.deepEqual(groups, [
-      ['맨몸', 6],
-      ['덤벨', 4],
-      ['밴드', 3],
+      ['맨몸', 7],
+      ['덤벨', 5],
+      ['밴드', 4],
+      ['스트레칭', 6],
     ])
     const ids = await choice.locator('option').evaluateAll((options) => options.map((option) => option.value))
     await page.getByRole('button', { name: '취소' }).click()
@@ -1134,6 +1208,30 @@ test('one-sided exercises time both sides and announce the switch', async () => 
     await page.getByRole('button', { name: '운동 시작' }).click()
     await expect(progress).toHaveText('한쪽 10회')
     await expect(page.locator('#phase-instruction')).toContainText('양쪽을 모두 마친 뒤')
+    await page.getByRole('button', { name: '운동 종료' }).click()
+    await page.getByRole('button', { name: '끝내기' }).click()
+
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '루틴' }).click()
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('버티기')
+    await page.locator('.exercise summary').click()
+    await page.getByLabel('운동', { exact: true }).selectOption('side-plank')
+    await expect(page.getByLabel('한쪽 유지(초)', { exact: true })).toHaveValue('20')
+    await expect(page.locator('.exercise summary')).toHaveText('사이드 플랭크 1세트 × 한쪽 20초')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    await page.evaluate(() => {
+      globalThis.tones = []
+    })
+    await begin('버티기')
+    await page.getByRole('button', { name: '운동 시작' }).click()
+    await expect(page.locator('#session-clock')).toHaveText('0:40')
+    await expect(progress).toHaveText('첫 번째 쪽')
+    await page.clock.runFor(20200)
+    await expect(progress).toHaveText('반대쪽')
+    await expect.poll(() => page.evaluate(() => globalThis.tones)).toEqual([660, 880, 880, 880])
+    await page.clock.runFor(20000)
+    await expect(page.locator('#phase-title')).toHaveText('루틴 완료')
   } finally {
     await browser.close()
   }

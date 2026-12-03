@@ -110,7 +110,9 @@ function addRow(values, open) {
     const exercise = exercises[choice.value]
     const timed = exercise.unit === '초'
     row.querySelector('[data-label="target"]').textContent = timed
-      ? '유지 시간(초)'
+      ? exercise.sided
+        ? '한쪽 유지(초)'
+        : '유지 시간(초)'
       : exercise.sided
         ? '한쪽 횟수'
         : '횟수'
