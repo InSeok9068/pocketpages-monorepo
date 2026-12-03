@@ -5,6 +5,7 @@ import {
   deleteRoutine,
   listRecords,
   listRoutines,
+  protectStorage,
   saveRoutine,
   saveRoutineOrder,
 } from './workout-store.js'
@@ -670,6 +671,7 @@ form.addEventListener('submit', async (event) => {
   cancelButton.disabled = true
   try {
     const id = await saveRoutine(entry)
+    protectStorage()
     const index = savedRoutines.findIndex((saved) => saved.id === id)
     if (index === -1) savedRoutines.push({ ...entry, id })
     else savedRoutines[index] = entry
@@ -690,6 +692,7 @@ async function initialize() {
     refreshRoutines()
     if (!savedRoutines.length) libraryStatus.textContent = '저장된 루틴이 없어요. 첫 루틴을 만들어 보세요.'
     newButton.disabled = false
+    if (savedRoutines.length) protectStorage()
   } catch {
     libraryStatus.textContent = '이 브라우저의 루틴 저장 공간을 열 수 없어요.'
     trainingStatus.textContent = libraryStatus.textContent

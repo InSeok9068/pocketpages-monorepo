@@ -71,6 +71,18 @@ async function accessStore(storeName, mode, operation) {
 }
 
 /**
+ * 브라우저가 저장 공간을 임의로 지우지 않도록 요청합니다.
+ * @returns {Promise<boolean>} 보호 여부
+ */
+export async function protectStorage() {
+  try {
+    return (await navigator.storage.persisted()) || (await navigator.storage.persist())
+  } catch {
+    return false
+  }
+}
+
+/**
  * 저장한 루틴을 정한 순서대로 반환합니다.
  * @returns {Promise<object[]>}
  */

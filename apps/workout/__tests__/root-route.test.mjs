@@ -500,6 +500,32 @@ test('routines keep the chosen order on the training screen', async () => {
   }
 })
 
+test('storage protection is requested once there are routines to keep', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.addInitScript(() => {
+      globalThis.persistCalls = 0
+      globalThis.navigator.storage.persisted = async () => false
+      globalThis.navigator.storage.persist = async () => {
+        globalThis.persistCalls += 1
+        return true
+      }
+    })
+    const persistCalls = () => page.evaluate(() => globalThis.persistCalls)
+    await page.goto(`${service.baseUrl}/#library`)
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    assert.equal(await persistCalls(), 0)
+    await page.getByLabel('루틴 이름').fill('저녁 홈트')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await expect.poll(persistCalls).toBe(1)
+    await page.reload()
+    await expect.poll(persistCalls).toBe(1)
+  } finally {
+    await browser.close()
+  }
+})
+
 test('existing single routine is migrated once into the saved list', async () => {
   const browser = await chromium.launch()
   try {
