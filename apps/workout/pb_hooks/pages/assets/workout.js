@@ -53,6 +53,10 @@ const instruction = document.querySelector('#phase-instruction')
 const clock = document.querySelector('#session-clock')
 const repProgress = document.querySelector('#rep-progress')
 const demo = document.querySelector('#demo')
+const timerBox = document.querySelector('#session-timer')
+const ring = document.querySelector('#session-ring')
+const sessionBar = document.querySelector('#session-bar span')
+const nextPreview = document.querySelector('#session-next')
 const playbackButton = document.querySelector('#demo-playback')
 const action = document.querySelector('#phase-action')
 const endButton = document.querySelector('#end-session')
@@ -70,6 +74,10 @@ let set = 1
 let timer = null
 let nextAction = null
 
+function describeTarget(row) {
+  return `${row.target}${exercises[row.exercise].unit}`
+}
+
 function refreshRows() {
   const rows = [...list.children]
   rows.forEach((row, index) => {
@@ -80,8 +88,10 @@ function refreshRows() {
   })
 }
 
-function addRow(values = { exercise: 'squat', sets: 1, target: exercises.squat.target, rest: 20 }) {
+function addRow(values, open) {
+  values ??= { exercise: 'squat', sets: 1, target: exercises.squat.target, rest: 20 }
   const row = template.content.firstElementChild.cloneNode(true)
+  const details = row.querySelector('details')
   const choice = row.querySelector('select')
   const target = row.elements.namedItem('target')
   const pace = row.elements.namedItem('repSeconds')
@@ -95,6 +105,13 @@ function addRow(values = { exercise: 'squat', sets: 1, target: exercises.squat.t
   }
   rowSequence += 1
 
+  function updateSummary() {
+    const exercise = exercises[choice.value]
+    row.querySelector('.exercise-name').textContent = exercise.name
+    row.querySelector('.exercise-summary').textContent =
+      `${row.elements.namedItem('sets').value || 0}세트 × ${target.value || 0}${exercise.unit}`
+  }
+
   function updateTarget(reset) {
     const exercise = exercises[choice.value]
     const timed = exercise.unit === '초'
@@ -103,47 +120,86 @@ function addRow(values = { exercise: 'squat', sets: 1, target: exercises.squat.t
     pace.disabled = timed
     pace.closest('.field').hidden = timed
     if (reset) target.value = exercise.target
+    for (const button of row.querySelectorAll('[data-step]')) {
+      const label = button.closest('.field').querySelector('label').textContent
+      button.setAttribute('aria-label', `${label} ${Number(button.dataset.step) < 0 ? '줄이기' : '늘리기'}`)
+    }
+    updateSummary()
   }
   choice.addEventListener('change', () => updateTarget(true))
   updateTarget(false)
+  row.addEventListener('input', updateSummary)
+  row.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-step]')
+    if (!button) return
+    const input = button.parentElement.querySelector('input')
+    const amount = Number(button.dataset.step) * (input === target && choice.value === 'plank' ? 5 : 1)
+    input.stepUp(amount)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  row.addEventListener(
+    'invalid',
+    () => {
+      details.open = true
+    },
+    true
+  )
+  details.open = open
 
   row.querySelector('.remove').addEventListener('click', () => {
     const neighbor = row.nextElementSibling || row.previousElementSibling
     row.remove()
     refreshRows()
     saveStatus.textContent = ''
-    neighbor?.querySelector('select').focus()
+    neighbor?.querySelector('summary').focus()
   })
   list.append(row)
   refreshRows()
   return choice
 }
 
-function showPhase(heading, detail, label, callback, exerciseId) {
+function showNextPreview() {
+  const next = routine[exerciseIndex + 1]
+  nextPreview.textContent = next
+    ? `다음 운동 · ${exercises[next.exercise].name} ${next.sets}세트 × ${describeTarget(next)}`
+    : '마지막 운동이에요'
+  nextPreview.hidden = false
+}
+
+function showPhase(phase, heading, detail, label, callback, exerciseId) {
   clearInterval(timer)
+  session.dataset.phase = phase
+  const totalSets = routine.reduce((total, row) => total + row.sets, 0)
+  const doneSets = routine.slice(0, exerciseIndex).reduce((total, row) => total + row.sets, 0) + set - 1
+  sessionBar.style.inlineSize = `${(doneSets / totalSets) * 100}%`
+  nextPreview.hidden = true
   title.textContent = heading
   instruction.textContent = detail
   progress.textContent =
     exerciseIndex < routine.length
       ? `운동 ${exerciseIndex + 1} / ${routine.length} · 세트 ${set} / ${routine[exerciseIndex].sets}`
       : ''
-  clock.hidden = true
+  timerBox.hidden = true
   repProgress.hidden = true
+  delete repProgress.dataset.goal
   demo.hidden = !exerciseId
   delete demo.dataset.playback
   for (const svg of demo.querySelectorAll('svg')) svg.toggleAttribute('hidden', svg.dataset.demo !== exerciseId)
-  playbackButton.hidden = !demo.querySelector('svg:not([hidden]) .pose-start')
+  playbackButton.hidden = !demo.querySelector('svg:not([hidden]) .joint')
   playbackButton.textContent = '시범 반복 재생'
   action.textContent = label
   nextAction = callback
   title.focus()
+  session.scrollTop = 0
 }
 
 function countdown(seconds, done, onTick) {
   const deadline = Date.now() + seconds * 1000
-  clock.hidden = false
+  timerBox.hidden = false
   function tick() {
-    const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+    const remainingMs = Math.max(0, deadline - Date.now())
+    const remaining = Math.ceil(remainingMs / 1000)
+    ring.style.strokeDashoffset = 100 - remainingMs / seconds / 10
     const text = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`
     if (clock.textContent !== text) clock.textContent = text
     if (remaining === 0) done()
@@ -156,7 +212,15 @@ function countdown(seconds, done, onTick) {
 function showDemo() {
   const row = routine[exerciseIndex]
   const exercise = exercises[row.exercise]
-  showPhase(`${exercise.name} 시범`, `${exercise.cue} 준비 시간이 끝나면 시작해요.`, '운동 시작', showSet, row.exercise)
+  showPhase(
+    'demo',
+    `${exercise.name} 시범`,
+    `${exercise.cue} 준비 시간이 끝나면 시작해요.`,
+    '운동 시작',
+    showSet,
+    row.exercise
+  )
+  showNextPreview()
   countdown(prepSeconds, showSet)
   playCue('demo')
 }
@@ -169,7 +233,8 @@ function showSet() {
   let detail = `${row.target}회를 마친 뒤 세트 완료를 눌러 주세요.`
   if (timed) detail = `${row.target}초 동안 자세를 유지하세요.`
   else if (pace) detail = `목표 ${row.target}회 · 1회당 ${pace}초. 타이머가 끝나면 다음 단계로 넘어가요.`
-  showPhase(exercise.name, detail, '세트 완료', finishSet)
+  showPhase('set', exercise.name, detail, '세트 완료', finishSet)
+  showNextPreview()
   playCue('start')
   if (timed) {
     countdown(row.target, finishSet)
@@ -179,6 +244,10 @@ function showSet() {
       const text = `진행 박자 ${Math.floor(elapsed / pace) + 1} / ${row.target}회`
       if (repProgress.textContent !== text) repProgress.textContent = text
     })
+  } else {
+    repProgress.hidden = false
+    repProgress.dataset.goal = ''
+    repProgress.textContent = describeTarget(row)
   }
 }
 
@@ -194,7 +263,7 @@ function finishSet() {
 
   if (exerciseIndex === routine.length) {
     endButton.hidden = true
-    showPhase('루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
+    showPhase('complete', '루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
     playCue('complete')
     allowScreenSleep()
     addRecord(activeRoutine).catch(() => {
@@ -214,8 +283,9 @@ function finishSet() {
 
   const nextName = exercises[routine[exerciseIndex].exercise].name
   showPhase(
+    'rest',
     nextExercise ? '다음 운동 전 휴식' : '세트 사이 휴식',
-    `다음: ${nextName} ${set}세트`,
+    `다음: ${nextName} ${set}세트 · ${describeTarget(routine[exerciseIndex])}`,
     '휴식 건너뛰기',
     advance
   )
@@ -229,7 +299,6 @@ function renderRecords(entries) {
   recordList.replaceChildren(
     ...entries.toReversed().map((entry) => {
       const item = document.createElement('li')
-      item.className = 'routine-card'
       const name = document.createElement('strong')
       name.textContent = entry.name
       const time = document.createElement('time')
@@ -237,7 +306,7 @@ function renderRecords(entries) {
       time.textContent = formatter.format(new Date(entry.date))
       const remove = document.createElement('button')
       remove.type = 'button'
-      remove.className = 'remove'
+      remove.className = 'remove quiet'
       remove.textContent = '삭제'
       remove.setAttribute('aria-label', `${entry.name} ${time.textContent} 기록 삭제`)
       remove.addEventListener('click', () => {
@@ -339,9 +408,9 @@ function openEditor(entry) {
   saveStatus.textContent = ''
   list.replaceChildren()
   if (entry?.rows.length) {
-    for (const row of entry.rows) addRow(row)
+    for (const row of entry.rows) addRow(row, false)
   } else {
-    addRow()
+    addRow(undefined, false)
   }
   checkOnlyInput.checked = entry?.checkOnly === true
   updateExerciseSettings()
@@ -415,7 +484,7 @@ function renderRoutines(container, editing) {
     if (editing) {
       const remove = document.createElement('button')
       remove.type = 'button'
-      remove.className = 'remove'
+      remove.className = 'remove quiet'
       remove.textContent = '삭제'
       remove.addEventListener('click', () => {
         pendingDeleteId = entry.id
@@ -424,7 +493,7 @@ function renderRoutines(container, editing) {
       })
       actions.append(remove)
     } else {
-      button.className = 'primary full-width'
+      button.className = 'primary'
     }
     card.append(heading, summary, actions)
     container.append(card)
@@ -484,7 +553,8 @@ nameInput.addEventListener('input', () => nameInput.setCustomValidity(''))
 checkOnlyInput.addEventListener('change', updateExerciseSettings)
 addButton.addEventListener('click', () => {
   saveStatus.textContent = ''
-  addRow().focus()
+  for (const details of list.querySelectorAll('details')) details.open = false
+  addRow(undefined, true).focus()
 })
 form.addEventListener('input', () => {
   saveStatus.textContent = ''
@@ -492,7 +562,7 @@ form.addEventListener('input', () => {
 playbackButton.addEventListener('click', () => {
   if (!demo.dataset.playback) {
     clearInterval(timer)
-    clock.hidden = true
+    timerBox.hidden = true
     const exercise = exercises[routine[exerciseIndex].exercise]
     instruction.textContent = `${exercise.cue} 준비되면 운동 시작을 눌러 주세요.`
   }

@@ -10,10 +10,24 @@
     <meta
       name="description"
       content="<%= meta('description') %>" />
-    <meta name="theme-color" content="#f4f6f0" />
+    <meta name="theme-color" content="#ffffff" />
     <link rel="manifest" href="<%= asset('/assets/manifest.webmanifest') %>" />
     <link rel="icon" type="image/svg+xml" href="<%= asset('/assets/favicon.svg') %>" />
     <link rel="apple-touch-icon" href="<%= asset('/assets/icon-192.png') %>" />
+    <style>
+      @font-face {
+        font-family: Pretendard;
+        font-weight: 100 599;
+        font-display: swap;
+        src: url('<%= asset('/assets/fonts/pretendard-medium.woff2') %>') format('woff2');
+      }
+      @font-face {
+        font-family: Pretendard;
+        font-weight: 600 900;
+        font-display: swap;
+        src: url('<%= asset('/assets/fonts/pretendard-bold.woff2') %>') format('woff2');
+      }
+    </style>
     <link
       rel="stylesheet"
       href="<%= asset('/assets/style.css') %>" />

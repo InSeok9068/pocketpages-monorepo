@@ -1,6 +1,14 @@
 <script server>
   meta('title', '운동')
   meta('description', '내 운동 루틴을 짜고 순서대로 따라 해요.')
+
+  const numberFields = [
+    { name: 'sets', label: '세트', min: 1, max: 20, step: 1 },
+    { name: 'target', label: '횟수', min: 1, max: 100, step: 1 },
+    { name: 'repSeconds', label: '1회 시간(초)', min: 0, max: 60, step: 1 },
+    { name: 'rest', label: '세트 사이 휴식(초)', min: 0, max: 600, step: 5 },
+    { name: 'transitionRest', label: '다음 운동 전 휴식(초)', min: 0, max: 600, step: 5 },
+  ]
 </script>
 
 <div class="workout">
@@ -49,23 +57,25 @@
   <section id="records" aria-labelledby="records-title" hidden>
     <h1 id="records-title" tabindex="-1">운동 기록</h1>
     <p id="records-status" class="muted" role="status">기록을 불러오는 중이에요.</p>
-    <ol id="record-list" class="record-list"></ol>
+    <ol id="record-list" class="record-list" role="list"></ol>
   </section>
 
   <section id="editor" aria-labelledby="editor-title" hidden>
     <h1 id="editor-title" tabindex="-1">루틴 만들기</h1>
     <form id="routine-form">
-      <div class="field">
-        <label for="routine-name">루틴 이름</label>
-        <input id="routine-name" name="routineName" type="text" maxlength="60" required />
+      <div class="routine-basics">
+        <div class="field">
+          <label for="routine-name">루틴 이름</label>
+          <input id="routine-name" name="routineName" type="text" maxlength="60" required />
+        </div>
+        <label class="routine-mode" for="check-only">
+          <input id="check-only" name="checkOnly" type="checkbox" />
+          체크만 하기
+        </label>
       </div>
-      <label class="routine-mode" for="check-only">
-        <input id="check-only" name="checkOnly" type="checkbox" />
-        체크만 하기
-      </label>
       <fieldset id="routine-exercises" class="routine-exercises">
-        <legend>운동 설정</legend>
-        <p id="routine-timing-hint" class="muted">휴식은 0초로 건너뛸 수 있어요. 횟수제 운동의 1회 시간을 0초로 두면 직접 세트를 마쳐요.</p>
+        <legend>운동 구성</legend>
+        <p id="routine-timing-hint" class="muted">휴식 0초는 건너뛰기, 1회 시간 0초는 직접 완료예요.</p>
         <div id="exercise-list"></div>
         <button id="add-exercise" class="full-width" type="button">운동 추가</button>
       </fieldset>
@@ -78,46 +88,32 @@
   </section>
 
   <section id="session" class="session" aria-labelledby="phase-title" hidden>
-    <p id="session-progress" class="muted"></p>
-    <h1 id="phase-title" tabindex="-1"></h1>
-    <div id="demo" class="demo" hidden>
-      <svg data-demo="squat" viewBox="0 0 240 140" aria-hidden="true" hidden>
-        <path class="ground" d="M30 122h180" />
-        <g class="pose-start">
-          <circle cx="118" cy="23" r="8" />
-          <path d="M116 36l-4 37 4 22-3 26h15M116 42l15 14 28 2" />
-        </g>
-        <g class="pose-end">
-          <circle cx="135" cy="43" r="8" />
-          <path d="M128 53l-34 34 42 5-14 29h16M124 58l22 10 24-2" />
-        </g>
-      </svg>
-      <svg data-demo="push-up" viewBox="0 0 240 140" aria-hidden="true" hidden>
-        <path class="ground" d="M30 122h180" />
-        <g class="pose-start">
-          <circle cx="76" cy="48" r="8" />
-          <path d="M87 58l49 23 52 25 4 15M91 60l-2 31-8 30h-10" />
-        </g>
-        <g class="pose-end">
-          <circle cx="69" cy="87" r="8" />
-          <path d="M80 91l54 8 54 9 4 13M87 92l20 2-27 27H70" />
-        </g>
-      </svg>
-      <svg data-demo="plank" viewBox="0 0 240 140" aria-hidden="true" hidden>
-        <path class="ground" d="M30 122h180" />
-        <path class="alignment" d="M80 76l114 30" />
-        <circle cx="73" cy="73" r="8" />
-        <path d="M85 83l54 13 49 13 4 12M89 84l-2 36H61" />
-      </svg>
+    <header class="session-top">
+      <p id="session-progress"></p>
+      <button id="end-session" class="quiet" type="button">운동 종료</button>
+    </header>
+    <div id="session-bar" class="session-bar" aria-hidden="true"><span></span></div>
+    <div class="session-body">
+      <div class="complete-mark" aria-hidden="true">✓</div>
+      <h1 id="phase-title" tabindex="-1"></h1>
+      <p id="phase-instruction"></p>
+      <div id="demo" class="demo" hidden>
+        <%- include('exercise-demos.ejs') %>
+        <button id="demo-playback" class="quiet" type="button" aria-controls="demo" hidden>시범 반복 재생</button>
+      </div>
+      <div id="session-timer" class="session-timer" hidden>
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="ring-track" cx="60" cy="60" r="54" />
+          <circle id="session-ring" class="ring-value" cx="60" cy="60" r="54" pathLength="100" />
+        </svg>
+        <p id="session-clock" class="clock" role="timer" aria-label="남은 시간"></p>
+      </div>
+      <p id="rep-progress" class="rep-progress" hidden></p>
     </div>
-    <p id="phase-instruction"></p>
-    <p id="rep-progress" class="muted" hidden></p>
-    <p id="session-clock" class="clock" role="timer" aria-label="남은 시간" hidden></p>
-    <button id="demo-playback" class="full-width" type="button" aria-controls="demo" hidden>시범 반복 재생</button>
-    <div class="actions">
-      <button id="end-session" type="button">운동 종료</button>
-      <button id="phase-action" class="primary" type="button"></button>
-    </div>
+    <footer class="session-bottom">
+      <p id="session-next" hidden></p>
+      <button id="phase-action" class="primary full-width" type="button"></button>
+    </footer>
   </section>
 
   <nav id="bottom-nav" class="bottom-nav" aria-label="주 메뉴" hidden>
@@ -145,36 +141,27 @@
 
   <template id="exercise-template">
     <fieldset class="exercise">
-      <legend></legend>
-      <div class="exercise-top">
-        <div class="field">
-          <label data-label="exercise">운동</label>
-          <select name="exercise" required></select>
+      <legend class="visually-hidden"></legend>
+      <details>
+        <summary><strong class="exercise-name"></strong> <span class="exercise-summary"></span></summary>
+        <div class="exercise-fields">
+          <div class="field exercise-choice">
+            <label data-label="exercise">운동</label>
+            <select name="exercise" required></select>
+            <button class="remove quiet" type="button">삭제</button>
+          </div>
+          <% for (const field of numberFields) { %>
+          <div class="field">
+            <label data-label="<%= field.name %>"><%= field.label %></label>
+            <div class="stepper">
+              <button type="button" data-step="-<%= field.step %>">−</button>
+              <input name="<%= field.name %>" type="number" inputmode="numeric" min="<%= field.min %>" max="<%= field.max %>" step="1" <% if (field.name === 'repSeconds') { %>aria-describedby="routine-timing-hint"<% } %> required />
+              <button type="button" data-step="<%= field.step %>">+</button>
+            </div>
+          </div>
+          <% } %>
         </div>
-        <button class="remove" type="button">삭제</button>
-      </div>
-      <div class="exercise-values">
-        <div class="field">
-          <label data-label="sets">세트</label>
-          <input name="sets" type="number" inputmode="numeric" min="1" max="20" step="1" required />
-        </div>
-        <div class="field">
-          <label data-label="target">횟수</label>
-          <input name="target" type="number" inputmode="numeric" min="1" max="100" step="1" required />
-        </div>
-        <div class="field">
-          <label data-label="repSeconds">1회 시간(초)</label>
-          <input name="repSeconds" type="number" inputmode="numeric" min="0" max="60" step="1" aria-describedby="routine-timing-hint" required />
-        </div>
-        <div class="field">
-          <label data-label="rest">세트 사이 휴식(초)</label>
-          <input name="rest" type="number" inputmode="numeric" min="0" max="600" step="1" required />
-        </div>
-        <div class="field">
-          <label data-label="transitionRest">다음 운동 전 휴식(초)</label>
-          <input name="transitionRest" type="number" inputmode="numeric" min="0" max="600" step="1" required />
-        </div>
-      </div>
+      </details>
     </fieldset>
   </template>
 </div>
