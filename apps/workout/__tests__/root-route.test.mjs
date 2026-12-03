@@ -72,7 +72,14 @@ test('the workout manifest and install icons are served from the home page', asy
 })
 
 test('concurrent module requests are all served', async () => {
-  const paths = ['workout', 'workout-store', 'workout-device', 'workout-backup'].map((name) => `/assets/${name}.js`)
+  const paths = [
+    'workout',
+    'workout-store',
+    'workout-device',
+    'workout-backup',
+    'workout-exercises',
+    'workout-session',
+  ].map((name) => `/assets/${name}.js`)
   const statuses = new Set()
   for (let round = 0; round < 200; round += 1) {
     await Promise.all(

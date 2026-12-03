@@ -1,5 +1,6 @@
 import { setupBackup } from './workout-backup.js'
-import { allowScreenSleep, playCue, startDevice, stopDevice } from './workout-device.js'
+import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
+import { setupSession, startSession, stopSession } from './workout-session.js'
 import {
   addRecord,
   deleteRecord,
@@ -11,105 +12,6 @@ import {
   saveRoutineOrder,
 } from './workout-store.js'
 
-const exercises = {
-  'squat': {
-    name: '스쿼트',
-    group: '맨몸',
-    unit: '회',
-    target: 10,
-    cue: '발바닥을 바닥에 두고, 엉덩이를 내려갔다가 일어나세요.',
-  },
-  'push-up': {
-    name: '푸시업',
-    group: '맨몸',
-    unit: '회',
-    target: 8,
-    cue: '몸통을 곧게 유지하고, 팔꿈치를 굽혀 내려갔다가 올라오세요.',
-  },
-  'plank': {
-    name: '플랭크',
-    group: '맨몸',
-    unit: '초',
-    target: 20,
-    cue: '팔꿈치를 어깨 아래에 두고, 몸통을 유지하며 호흡하세요.',
-  },
-  'glute-bridge': {
-    name: '글루트 브리지',
-    group: '맨몸',
-    unit: '회',
-    target: 12,
-    cue: '발바닥으로 바닥을 밀며, 어깨부터 무릎까지 곧아지게 엉덩이를 올리세요.',
-  },
-  'reverse-lunge': {
-    name: '리버스 런지',
-    group: '맨몸',
-    unit: '회',
-    target: 8,
-    sided: true,
-    cue: '한 발을 뒤로 보내며 내려갔다가, 앞발로 바닥을 밀며 돌아오세요.',
-  },
-  'dead-bug': {
-    name: '데드버그',
-    group: '맨몸',
-    unit: '회',
-    target: 8,
-    sided: true,
-    cue: '허리를 바닥에 붙인 채, 한 팔과 반대쪽 다리를 함께 뻗으세요.',
-  },
-  'dumbbell-row': {
-    name: '덤벨 로우',
-    group: '덤벨',
-    unit: '회',
-    target: 10,
-    sided: true,
-    cue: '등을 곧게 펴고 숙인 뒤, 팔꿈치를 엉덩이 쪽으로 당기세요.',
-  },
-  'romanian-deadlift': {
-    name: '루마니안 데드리프트',
-    group: '덤벨',
-    unit: '회',
-    target: 10,
-    cue: '무릎을 살짝 굽히고, 등을 편 채 엉덩이를 뒤로 보냈다가 일어나세요.',
-  },
-  'shoulder-press': {
-    name: '숄더프레스',
-    group: '덤벨',
-    unit: '회',
-    target: 10,
-    cue: '허리를 젖히지 말고, 덤벨을 어깨 옆에서 머리 위로 밀어 올리세요.',
-  },
-  'lateral-raise': {
-    name: '사이드 레터럴 레이즈',
-    group: '덤벨',
-    unit: '회',
-    target: 12,
-    cue: '팔꿈치를 살짝 굽히고, 덤벨을 어깨 높이까지 옆으로 올리세요.',
-  },
-  'band-pull-apart': {
-    name: '밴드 풀어파트',
-    group: '밴드',
-    unit: '회',
-    target: 15,
-    cue: '밴드를 가슴 앞에 들고, 어깨를 으쓱하지 않으며 양옆으로 벌리세요.',
-  },
-  'band-row': {
-    name: '밴드 로우',
-    group: '밴드',
-    unit: '회',
-    target: 12,
-    cue: '발에 밴드를 단단히 걸고, 허리를 세운 채 팔꿈치를 뒤로 당기세요.',
-  },
-  'band-knee-raise': {
-    name: '밴드 니 레이즈',
-    group: '밴드',
-    unit: '회',
-    target: 10,
-    sided: true,
-    cue: '의자에 앉아 양발에 밴드를 걸고, 한쪽 무릎을 천천히 올렸다 내리세요.',
-  },
-}
-const defaultRepSeconds = 3
-const prepSeconds = 8
 const training = document.querySelector('#training')
 const weekSummary = document.querySelector('#week-summary')
 const weekCount = document.querySelector('#week-count')
@@ -144,20 +46,6 @@ const deleteDialog = document.querySelector('#delete-routine-dialog')
 const deleteName = document.querySelector('#delete-routine-name')
 const deleteRecordDialog = document.querySelector('#delete-record-dialog')
 const deleteRecordName = document.querySelector('#delete-record-name')
-const session = document.querySelector('#session')
-const progress = document.querySelector('#session-progress')
-const title = document.querySelector('#phase-title')
-const instruction = document.querySelector('#phase-instruction')
-const clock = document.querySelector('#session-clock')
-const repProgress = document.querySelector('#rep-progress')
-const demo = document.querySelector('#demo')
-const timerBox = document.querySelector('#session-timer')
-const ring = document.querySelector('#session-ring')
-const sessionBar = document.querySelector('#session-bar span')
-const nextPreview = document.querySelector('#session-next')
-const playbackButton = document.querySelector('#demo-playback')
-const action = document.querySelector('#phase-action')
-const endButton = document.querySelector('#end-session')
 
 let rowSequence = 0
 let savedRoutines = []
@@ -165,17 +53,6 @@ let editingId
 let pendingDeleteId
 let pendingDeleteRecordId
 let completedToday = new Set()
-let routine = []
-let activeRoutine = null
-let exerciseIndex = 0
-let set = 1
-let timer = null
-let nextAction = null
-
-function describeTarget(row) {
-  const { sided, unit } = exercises[row.exercise]
-  return `${sided ? '한쪽 ' : ''}${row.target}${unit}`
-}
 
 function refreshRows() {
   const rows = [...list.children]
@@ -267,157 +144,6 @@ function addRow(values, open) {
   list.append(row)
   refreshRows()
   return choice
-}
-
-function showNextPreview() {
-  const next = routine[exerciseIndex + 1]
-  nextPreview.textContent = next
-    ? `다음 운동 · ${exercises[next.exercise].name} ${next.sets}세트 × ${describeTarget(next)}`
-    : '마지막 운동이에요'
-  nextPreview.hidden = false
-}
-
-function showPhase(phase, heading, detail, label, callback, exerciseId) {
-  clearInterval(timer)
-  session.dataset.phase = phase
-  const totalSets = routine.reduce((total, row) => total + row.sets, 0)
-  const doneSets = routine.slice(0, exerciseIndex).reduce((total, row) => total + row.sets, 0) + set - 1
-  sessionBar.style.inlineSize = `${(doneSets / totalSets) * 100}%`
-  nextPreview.hidden = true
-  title.textContent = heading
-  instruction.textContent = detail
-  progress.textContent =
-    exerciseIndex < routine.length
-      ? `운동 ${exerciseIndex + 1} / ${routine.length} · 세트 ${set} / ${routine[exerciseIndex].sets}`
-      : ''
-  timerBox.hidden = true
-  repProgress.hidden = true
-  delete repProgress.dataset.goal
-  demo.hidden = !exerciseId
-  delete demo.dataset.playback
-  for (const svg of demo.querySelectorAll('svg')) svg.toggleAttribute('hidden', svg.dataset.demo !== exerciseId)
-  playbackButton.hidden = !demo.querySelector('svg:not([hidden]) .joint')
-  playbackButton.textContent = '시범 반복 재생'
-  action.textContent = label
-  nextAction = callback
-  title.focus()
-  session.scrollTop = 0
-}
-
-function countdown(seconds, done, onTick) {
-  const deadline = Date.now() + seconds * 1000
-  timerBox.hidden = false
-  function tick() {
-    const remainingMs = Math.max(0, deadline - Date.now())
-    const remaining = Math.ceil(remainingMs / 1000)
-    ring.style.strokeDashoffset = 100 - remainingMs / seconds / 10
-    const text = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`
-    if (clock.textContent !== text) clock.textContent = text
-    if (remaining === 0) done()
-    else onTick?.(seconds - remaining)
-  }
-  timer = setInterval(tick, 200)
-  tick()
-}
-
-function showDemo() {
-  const row = routine[exerciseIndex]
-  const exercise = exercises[row.exercise]
-  showPhase(
-    'demo',
-    `${exercise.name} 시범`,
-    `${exercise.cue} 준비 시간이 끝나면 시작해요.`,
-    '운동 시작',
-    showSet,
-    row.exercise
-  )
-  showNextPreview()
-  countdown(prepSeconds, showSet)
-  playCue('demo')
-}
-
-function showSet() {
-  const row = routine[exerciseIndex]
-  const exercise = exercises[row.exercise]
-  const timed = exercise.unit === '초'
-  const pace = row.repSeconds ?? defaultRepSeconds
-  const sides = exercise.sided ? 2 : 1
-  const goal = describeTarget(row)
-  let detail = exercise.sided
-    ? `${goal}씩 양쪽을 모두 마친 뒤 세트 완료를 눌러 주세요.`
-    : `${goal}를 마친 뒤 세트 완료를 눌러 주세요.`
-  if (timed) detail = `${row.target}초 동안 자세를 유지하세요.`
-  else if (pace)
-    detail = exercise.sided
-      ? `목표 ${goal}씩 · 1회당 ${pace}초. 절반이 지나면 소리에 맞춰 반대쪽으로 바꾸세요.`
-      : `목표 ${goal} · 1회당 ${pace}초. 타이머가 끝나면 다음 단계로 넘어가요.`
-  showPhase('set', exercise.name, detail, '세트 완료', finishSet)
-  showNextPreview()
-  playCue('start')
-  if (timed) {
-    countdown(row.target, finishSet)
-  } else if (pace) {
-    repProgress.hidden = false
-    let side = 0
-    countdown(row.target * pace * sides, finishSet, (elapsed) => {
-      const rep = Math.floor(elapsed / pace)
-      const currentSide = Math.floor(rep / row.target)
-      if (currentSide !== side) {
-        side = currentSide
-        playCue('switch')
-      }
-      const label = exercise.sided ? ['첫 번째 쪽', '반대쪽'][side] : '진행 박자'
-      const text = `${label} ${(rep % row.target) + 1} / ${row.target}회`
-      if (repProgress.textContent !== text) repProgress.textContent = text
-    })
-  } else {
-    repProgress.hidden = false
-    repProgress.dataset.goal = ''
-    repProgress.toggleAttribute('data-sided', sides === 2)
-    repProgress.textContent = goal
-  }
-}
-
-function finishSet() {
-  const row = routine[exerciseIndex]
-  const nextExercise = set === row.sets
-  if (nextExercise) {
-    exerciseIndex += 1
-    set = 1
-  } else {
-    set += 1
-  }
-
-  if (exerciseIndex === routine.length) {
-    endButton.hidden = true
-    showPhase('complete', '루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
-    playCue('complete')
-    allowScreenSleep()
-    addRecord(activeRoutine).catch(() => {
-      if (nextAction === closeSession && !session.hidden)
-        instruction.textContent = '운동을 마쳤지만 기록을 저장하지 못했어요.'
-      recordsStatus.textContent = '완료 기록을 저장하지 못했어요.'
-    })
-    return
-  }
-
-  const advance = nextExercise ? showDemo : showSet
-  const rest = nextExercise ? (row.transitionRest ?? row.rest) : row.rest
-  if (rest === 0) {
-    advance()
-    return
-  }
-
-  const nextName = exercises[routine[exerciseIndex].exercise].name
-  showPhase(
-    'rest',
-    nextExercise ? '다음 운동 전 휴식' : '세트 사이 휴식',
-    `다음: ${nextName} ${set}세트 · ${describeTarget(routine[exerciseIndex])}`,
-    '휴식 건너뛰기',
-    advance
-  )
-  countdown(rest, advance)
-  playCue('rest')
 }
 
 function describeDay(date) {
@@ -529,11 +255,9 @@ async function refreshRecords() {
 
 function openSection(focus = true) {
   const section = sections.find((item) => `#${item.id}` === location.hash) || training
-  clearInterval(timer)
-  stopDevice()
+  stopSession()
   setReordering(false)
   editor.hidden = true
-  session.hidden = true
   navigation.hidden = false
   for (const item of sections) item.hidden = item !== section
   for (const link of navLinks) {
@@ -542,10 +266,6 @@ function openSection(focus = true) {
   }
   refreshRecords()
   if (focus) section.querySelector('h1').focus()
-}
-
-function closeSession() {
-  openSection()
 }
 
 function updateExerciseSettings() {
@@ -572,19 +292,6 @@ function openEditor(entry) {
   navigation.hidden = true
   editor.hidden = false
   editorTitle.focus()
-}
-
-function startSession(entry) {
-  routine = entry.rows
-  activeRoutine = entry
-  exerciseIndex = 0
-  set = 1
-  training.hidden = true
-  navigation.hidden = true
-  session.hidden = false
-  endButton.hidden = false
-  startDevice()
-  showDemo()
 }
 
 async function recordQuickWorkout(entry, button) {
@@ -668,7 +375,11 @@ function renderRoutines(container, editing) {
     button.addEventListener('click', () => {
       if (editing) openEditor(entry)
       else if (entry.checkOnly) recordQuickWorkout(entry, button)
-      else startSession(entry)
+      else {
+        training.hidden = true
+        navigation.hidden = true
+        startSession(entry)
+      }
     })
     actions.append(button)
     if (editing) {
@@ -773,20 +484,6 @@ addButton.addEventListener('click', () => {
 form.addEventListener('input', () => {
   saveStatus.textContent = ''
 })
-playbackButton.addEventListener('click', () => {
-  if (!demo.dataset.playback) {
-    clearInterval(timer)
-    timerBox.hidden = true
-    const exercise = exercises[routine[exerciseIndex].exercise]
-    instruction.textContent = `${exercise.cue} 준비되면 운동 시작을 눌러 주세요.`
-  }
-  const pause = demo.dataset.playback === 'playing'
-  demo.dataset.playback = pause ? 'paused' : 'playing'
-  playbackButton.textContent = pause ? '시범 이어서 재생' : '시범 일시정지'
-})
-action.addEventListener('click', () => nextAction?.())
-endButton.addEventListener('click', closeSession)
-
 form.addEventListener('submit', async (event) => {
   event.preventDefault()
   if (saveButton.disabled) return
@@ -842,6 +539,9 @@ async function initialize() {
   }
 }
 
+setupSession(openSection, () => {
+  recordsStatus.textContent = '완료 기록을 저장하지 못했어요.'
+})
 const timedExerciseIds = Object.keys(exercises).filter((id) => exercises[id].unit === '초')
 setupBackup(Object.keys(exercises), timedExerciseIds, async () => {
   savedRoutines = await listRoutines()

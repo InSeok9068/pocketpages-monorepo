@@ -10,7 +10,7 @@
  *   "checkOnly": false,       // true면 운동 진행 없이 완료만 기록
  *   "rows": [                 // 운동 순서. checkOnly면 빈 배열이거나 이전 설정 유지
  *     {
- *       "exercise": "squat",  // 운동 id. 전체 목록은 workout.js의 exercises
+ *       "exercise": "squat",  // 운동 id. 전체 목록은 workout-exercises.js
  *       "sets": 2,
  *       "target": 10,         // 횟수. 좌우 운동은 한쪽 횟수, 플랭크는 유지 시간(초)
  *       "repSeconds": 3,      // 1회 시간(초). 0이면 타이머 없음, 플랭크는 사용 안 함
