@@ -15,6 +15,7 @@ import {
   getSetSideSeconds,
   prepSeconds,
 } from './workout-exercises.js'
+import { setSpeechControlVisible, setupSpeech } from './workout-speech.js'
 import { addRecord } from './workout-store.js'
 const actionDelay = 400
 const session = document.querySelector('#session')
@@ -236,6 +237,7 @@ function finishSet() {
     const elapsedSeconds = Math.max(0, Math.floor((completedAt - startedAt) / 1000))
     elapsedLabel.textContent = `실제 소요 시간 ${formatElapsedDuration(elapsedSeconds)}`
     endButton.hidden = true
+    setSpeechControlVisible(false)
     showPhase('complete', '루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
     playCue('complete')
     allowScreenSleep()
@@ -304,6 +306,7 @@ export function startSession(entry) {
   set = 1
   session.hidden = false
   endButton.hidden = false
+  setSpeechControlVisible(true)
   voiceButton.hidden = !startDevice(routine.map((row) => row.exercise))
   watchBack()
   showDemo()
@@ -314,6 +317,7 @@ export function startSession(entry) {
  * @returns {void}
  */
 export function stopSession() {
+  setSpeechControlVisible(false)
   resetTimer()
   stopDevice()
   session.hidden = true
@@ -344,14 +348,25 @@ export function setupSession(handleClose, handleSaved, handleSaveError) {
     demo.dataset.playback = pause ? 'paused' : 'playing'
     playbackButton.textContent = pause ? '시범 이어서 재생' : '시범 일시정지'
   })
-  action.addEventListener('click', () => {
-    if (!action.hasAttribute('aria-disabled')) nextAction?.()
-  })
+  function performPhaseAction() {
+    if (session.hidden || endDialog.open || action.hasAttribute('aria-disabled')) return
+    nextAction?.()
+  }
+  action.addEventListener('click', performPhaseAction)
   for (const button of [pauseButton, timerToggle]) {
     button.addEventListener('click', () => {
       if (!pauseTimer()) resumeTimer()
     })
   }
+  setupSpeech((command) => {
+    if (session.hidden || endDialog.open || session.dataset.phase === 'complete') return
+    if (command === '다음') {
+      performPhaseAction()
+    } else if (!timerToggle.hidden && !timerBox.hidden) {
+      if (command === '정지') pauseTimer()
+      else resumeTimer()
+    }
+  })
   endButton.addEventListener('click', requestSessionClose)
   voiceButton.setAttribute('aria-pressed', isVoiceOn())
   voiceButton.addEventListener('click', () => {

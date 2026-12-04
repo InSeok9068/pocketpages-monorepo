@@ -873,11 +873,45 @@ html:has(:is(#session, #editor):not([hidden])) {
 .session-top .quiet {
   margin-inline-end: -0.75rem;
 }
-.session-top #voice-toggle {
+#session-progress {
+  margin-inline-end: auto;
+}
+.session-top :is(#voice-toggle, #speech-toggle) {
   display: grid;
   place-items: center;
-  margin-inline: auto 0;
+  margin-inline: 0;
   padding: 0;
+}
+#speech-toggle {
+  position: relative;
+}
+#speech-toggle[aria-pressed='true'] {
+  background: var(--fill);
+  color: var(--accent);
+}
+#speech-toggle[data-listening] {
+  background: var(--accent);
+  color: #fff;
+}
+#speech-toggle[data-listening]::after {
+  position: absolute;
+  inset: 0.4375rem 0.4375rem auto auto;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+@media (prefers-reduced-motion: no-preference) {
+  #speech-toggle[data-listening]::after {
+    animation: speech-listening 1.2s ease-in-out 3;
+  }
+}
+@keyframes speech-listening {
+  50% {
+    opacity: 0.55;
+    scale: 0.7;
+  }
 }
 #voice-toggle[aria-pressed='true'] .voice-off,
 #voice-toggle[aria-pressed='false'] .voice-on {

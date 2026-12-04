@@ -592,12 +592,30 @@
         </svg>
       </button>
       <button
+        id="speech-toggle"
+        class="quiet"
+        type="button"
+        aria-label="음성 제어"
+        aria-describedby="speech-help"
+        aria-pressed="false"
+        hidden>
+        <svg
+          class="nav-icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true">
+          <rect x="9" y="3" width="6" height="11" rx="3" />
+          <path d="M6 10v1a6 6 0 0 0 12 0v-1M12 17v4m-3 0h6" />
+        </svg>
+      </button>
+      <button
         id="end-session"
         class="quiet"
         type="button">
         운동 종료
       </button>
     </header>
+    <p id="speech-help" class="visually-hidden">켜 두면 운동을 시작할 때 말을 듣습니다. 정지와 시작으로 타이머를 제어하고, 다음으로 다음 단계에 갈 수 있어요. 음성이 브라우저 서비스로 전송될 수 있어요.</p>
+    <p id="speech-status" class="visually-hidden" role="status"></p>
     <div
       id="session-bar"
       class="session-bar"
@@ -855,6 +873,7 @@
       "/assets/workout-exercises.js": "<%= asset('/assets/workout-exercises.js') %>",
       "/assets/workout-presets.js": "<%= asset('/assets/workout-presets.js') %>",
       "/assets/workout-session.js": "<%= asset('/assets/workout-session.js') %>",
+      "/assets/workout-speech.js": "<%= asset('/assets/workout-speech.js') %>",
       "/assets/workout-store.js": "<%= asset('/assets/workout-store.js') %>",
       "/assets/workout-vault.js": "<%= asset('/assets/workout-vault.js') %>",
       "/assets/voice/start.mp3": "<%= asset('/assets/voice/start.mp3') %>",

@@ -81,6 +81,7 @@ test('concurrent module requests are all served', async () => {
     'workout-exercises',
     'workout-presets',
     'workout-session',
+    'workout-speech',
   ].map((name) => `/assets/${name}.js`)
   const statuses = new Set()
   for (let round = 0; round < 200; round += 1) {
@@ -411,6 +412,213 @@ test('weekly streak counts active weeks and only breaks after a full missed week
     await complete.click()
     await expect(count).toHaveText('1일 · 1회 완료')
     await expect(streak).toBeHidden()
+  } finally {
+    await browser.close()
+  }
+})
+
+test('spoken Korean commands control only the active workout or rest timer', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.addInitScript(() => {
+      globalThis.SpeechRecognition = class {
+        constructor() {
+          globalThis.speechEngine = this
+          this.starts = 0
+          this.aborts = 0
+        }
+        start() {
+          this.starts += 1
+          this.onstart()
+        }
+        abort() {
+          this.aborts += 1
+          this.onend()
+        }
+      }
+    })
+    await page.clock.install()
+    await page.goto(`${service.baseUrl}/#library`)
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    const speech = button('음성 제어')
+    const status = page.locator('#speech-status')
+    const session = page.locator('#session')
+    const clock = page.locator('#session-clock')
+    const say = (transcript, isFinal = true) =>
+      page.evaluate(
+        ({ transcript, isFinal }) => {
+          globalThis.speechEngine.onresult({ resultIndex: 0, results: [{ 0: { transcript }, isFinal }] })
+        },
+        { transcript, isFinal }
+      )
+    await button('새 루틴 만들기').click()
+    await page.getByLabel('루틴 이름').fill('음성 제어 루틴')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await page.getByLabel('세트', { exact: true }).fill('2')
+    await button('루틴 등록').click()
+    await nav.getByRole('link', { name: '운동' }).click()
+    await button('루틴 시작').tap()
+    await expect(speech).toHaveAttribute('aria-pressed', 'false')
+    assert.equal(await page.evaluate(() => globalThis.speechEngine), undefined)
+    await speech.tap()
+    await expect(status).toContainText('듣는 중 · 정지 / 시작 / 다음')
+    await expect(status).toHaveClass('visually-hidden')
+    await expect(speech).toHaveAttribute('aria-pressed', 'true')
+    await expect(speech).toHaveAttribute('data-listening', '')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    assert.equal(
+      await speech.evaluate((element) => globalThis.getComputedStyle(element, '::after').animationName),
+      'none'
+    )
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const { lang, continuous, interimResults } = globalThis.speechEngine
+        return { lang, continuous, interimResults }
+      }),
+      { lang: 'ko-KR', continuous: true, interimResults: false }
+    )
+
+    await say('정지')
+    await expect(session).not.toHaveAttribute('data-paused')
+    await say('다음에')
+    await expect(session).toHaveAttribute('data-phase', 'demo')
+    await expect(button('운동 시작')).toBeEnabled()
+    await say('다음')
+    await expect(session).toHaveAttribute('data-phase', 'set')
+    const nextResultLog = () =>
+      page.waitForEvent('console', (message) => message.text().startsWith('[workout:speech] result'))
+    const unmatchedLog = nextResultLog()
+    await say('정지할까')
+    assert.deepEqual(await (await unmatchedLog).args()[1].jsonValue(), { transcript: '정지할까', matchedCommand: null })
+    await expect(status).toContainText('정지, 시작 또는 다음만 말해 주세요')
+    await say('정지', false)
+    await expect(session).not.toHaveAttribute('data-paused')
+    const matchedLog = nextResultLog()
+    await say('정지.')
+    assert.deepEqual(await (await matchedLog).args()[1].jsonValue(), { transcript: '정지.', matchedCommand: '정지' })
+    await expect(session).toHaveAttribute('data-paused', '')
+    const frozen = await clock.textContent()
+    await say('정지')
+    await page.clock.runFor(3000)
+    await expect(clock).toHaveText(frozen)
+
+    await button('운동 종료').tap()
+    await say('시작')
+    await say('다음')
+    await expect(session).toHaveAttribute('data-phase', 'set')
+    await expect(session).toHaveAttribute('data-paused', '')
+    await button('계속하기').tap()
+    await say('이제 시작')
+    await expect(session).toHaveAttribute('data-paused', '')
+    await say('시작!')
+    await say('시작')
+    await expect(session).not.toHaveAttribute('data-paused')
+    await expect(button('세트 완료')).toBeEnabled()
+    await page.evaluate(() => {
+      const next = { 0: { transcript: '다음' }, isFinal: true }
+      globalThis.speechEngine.onresult({ resultIndex: 0, results: [next, next] })
+    })
+    await expect(session).toHaveAttribute('data-phase', 'rest')
+    await say('정지')
+    await expect(page.locator('#pause-timer')).toHaveText('계속')
+    await page.evaluate(() => globalThis.speechEngine.onend())
+    await page.clock.runFor(700)
+    await expect.poll(() => page.evaluate(() => globalThis.speechEngine.starts)).toBe(2)
+    await say('시작')
+    await expect(page.locator('#pause-timer')).toHaveText('일시정지')
+
+    await expect(button('휴식 건너뛰기')).toBeEnabled()
+    await say('다음')
+    await expect(session).toHaveAttribute('data-phase', 'set')
+    await expect(button('세트 완료')).toBeEnabled()
+    await say('다음')
+    await expect(session).toHaveAttribute('data-phase', 'complete')
+    await expect(speech).toBeHidden()
+    assert.equal(await page.evaluate(() => globalThis.speechEngine.aborts), 1)
+    await say('정지')
+    await expect(session).not.toHaveAttribute('data-paused')
+    await button('운동 목록으로').tap()
+    await expect(page.locator('#week-count')).toHaveText('1일 · 1회 완료')
+    await page.reload()
+    await expect(speech).toBeHidden()
+    assert.equal(await page.evaluate(() => globalThis.speechEngine), undefined)
+    await button('루틴 시작').tap()
+    await expect(speech).toHaveAttribute('aria-pressed', 'true')
+    await expect(speech).toHaveAttribute('data-listening', '')
+    await speech.tap()
+    await expect(speech).toHaveAttribute('aria-pressed', 'false')
+    await expect(speech).not.toHaveAttribute('data-listening')
+    assert.equal(await page.evaluate(() => globalThis.speechEngine.aborts), 1)
+    await page.reload()
+    await button('루틴 시작').tap()
+    await expect(speech).toHaveAttribute('aria-pressed', 'false')
+    assert.equal(await page.evaluate(() => globalThis.speechEngine), undefined)
+  } finally {
+    await browser.close()
+  }
+})
+
+test('speech recognition issues do not affect the timer buttons', async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const mode of ['missing', 'denied', 'network', 'audio-capture', 'stalled', 'hidden']) {
+      const page = await browser.newPage()
+      await page.clock.install()
+      await page.addInitScript((mode) => {
+        globalThis.webkitSpeechRecognition = undefined
+        globalThis.SpeechRecognition =
+          mode === 'missing'
+            ? undefined
+            : class {
+                start() {
+                  if (mode === 'denied') this.onerror({ error: 'not-allowed' })
+                  else if (mode === 'network' || mode === 'audio-capture') this.onerror({ error: mode })
+                  else if (mode !== 'stalled') this.onstart()
+                }
+                abort() {}
+              }
+      }, mode)
+      await page.goto(`${service.baseUrl}/#library`)
+      const button = (name) => page.getByRole('button', { name, exact: true })
+      await button('새 루틴 만들기').click()
+      await page.getByLabel('루틴 이름').fill('말 없이 운동')
+      await page.locator('select[name="exercise"]').selectOption('squat')
+      await button('루틴 등록').click()
+      await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+      await button('루틴 시작').click()
+      await button('운동 시작').click()
+      const speech = page.locator('#speech-toggle')
+      if (mode === 'missing') await expect(speech).toBeHidden()
+      else {
+        await speech.click()
+        const status = page.locator('#speech-status')
+        if (mode === 'denied') await expect(status).toContainText('마이크를 허용해 주세요')
+        else if (mode === 'network') await expect(status).toContainText('음성 인식 서비스에 연결할 수 없어요')
+        else if (mode === 'audio-capture') await expect(status).toContainText('마이크 입력을 받을 수 없어요')
+        else if (mode === 'stalled') {
+          await page.clock.fastForward(10100)
+          await expect(status).toContainText('음성 인식이 시작되지 않았어요')
+        } else {
+          await page.evaluate(() => {
+            Object.defineProperty(globalThis.document, 'hidden', { configurable: true, value: true })
+            globalThis.document.dispatchEvent(new Event('visibilitychange'))
+            delete globalThis.document.hidden
+          })
+          await expect(status).toContainText('화면이 보이지 않아 듣기를 멈췄어요')
+        }
+        await expect(speech).not.toHaveAttribute('data-listening')
+        await expect(speech).toHaveAttribute('aria-pressed', 'true')
+        if (mode === 'hidden') {
+          await page.evaluate(() => globalThis.document.dispatchEvent(new Event('visibilitychange')))
+          await expect(speech).toHaveAttribute('data-listening', '')
+        }
+      }
+      await page.locator('#timer-toggle').click()
+      await expect(page.locator('#pause-timer')).toHaveText('계속')
+      await page.close()
+    }
   } finally {
     await browser.close()
   }
