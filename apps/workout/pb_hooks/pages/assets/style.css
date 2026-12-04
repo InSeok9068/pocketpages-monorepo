@@ -972,6 +972,7 @@ button.timer-toggle:not(:disabled):hover {
   border-radius: 50%;
   background: transparent;
   color: var(--muted);
+  -webkit-tap-highlight-color: transparent;
 }
 .timer-toggle span {
   position: absolute;
