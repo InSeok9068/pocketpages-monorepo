@@ -316,21 +316,20 @@ export function getSetSideSeconds(row) {
 
 /**
  * 설정된 시범, 운동, 휴식 시간으로 루틴의 예상 소요 시간을 표시합니다.
+ * 직접 완료하는 세트는 기본 1회 시간으로 어림합니다.
  * @param {{ exercise: string, sets: number, target: number, repSeconds?: number, rest: number, transitionRest?: number }[]} rows 운동 구성
  * @returns {string} 예상 소요 시간 안내
  */
 export function describeRoutineDuration(rows) {
-  let hasManualSets = false
   const seconds = rows.reduce((total, row, index) => {
-    const sideSeconds = getSetSideSeconds(row)
-    if (sideSeconds === 0) hasManualSets = true
+    const sideSeconds = getSetSideSeconds(row) || row.target * defaultRepSeconds
     const sides = exercises[row.exercise].sided ? 2 : 1
     const transition = index < rows.length - 1 ? (row.transitionRest ?? row.rest) : 0
     return total + prepSeconds + row.sets * sideSeconds * sides + (row.sets - 1) * row.rest + transition
   }, 0)
   const minutes = Math.round(seconds / 60)
   const duration = seconds < 60 ? `${seconds}초` : `${minutes}분`
-  return `약 ${duration}${hasManualSets ? ' + 직접 운동 시간' : ''}`
+  return `약 ${duration}`
 }
 
 /**

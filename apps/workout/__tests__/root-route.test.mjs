@@ -1556,9 +1556,9 @@ test('both routine lists show the configured preparation, workout and rest time'
     await firstRow.locator('summary').click()
     await firstRow.getByLabel('1회 시간(초)', { exact: true }).fill('0')
     await page.getByRole('button', { name: '변경 저장' }).click()
-    await expect(guided.locator('p')).toHaveText('운동 2개 · 총 3세트 · 약 35초 + 직접 운동 시간')
+    await expect(guided.locator('p')).toHaveText('운동 2개 · 총 3세트 · 약 59초')
     await nav.getByRole('link', { name: '운동' }).click()
-    await expect(guided.locator('p')).toHaveText('운동 2개 · 총 3세트 · 약 35초 + 직접 운동 시간', {
+    await expect(guided.locator('p')).toHaveText('운동 2개 · 총 3세트 · 약 59초', {
       useInnerText: true,
     })
   } finally {
@@ -1581,14 +1581,14 @@ test('ready-made routines show their contents before filling the editor', async 
     const choose = page.getByRole('button', { name: '이 루틴 쓰기' })
     await open.click()
     await expect(list.getByRole('listitem')).toHaveText([
-      /전신 탄탄 A약 27분 · 운동 5개/,
-      /전신 탄탄 B약 26분 · 운동 5개/,
-      /넓은 어깨약 20분 · 운동 4개/,
-      /바쁜 날 7분약 7분 · 운동 4개/,
-      /자기 전 스트레칭약 7분 · 운동 5개/,
+      /전신 A약 27분 · 운동 5개/,
+      /전신 B약 26분 · 운동 5개/,
+      /보조 운동약 21분 · 운동 5개/,
+      /미니멀 전신 7분약 7분 · 운동 4개/,
+      /쿨다운 스트레칭약 7분 · 운동 5개/,
     ])
     assert.deepEqual(await overflow(), [0, 0])
-    for (const name of ['전신 탄탄 A', '전신 탄탄 B', '넓은 어깨', '바쁜 날 7분', '자기 전 스트레칭']) {
+    for (const name of ['전신 A', '전신 B', '보조 운동', '미니멀 전신 7분', '쿨다운 스트레칭']) {
       const item = list.getByRole('button', { name })
       await item.click()
       await expect(page.locator('#preset-name')).toHaveText(name)
@@ -1597,8 +1597,8 @@ test('ready-made routines show their contents before filling the editor', async 
       await page.getByRole('button', { name: '목록으로' }).click()
       await expect(item).toBeFocused()
     }
-    await list.getByRole('button', { name: '바쁜 날 7분' }).click()
-    const preview = page.getByRole('dialog', { name: '바쁜 날 7분' })
+    await list.getByRole('button', { name: '미니멀 전신 7분' }).click()
+    const preview = page.getByRole('dialog', { name: '미니멀 전신 7분' })
     await expect(preview.locator('dt')).toHaveText(['스쿼트', '푸시업', '덤벨 로우', '플랭크'])
     await expect(preview.locator('dd')).toHaveText([
       '1세트 × 20회',
@@ -1614,10 +1614,10 @@ test('ready-made routines show their contents before filling the editor', async 
     await expect(page.getByRole('article')).toHaveCount(0)
 
     await open.click()
-    await list.getByRole('button', { name: '전신 탄탄 A' }).click()
+    await list.getByRole('button', { name: '전신 A' }).click()
     await choose.click()
     await expect(page.getByRole('heading', { name: '루틴 만들기' })).toBeFocused()
-    await expect(page.getByLabel('루틴 이름')).toHaveValue('전신 탄탄 A')
+    await expect(page.getByLabel('루틴 이름')).toHaveValue('전신 A')
     await expect(page.locator('.exercise summary')).toHaveText([
       '스쿼트 3세트 × 20회',
       '푸시업 3세트 × 12회',
@@ -1628,10 +1628,10 @@ test('ready-made routines show their contents before filling the editor', async 
     await page.getByRole('button', { name: '취소' }).click()
     await expect(page.getByRole('article')).toHaveCount(0)
     await open.click()
-    await list.getByRole('button', { name: '자기 전 스트레칭' }).click()
+    await list.getByRole('button', { name: '쿨다운 스트레칭' }).click()
     await choose.click()
     await page.getByRole('button', { name: '루틴 등록' }).click()
-    const saved = page.getByRole('article', { name: '자기 전 스트레칭' })
+    const saved = page.getByRole('article', { name: '쿨다운 스트레칭' })
     await expect(saved).toContainText('운동 5개 · 총 5세트 · 약 7분')
     await saved.getByRole('button', { name: '수정' }).click()
     await expect(page.getByRole('heading', { name: '루틴 수정' })).toBeVisible()
@@ -1651,7 +1651,7 @@ test('exercises inside a routine can be reordered and saved', async () => {
     await expect(reorder).toBeHidden()
     await page.getByRole('button', { name: '취소' }).click()
     await page.getByRole('button', { name: '바로 쓰는 루틴' }).click()
-    await page.getByRole('button', { name: '넓은 어깨' }).click()
+    await page.getByRole('button', { name: '보조 운동' }).click()
     await page.getByRole('button', { name: '이 루틴 쓰기' }).click()
     await expect(page.getByRole('button', { name: '운동 1 아래로 이동' })).toBeHidden()
     await page.locator('.exercise summary').first().click()
@@ -1673,11 +1673,17 @@ test('exercises inside a routine can be reordered and saved', async () => {
     )
     await page.getByRole('button', { name: '운동 1 아래로 이동' }).click()
     await expect(page.getByRole('button', { name: '운동 2 아래로 이동' })).toBeFocused()
-    await expect(page.locator('#save-status')).toHaveText('숄더프레스: 2번째')
+    await expect(page.locator('#save-status')).toHaveText('사이드 레터럴 레이즈: 2번째')
     await page.getByRole('button', { name: '운동 4 위로 이동' }).click()
-    await expect(names).toHaveText(['사이드 레터럴 레이즈', '숄더프레스', '푸시업', '밴드 풀어파트'])
+    await expect(names).toHaveText([
+      '밴드 풀어파트',
+      '사이드 레터럴 레이즈',
+      '사이드 플랭크',
+      '덤벨 컬',
+      '밴드 니 레이즈',
+    ])
     await expect(page.getByRole('button', { name: '운동 1 위로 이동' })).toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByRole('button', { name: '운동 4 아래로 이동' })).toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByRole('button', { name: '운동 5 아래로 이동' })).toHaveAttribute('aria-disabled', 'true')
     await reorder.click()
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await expect(page.locator('#editor')).toBeHidden()
@@ -1685,10 +1691,11 @@ test('exercises inside a routine can be reordered and saved', async () => {
     const edit = page.getByRole('button', { name: '수정' })
     await edit.click()
     await expect(page.locator('.exercise summary')).toHaveText([
-      '사이드 레터럴 레이즈 3세트 × 15회',
-      '숄더프레스 3세트 × 9회',
-      '푸시업 3세트 × 12회',
       '밴드 풀어파트 3세트 × 20회',
+      '사이드 레터럴 레이즈 3세트 × 9회',
+      '사이드 플랭크 2세트 × 한쪽 30초',
+      '덤벨 컬 3세트 × 15회',
+      '밴드 니 레이즈 2세트 × 한쪽 12회',
     ])
     await reorder.click()
     await page.getByRole('button', { name: '운동 1 아래로 이동' }).click()
@@ -1696,7 +1703,7 @@ test('exercises inside a routine can be reordered and saved', async () => {
     await page.getByRole('button', { name: '나가기' }).click()
     await edit.click()
     await expect(reorder).toHaveAttribute('aria-pressed', 'false')
-    await expect(names.first()).toHaveText('사이드 레터럴 레이즈')
+    await expect(names.first()).toHaveText('밴드 풀어파트')
     await reorder.click()
     await page.getByRole('button', { name: '운동 추가' }).click()
     await expect(reorder).toHaveAttribute('aria-pressed', 'false')
@@ -1720,7 +1727,7 @@ test('leaving the editor asks only when something was changed', async () => {
     const dialog = page.getByRole('dialog', { name: '저장하지 않고 나갈까요?' })
     const usePreset = async () => {
       await page.getByRole('button', { name: '바로 쓰는 루틴' }).click()
-      await page.getByRole('button', { name: '넓은 어깨' }).click()
+      await page.getByRole('button', { name: '보조 운동' }).click()
       await page.getByRole('button', { name: '이 루틴 쓰기' }).click()
     }
     const root = page.locator('html')
@@ -1743,7 +1750,7 @@ test('leaving the editor asks only when something was changed', async () => {
     await cancel.click()
     await expect(dialog.getByRole('button', { name: '계속 편집' })).toBeFocused()
     await dialog.getByRole('button', { name: '계속 편집' }).click()
-    await expect(page.locator('#exercise-list .exercise-name').first()).toHaveText('사이드 레터럴 레이즈')
+    await expect(page.locator('#exercise-list .exercise-name').first()).toHaveText('밴드 풀어파트')
     await page.getByRole('button', { name: '운동 2 위로 이동' }).click()
     await cancel.click()
     await expect(editor).toBeHidden()

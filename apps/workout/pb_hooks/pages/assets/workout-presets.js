@@ -1,29 +1,29 @@
 import { defaultRepSeconds, describeRoutineDuration, describeTarget, exercises } from './workout-exercises.js'
 const presets = [
   {
-    name: '전신 탄탄 A',
-    description: '온몸을 고르게 · 주 3회, B와 번갈아',
+    name: '전신 A',
+    description: '스쿼트·푸시업·로우 중심 · B와 번갈아 주 3회',
     exercises: ['squat', 'push-up', 'dumbbell-row', 'glute-bridge', 'plank'],
   },
   {
-    name: '전신 탄탄 B',
-    description: '온몸을 고르게 · 주 3회, A와 번갈아',
-    exercises: ['romanian-deadlift', 'shoulder-press', 'band-row', 'reverse-lunge', 'dead-bug'],
+    name: '전신 B',
+    description: '데드리프트·숄더프레스·랫풀다운 중심 · A와 번갈아 주 3회',
+    exercises: ['romanian-deadlift', 'shoulder-press', 'band-lat-pulldown', 'reverse-lunge', 'dead-bug'],
   },
   {
-    name: '넓은 어깨',
-    description: '어깨의 앞·옆·뒤를 함께',
-    exercises: ['shoulder-press', 'lateral-raise', 'band-pull-apart', 'push-up'],
+    name: '보조 운동',
+    description: '어깨·팔·코어 · 쉬는 날 가볍게',
+    exercises: ['lateral-raise', 'band-pull-apart', 'dumbbell-curl', 'side-plank', 'band-knee-raise'],
   },
   {
-    name: '바쁜 날 7분',
-    description: '큰 동작만 한 세트씩',
+    name: '미니멀 전신 7분',
+    description: '핵심 4동작 1세트 · 시간 없는 날 A/B 대신',
     exercises: ['squat', 'push-up', 'dumbbell-row', 'plank'],
     sets: 1,
   },
   {
-    name: '자기 전 스트레칭',
-    description: '온몸을 천천히 풀기',
+    name: '쿨다운 스트레칭',
+    description: '하체·고관절·가슴 순서로 천천히',
     exercises: ['hamstring-stretch', 'lunge-stretch', 'figure-four-stretch', 'chest-stretch', 'child-pose'],
   },
 ]
