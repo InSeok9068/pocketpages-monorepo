@@ -7,15 +7,21 @@ import {
   stopDevice,
   stopVoice,
 } from './workout-device.js'
-import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
+import {
+  defaultRepSeconds,
+  describeTarget,
+  exercises,
+  formatElapsedDuration,
+  getSetSideSeconds,
+  prepSeconds,
+} from './workout-exercises.js'
 import { addRecord } from './workout-store.js'
-
-export const prepSeconds = 10
 const actionDelay = 400
 const session = document.querySelector('#session')
 const progress = document.querySelector('#session-progress')
 const title = document.querySelector('#phase-title')
 const instruction = document.querySelector('#phase-instruction')
+const elapsedLabel = document.querySelector('#session-elapsed')
 const tips = document.querySelector('#phase-tips')
 const focusLabel = document.querySelector('#tip-focus-label')
 const focusTip = document.querySelector('#tip-focus')
@@ -38,6 +44,7 @@ const endDialog = document.querySelector('#end-session-dialog')
 
 let routine = []
 let activeRoutine = null
+let startedAt = 0
 let exerciseIndex = 0
 let set = 1
 let timer = null
@@ -69,6 +76,7 @@ function showPhase(phase, heading, detail, label, callback, exerciseId) {
   nextPreview.hidden = true
   title.textContent = heading
   instruction.textContent = detail
+  elapsedLabel.hidden = phase !== 'complete'
   progress.textContent =
     exerciseIndex < routine.length
       ? `운동 ${exerciseIndex + 1} / ${routine.length} · 세트 ${set} / ${routine[exerciseIndex].sets}`
@@ -191,7 +199,7 @@ function showSet() {
   showNextPreview()
   playCue('start')
   if (timed || pace) {
-    const sideSeconds = timed ? row.target : row.target * pace
+    const sideSeconds = getSetSideSeconds(row)
     repProgress.hidden = timed && !exercise.sided
     let side = 0
     countdown(sideSeconds * sides, finishSet, (elapsed) => {
@@ -224,11 +232,14 @@ function finishSet() {
   }
 
   if (exerciseIndex === routine.length) {
+    const completedAt = Date.now()
+    const elapsedSeconds = Math.max(0, Math.floor((completedAt - startedAt) / 1000))
+    elapsedLabel.textContent = `실제 소요 시간 ${formatElapsedDuration(elapsedSeconds)}`
     endButton.hidden = true
     showPhase('complete', '루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
     playCue('complete')
     allowScreenSleep()
-    addRecord(activeRoutine).then(onSaved, () => {
+    addRecord(activeRoutine, elapsedSeconds, completedAt).then(onSaved, () => {
       if (nextAction === closeSession && !session.hidden)
         instruction.textContent = '운동을 마쳤지만 기록을 저장하지 못했어요.'
       onSaveError()
@@ -286,6 +297,7 @@ function watchBack() {
  * @returns {void}
  */
 export function startSession(entry) {
+  startedAt = Date.now()
   routine = entry.rows
   activeRoutine = entry
   exerciseIndex = 0

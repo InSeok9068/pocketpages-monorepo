@@ -1,6 +1,12 @@
 import { backupIfNeeded, setupAutoBackup } from './workout-auto-backup.js'
 import { setupBackup } from './workout-backup.js'
-import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
+import {
+  defaultRepSeconds,
+  describeRoutineDuration,
+  describeTarget,
+  exercises,
+  formatElapsedDuration,
+} from './workout-exercises.js'
 import { setupPresets } from './workout-presets.js'
 import { requestSessionClose, setupSession, startSession, stopSession } from './workout-session.js'
 import {
@@ -244,6 +250,10 @@ function createRecordItem(entry) {
   const time = document.createElement('time')
   time.dateTime = entry.date
   time.textContent = date.toLocaleTimeString('ko-KR', { timeStyle: 'short' })
+  const meta = document.createElement('div')
+  meta.className = 'record-meta'
+  meta.append(time)
+  if (entry.elapsedSeconds !== null) meta.append(` · 실제 소요 시간 ${formatElapsedDuration(entry.elapsedSeconds)}`)
   const fullTime = date.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
   const remove = document.createElement('button')
   remove.type = 'button'
@@ -255,7 +265,7 @@ function createRecordItem(entry) {
     deleteRecordName.textContent = `${entry.name} (${fullTime})`
     deleteRecordDialog.showModal()
   })
-  item.append(name, time, remove)
+  item.append(name, meta, remove)
   if (selectedDay && entry.rows?.length) {
     const details = document.createElement('dl')
     for (const row of entry.rows) {
@@ -530,7 +540,7 @@ async function recordQuickWorkout(entry, button) {
   if (button.hasAttribute('aria-disabled')) return
   button.setAttribute('aria-disabled', 'true')
   try {
-    await addRecord(entry)
+    await addRecord(entry, null)
     trainingStatus.textContent = `${entry.name} 완료를 기록했어요.`
     backupIfNeeded(true)
     refreshRecords()
@@ -591,7 +601,7 @@ function renderRoutines(container, editing) {
     summary.className = 'muted'
     summary.textContent = entry.checkOnly
       ? '체크만 하는 루틴'
-      : `운동 ${entry.rows.length}개 · 총 ${entry.rows.reduce((total, row) => total + row.sets, 0)}세트`
+      : `운동 ${entry.rows.length}개 · 총 ${entry.rows.reduce((total, row) => total + row.sets, 0)}세트 · ${describeRoutineDuration(entry.rows)}`
     if (!editing) {
       const mark = document.createElement('strong')
       mark.className = 'today-mark'

@@ -1,4 +1,4 @@
-import { describeBackup, offerBackup, readBackup, showBackupView } from './workout-backup.js'
+import { backupVersion, describeBackup, offerBackup, readBackup, showBackupView } from './workout-backup.js'
 import { readAll } from './workout-store.js'
 import {
   clearVault,
@@ -82,7 +82,7 @@ async function upload(key) {
   const data = await readAll()
   const digest = await getDigest(JSON.stringify(data))
   const exportedAt = new Date().toISOString()
-  await saveVault(key, JSON.stringify({ app: 'workout', version: 1, exportedAt, ...data }))
+  await saveVault(key, JSON.stringify({ app: 'workout', version: backupVersion, exportedAt, ...data }))
   return { key, savedAt: exportedAt, digest, failed: false }
 }
 

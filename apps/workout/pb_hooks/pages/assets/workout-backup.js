@@ -1,5 +1,8 @@
 import { readAll, replaceAll } from './workout-store.js'
 
+/** 백업 형식 버전 */
+export const backupVersion = 1
+
 const dialog = document.querySelector('#backup-dialog')
 const views = document.querySelectorAll('[data-backup-view]')
 const summary = document.querySelector('#import-summary')
@@ -51,7 +54,7 @@ function parseEntry(entry) {
  */
 export function readBackup(text) {
   const data = JSON.parse(text)
-  requireValid(data?.app === 'workout' && data.version === 1)
+  requireValid(data?.app === 'workout' && data.version === backupVersion)
   requireValid(Array.isArray(data.routines) && Array.isArray(data.records))
   const routines = data.routines.map((routine) => {
     const parsed = parseEntry(routine)
@@ -76,6 +79,10 @@ export function readBackup(text) {
       requireValid(Array.isArray(record.rows))
       parsed.rows = record.rows.map((row) => parseRow(row))
     }
+    requireValid(
+      parsed.rows?.length ? isWithin(record.elapsedSeconds, 0, Number.MAX_SAFE_INTEGER) : record.elapsedSeconds === null
+    )
+    parsed.elapsedSeconds = record.elapsedSeconds
     return parsed
   })
   for (const entries of [routines, records]) {
@@ -147,7 +154,11 @@ async function exportData() {
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0'))
   const name = `workout-${day.join('-')}`
   try {
-    text = JSON.stringify({ app: 'workout', version: 1, exportedAt: now.toISOString(), ...(await readAll()) }, null, 2)
+    text = JSON.stringify(
+      { app: 'workout', version: backupVersion, exportedAt: now.toISOString(), ...(await readAll()) },
+      null,
+      2
+    )
   } catch {
     status.textContent = '데이터를 읽지 못해 내보내지 못했어요.'
     return

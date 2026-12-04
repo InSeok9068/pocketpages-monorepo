@@ -29,6 +29,7 @@
  *   "name": "저녁 홈트",                 // 완료 당시 루틴 이름
  *   "rows": [],                          // 완료 당시 운동 설정 사본 (saved-routines의 rows와 같은 구조)
  *                                        // 실측값이 아닌 목표값. 체크만 하는 루틴은 항상 빈 배열
+ *   "elapsedSeconds": 90,                // 시작부터 완료까지 걸린 초. 체크만 하는 기록은 null
  *   "date": "2026-12-03T10:30:00.000Z"   // 완료 시각 (UTC)
  * }
  * 예전 기록에는 routineId, rows가 없을 수 있음 (빈 배열과 달리 내용을 알 수 없는 기록)
@@ -188,16 +189,19 @@ export function deleteRecord(id) {
 }
 
 /**
- * 현재 시각으로 완료 기록을 추가하고 id를 반환합니다.
+ * 완료 기록을 추가하고 id를 반환합니다.
  * @param {object} routine 완료한 루틴
+ * @param {number | null} elapsedSeconds 실제 소요 시간(초), 체크만 하면 null
+ * @param {number} [completedAt] 완료 시각(ms)
  * @returns {Promise<number>}
  */
-export function addRecord(routine) {
+export function addRecord(routine, elapsedSeconds, completedAt = Date.now()) {
   const record = {
     routineId: routine.id,
     name: routine.name,
     rows: routine.checkOnly ? [] : routine.rows,
-    date: new Date().toISOString(),
+    elapsedSeconds,
+    date: new Date(completedAt).toISOString(),
   }
   return accessStore('completed-workouts', 'readwrite', (store) => store.add(record))
 }

@@ -1,5 +1,4 @@
-import { defaultRepSeconds, describeTarget, exercises } from './workout-exercises.js'
-import { prepSeconds } from './workout-session.js'
+import { defaultRepSeconds, describeRoutineDuration, describeTarget, exercises } from './workout-exercises.js'
 const presets = [
   {
     name: '전신 탄탄 A',
@@ -47,18 +46,8 @@ function createRows(preset) {
   })
 }
 
-function estimateMinutes(rows) {
-  const seconds = rows.reduce((total, row, index) => {
-    const { unit, sided } = exercises[row.exercise]
-    const setSeconds = row.target * (unit === '초' ? 1 : row.repSeconds) * (sided ? 2 : 1)
-    const transition = index < rows.length - 1 ? row.transitionRest : 0
-    return total + prepSeconds + row.sets * setSeconds + (row.sets - 1) * row.rest + transition
-  }, 0)
-  return Math.round(seconds / 60)
-}
-
 function describe(preset) {
-  return `약 ${estimateMinutes(createRows(preset))}분 · 운동 ${preset.exercises.length}개`
+  return `${describeRoutineDuration(createRows(preset))} · 운동 ${preset.exercises.length}개`
 }
 
 function showList() {

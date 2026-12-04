@@ -560,7 +560,7 @@ button.quiet {
 .record-list strong {
   font-size: 1.0625rem;
 }
-.record-list time {
+.record-meta {
   grid-area: 2 / 1;
   color: var(--muted);
   font-size: 0.875rem;
@@ -916,6 +916,9 @@ html:has(:is(#session, #editor):not([hidden])) {
   font-size: 2rem;
   line-height: 1.25;
   letter-spacing: -0.03em;
+}
+#session-elapsed {
+  font-weight: 700;
 }
 #phase-instruction {
   max-inline-size: 22rem;

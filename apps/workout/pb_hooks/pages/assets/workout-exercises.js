@@ -281,8 +281,57 @@ export const exercises = {
   },
 }
 
+const durationFormatter =
+  typeof Intl.DurationFormat === 'function' ? new Intl.DurationFormat('ko-KR', { style: 'narrow' }) : null
+
+/**
+ * 실제 소요 시간을 화면에 표시합니다.
+ * @param {number} totalSeconds 실제 소요 시간(초)
+ * @returns {string} 시·분·초 안내
+ */
+export function formatElapsedDuration(totalSeconds) {
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor(totalSeconds / 60) % 60
+  const seconds = totalSeconds % 60
+  if (durationFormatter && totalSeconds > 0) return durationFormatter.format({ hours, minutes, seconds })
+  return [hours && `${hours}시간`, minutes && `${minutes}분`, (seconds || totalSeconds === 0) && `${seconds}초`]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** 운동별 시범 준비 시간(초) */
+export const prepSeconds = 10
+
 /** 1회 시간을 정하지 않은 운동의 기본값(초) */
 export const defaultRepSeconds = 3
+
+/**
+ * 한쪽 기준 세트 타이머 시간을 반환합니다.
+ * @param {{ exercise: string, target: number, repSeconds?: number }} row 운동 설정
+ * @returns {number} 타이머 시간(초), 직접 완료 방식이면 0
+ */
+export function getSetSideSeconds(row) {
+  return exercises[row.exercise].unit === '초' ? row.target : row.target * (row.repSeconds ?? defaultRepSeconds)
+}
+
+/**
+ * 설정된 시범, 운동, 휴식 시간으로 루틴의 예상 소요 시간을 표시합니다.
+ * @param {{ exercise: string, sets: number, target: number, repSeconds?: number, rest: number, transitionRest?: number }[]} rows 운동 구성
+ * @returns {string} 예상 소요 시간 안내
+ */
+export function describeRoutineDuration(rows) {
+  let hasManualSets = false
+  const seconds = rows.reduce((total, row, index) => {
+    const sideSeconds = getSetSideSeconds(row)
+    if (sideSeconds === 0) hasManualSets = true
+    const sides = exercises[row.exercise].sided ? 2 : 1
+    const transition = index < rows.length - 1 ? (row.transitionRest ?? row.rest) : 0
+    return total + prepSeconds + row.sets * sideSeconds * sides + (row.sets - 1) * row.rest + transition
+  }, 0)
+  const minutes = Math.round(seconds / 60)
+  const duration = seconds < 60 ? `${seconds}초` : `${minutes}분`
+  return `약 ${duration}${hasManualSets ? ' + 직접 운동 시간' : ''}`
+}
 
 /**
  * 운동 설정의 목표를 화면에 보일 글로 만듭니다.
