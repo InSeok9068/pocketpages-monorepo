@@ -80,7 +80,7 @@ function showPhase(phase, heading, detail, label, callback, exerciseId) {
   elapsedLabel.hidden = phase !== 'complete'
   progress.textContent =
     exerciseIndex < routine.length
-      ? `${exerciseIndex + 1}/${routine.length} · 세트 ${set}/${routine[exerciseIndex].sets}`
+      ? `운동 ${exerciseIndex + 1}/${routine.length} · 세트 ${set}/${routine[exerciseIndex].sets}`
       : ''
   tips.hidden = phase !== 'demo' && phase !== 'set'
   if (!tips.hidden) {

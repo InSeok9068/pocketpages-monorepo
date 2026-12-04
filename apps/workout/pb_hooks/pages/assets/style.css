@@ -875,6 +875,7 @@ html:has(:is(#session, #editor):not([hidden])) {
 }
 #session-progress {
   margin-inline-end: auto;
+  font-size: 0.875rem;
 }
 .session-top :is(#voice-toggle, #speech-toggle) {
   display: grid;
