@@ -92,7 +92,13 @@ export function readBackup(text) {
 }
 
 function showLastBackup() {
-  const saved = localStorage.getItem('workout-last-backup')
+  let saved
+  try {
+    saved = localStorage.getItem('workout-last-backup')
+  } catch {
+    lastBackup.textContent = '마지막 내보내기 시각을 확인할 수 없어요.'
+    return
+  }
   if (!saved) {
     lastBackup.textContent = '아직 내보낸 적이 없어요.'
     return
@@ -106,8 +112,12 @@ function showLastBackup() {
 }
 
 function rememberBackup() {
-  localStorage.setItem('workout-last-backup', new Date().toISOString())
-  showLastBackup()
+  try {
+    localStorage.setItem('workout-last-backup', new Date().toISOString())
+    showLastBackup()
+  } catch {
+    lastBackup.textContent = '내보내기 시각을 이 브라우저에 기억할 수 없어요.'
+  }
 }
 
 /**

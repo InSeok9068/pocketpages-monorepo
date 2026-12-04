@@ -304,7 +304,7 @@ export function startSession(entry) {
   set = 1
   session.hidden = false
   endButton.hidden = false
-  startDevice(routine.map((row) => row.exercise))
+  voiceButton.hidden = !startDevice(routine.map((row) => row.exercise))
   watchBack()
   showDemo()
 }

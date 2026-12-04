@@ -35,9 +35,10 @@ async function readRows() {
   return (await service.admin('GET', 'collections/backups/records?perPage=100&sort=-created')).items
 }
 
-async function openPhone() {
+async function openPhone(initScript) {
   const context = await browser.newContext(phone)
   const page = await context.newPage()
+  if (initScript) await page.addInitScript(initScript)
   page.saves = 0
   page.on('request', (request) => {
     if (request.url().endsWith('/api/vault/save')) page.saves += 1
@@ -135,6 +136,32 @@ test('a second phone restores an encrypted backup with the recovery key', async 
   await second.reload()
   await second.waitForTimeout(500)
   assert.equal(second.saves, 0)
+})
+
+test('server restore still works when the browser cannot remember the recovery key', async () => {
+  const first = await openPhone()
+  await createCheckRoutine(first, '복원할 루틴')
+  await button(first, '완료 기록').click()
+  await expect(first.locator('#week-count')).toHaveText('1일 · 1회 완료')
+  const key = await enable(first)
+
+  const second = await openPhone(() => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'workout-auto-backup') throw new DOMException('Storage is full', 'QuotaExceededError')
+      return set.call(this, key, value)
+    }
+  })
+  await openBackup(second)
+  await findWithKey(second, key)
+  await second.locator('#restore-versions button').first().click()
+  await button(second, '교체하기').click()
+  await expect(status(second)).toContainText('루틴 1개·기록 1개를 가져왔어요.')
+  await expect(status(second)).toContainText('설정 저장소를 쓸 수 없어')
+  await expect(second.locator('#auto-summary')).toHaveText('꺼짐')
+  await button(second, '닫기').click()
+  await second.reload()
+  await expect(second.locator('#record-list li')).toContainText('복원할 루틴')
 })
 
 test('mistyped and unknown keys never reveal or change data', async () => {

@@ -17,6 +17,7 @@ import {
  */
 const storageKey = 'workout-auto-backup'
 const retryDelay = 60000
+const storageUnavailable = '브라우저의 설정 저장소를 쓸 수 없어 자동 백업을 켜거나 변경할 수 없어요.'
 const status = document.querySelector('#backup-status')
 const summary = document.querySelector('#auto-summary')
 const settingsButton = document.querySelector('#auto-settings')
@@ -72,6 +73,7 @@ function showSummary() {
 }
 
 function describeError(error) {
+  if (error.name === 'SecurityError' || error.name === 'QuotaExceededError') return storageUnavailable
   if (!(error instanceof VaultError) || error.status === 0) return '서버에 연결하지 못했어요. 잠시 뒤에 다시 해 주세요.'
   if (error.status === 429) return '방금 백업했어요. 1분 뒤에 다시 해 주세요.'
   if (error.status === 413) return '백업이 너무 커서 올릴 수 없어요.'
@@ -145,6 +147,12 @@ async function openSettings() {
     status.textContent = '이 브라우저나 주소에서는 자동 백업을 쓸 수 없어요.'
     return
   }
+  try {
+    localStorage.getItem(storageKey)
+  } catch {
+    status.textContent = storageUnavailable
+    return
+  }
   const config = readConfig()
   if (!config) newKey = await createRecoveryKey()
   keyText.textContent = config?.key ?? newKey
@@ -209,7 +217,11 @@ function showVersions(key, versions) {
       offerBackup(backup, '서버 백업', async () => {
         if (readConfig()) return ''
         const digest = await getDigest(JSON.stringify(await readAll()))
-        writeConfig({ key, savedAt: savedAt.toISOString(), digest, failed: false })
+        try {
+          writeConfig({ key, savedAt: savedAt.toISOString(), digest, failed: false })
+        } catch {
+          return ` ${storageUnavailable}`
+        }
         return ' 이 휴대폰에서도 자동 백업을 이어서 켰어요.'
       })
     )

@@ -416,6 +416,147 @@ test('weekly streak counts active weeks and only breaks after a full missed week
   }
 })
 
+test('an unavailable audio device does not block guided workouts', async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const mode of ['missing', 'throws']) {
+      const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+      const errors = []
+      page.on('pageerror', (error) => errors.push(error.message))
+      await page.addInitScript((mode) => {
+        globalThis.AudioContext =
+          mode === 'missing'
+            ? undefined
+            : class {
+                constructor() {
+                  throw new DOMException('Audio unavailable', 'NotSupportedError')
+                }
+              }
+        globalThis.webkitAudioContext = undefined
+      }, mode)
+      await page.goto(`${service.baseUrl}/#library`)
+      const button = (name) => page.getByRole('button', { name, exact: true })
+      const nav = page.getByRole('navigation', { name: '주 메뉴' })
+      await button('새 루틴 만들기').click()
+      await page.getByLabel('루틴 이름').fill('소리 없이 운동')
+      await page.locator('select[name="exercise"]').selectOption('squat')
+      await page.getByLabel('세트', { exact: true }).fill('1')
+      await button('루틴 등록').click()
+      await nav.getByRole('link', { name: '운동' }).click()
+      await button('루틴 시작').tap()
+      await expect(page.locator('#session')).toHaveAttribute('data-phase', 'demo')
+      await expect(button('음성 안내')).toBeHidden()
+      await button('운동 시작').tap()
+      await page.locator('#timer-toggle').tap()
+      await expect(page.locator('#pause-timer')).toHaveText('계속')
+      await page.locator('#timer-toggle').tap()
+      await button('세트 완료').tap()
+      await expect(page.locator('#session-elapsed')).toContainText('실제 소요 시간')
+      await button('운동 목록으로').tap()
+      await nav.getByRole('link', { name: '기록' }).click()
+      await expect(page.locator('#record-list li')).toContainText('소리 없이 운동')
+      assert.deepEqual(errors, [])
+      await page.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('blocked preferences do not prevent workouts or file backups', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 } })
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.addInitScript(() => {
+      Object.defineProperty(globalThis, 'localStorage', {
+        get() {
+          throw new DOMException('Storage blocked', 'SecurityError')
+        },
+      })
+    })
+    await page.goto(`${service.baseUrl}/#library`)
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    await button('새 루틴 만들기').click()
+    await page.getByLabel('루틴 이름').fill('걷기')
+    await page.getByLabel('체크만 하기').check()
+    await button('루틴 등록').click()
+    await nav.getByRole('link', { name: '운동' }).click()
+    await button('완료 기록').click()
+    await expect(page.locator('#week-count')).toHaveText('1일 · 1회 완료')
+    await nav.getByRole('link', { name: '기록' }).click()
+    await button('백업').click()
+    await button('켜기').click()
+    await expect(page.locator('#backup-status')).toContainText('설정 저장소를 쓸 수 없어')
+    const downloading = page.waitForEvent('download')
+    await button('내보내기').click()
+    const download = await downloading
+    const chunks = []
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk)
+    const data = JSON.parse(Buffer.concat(chunks).toString())
+    assert.deepEqual(
+      data.records.map(({ name }) => name),
+      ['걷기']
+    )
+    await expect(page.locator('#backup-status')).toContainText('백업 파일을 내려받아요')
+    await button('닫기').click()
+    await page.reload()
+    await expect(page.locator('#record-list li')).toContainText('걷기')
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('a failed completion write is reported without adding a phantom record', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.addInitScript(() => {
+      const store = globalThis.IDBObjectStore.prototype
+      const add = store.add
+      globalThis.failWorkoutWrite = true
+      store.add = function (...args) {
+        if (this.name === 'completed-workouts' && globalThis.failWorkoutWrite) {
+          throw new DOMException('Storage is full', 'QuotaExceededError')
+        }
+        return add.apply(this, args)
+      }
+    })
+    await page.goto(`${service.baseUrl}/#library`)
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    await button('새 루틴 만들기').click()
+    await page.getByLabel('루틴 이름').fill('저장 확인 루틴')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await page.getByLabel('세트', { exact: true }).fill('1')
+    await button('루틴 등록').click()
+    await nav.getByRole('link', { name: '운동' }).click()
+    const finish = async () => {
+      await button('루틴 시작').click()
+      await button('운동 시작').click()
+      await button('세트 완료').click()
+    }
+    await finish()
+    await expect(page.locator('#phase-instruction')).toHaveText('운동을 마쳤지만 기록을 저장하지 못했어요.')
+    assert.deepEqual(await readRecords(page), [])
+    await button('운동 목록으로').click()
+    await expect(page.locator('#week-count')).toHaveText('0일 · 0회 완료')
+
+    await page.evaluate(() => {
+      globalThis.failWorkoutWrite = false
+    })
+    await finish()
+    await button('운동 목록으로').click()
+    await expect(page.locator('#week-count')).toHaveText('1일 · 1회 완료')
+    assert.equal((await readRecords(page)).length, 1)
+  } finally {
+    await browser.close()
+  }
+})
+
 test('sessions keep the screen awake and play phase cues', async () => {
   const browser = await chromium.launch()
   try {
@@ -712,6 +853,7 @@ test('the saved app opens without the server and applies complete updates on the
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('오프라인 루틴')
     await page.locator('select[name="exercise"]').selectOption('squat')
+    await page.getByLabel('세트', { exact: true }).fill('1')
     await page.getByRole('button', { name: '루틴 등록' }).click()
     await nav.getByRole('link', { name: '운동' }).click()
     await page.reload()
@@ -731,6 +873,15 @@ test('the saved app opens without the server and applies complete updates on the
       return requests.filter((request) => request.url.endsWith('.mp3')).length
     }, firstCache)
     assert.equal(savedVoices, 26)
+    await page.getByRole('button', { name: '운동 시작', exact: true }).click()
+    await page.getByRole('button', { name: '세트 완료', exact: true }).click()
+    await expect(page.locator('#session-elapsed')).toContainText('실제 소요 시간')
+    await page.getByRole('button', { name: '운동 목록으로' }).click()
+    await nav.getByRole('link', { name: '기록' }).click()
+    await page.reload()
+    await expect(page.locator('#record-list li')).toContainText('오프라인 루틴')
+    await expect(page.locator('#record-list li')).toContainText('실제 소요 시간')
+    await nav.getByRole('link', { name: '운동' }).click()
     server.mode = 'up'
     server.assetRequests = 0
     server.transform = (html) => html.replace('운동 시작', '운동 시작 2')
@@ -943,7 +1094,7 @@ test('stretches guide holding poses and free stretching', async () => {
     await expect(page.locator('#session-clock')).toHaveText('1:00')
     await action.click()
     await action.click()
-    await expect(detail).toHaveText('특정 자세 없이, 뻐근한 곳을 자유롭게 스트레칭해 주세요.')
+    await expect(detail).toHaveText('특정 자세 없이, 뻐근한 곳을 자유롭게 스트레칭해 주세요. 10초 후 자동 시작해요.')
     await action.click()
     await expect(detail).toHaveText('180초 동안 자유롭게 스트레칭해 주세요.')
     await expect(page.locator('#session-clock')).toHaveText('3:00')
@@ -1282,6 +1433,7 @@ test('exercises inside a routine can be reordered and saved', async () => {
     await expect(page.getByRole('button', { name: '운동 4 아래로 이동' })).toHaveAttribute('aria-disabled', 'true')
     await reorder.click()
     await page.getByRole('button', { name: '루틴 등록' }).click()
+    await expect(page.locator('#editor')).toBeHidden()
     await page.reload()
     const edit = page.getByRole('button', { name: '수정' })
     await edit.click()

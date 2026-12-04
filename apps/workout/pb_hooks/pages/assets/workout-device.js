@@ -2,6 +2,7 @@ const cues = { demo: [660], start: [880], rest: [440], switch: [880, 880], compl
 const voiceNames = ['start', 'switch', 'rest', 'complete']
 const voices = new Map()
 
+let voiceOn
 let voice = null
 let voiceTurn = 0
 let audio = null
@@ -55,7 +56,14 @@ async function playVoice(name, startAt) {
  * @returns {boolean}
  */
 export function isVoiceOn() {
-  return localStorage.getItem('workout-voice') !== 'off'
+  if (voiceOn === undefined) {
+    try {
+      voiceOn = localStorage.getItem('workout-voice') !== 'off'
+    } catch {
+      voiceOn = true
+    }
+  }
+  return voiceOn
 }
 
 /**
@@ -64,23 +72,34 @@ export function isVoiceOn() {
  * @returns {void}
  */
 export function setVoiceOn(on) {
-  localStorage.setItem('workout-voice', on ? 'on' : 'off')
+  voiceOn = on
   if (!on) stopVoice()
+  try {
+    localStorage.setItem('workout-voice', on ? 'on' : 'off')
+  } catch {
+    // 설정을 저장할 수 없어도 열린 앱에서는 선택을 유지합니다.
+  }
 }
 
 /**
  * 화면을 켜 두고 소리를 준비합니다. 사용자 클릭 안에서 호출합니다.
  * @param {string[]} exerciseIds 이름을 음성으로 안내할 운동 id
- * @returns {void}
+ * @returns {boolean} 오디오 사용 여부
  */
 export function startDevice(exerciseIds) {
   keepAwake = true
   requestWakeLock()
-  audio ??= new AudioContext()
-  audio.resume().catch(() => {})
+  try {
+    if (!globalThis.AudioContext) return false
+    audio ??= new AudioContext()
+    audio.resume().catch(() => {})
+  } catch {
+    return false
+  }
   for (const name of [...voiceNames, ...exerciseIds]) {
     if (!voices.has(name)) voices.set(name, loadVoice(name))
   }
+  return true
 }
 
 /**
