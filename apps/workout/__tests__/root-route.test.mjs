@@ -221,7 +221,7 @@ test('mobile users create, save, edit and run separate routines', async () => {
     await expect(clock).toHaveText('0:02')
     await page.clock.fastForward(2200)
     await expect(phase).toHaveText('스쿼트')
-    await expect(page.locator('#session-progress')).toContainText('세트 2 / 2')
+    await expect(page.locator('#session-progress')).toContainText('세트 2/2')
     await page.getByRole('button', { name: '세트 완료' }).click()
     await expect(phase).toHaveText('다음 운동 전 휴식')
     await expect(clock).toHaveText('0:04')
@@ -1374,7 +1374,7 @@ test('late or repeated taps do not skip the next session phase', async () => {
     await expect(action).not.toHaveAttribute('aria-disabled')
     await tapTwice()
     await expect(session).toHaveAttribute('data-phase', 'rest')
-    await expect(page.locator('#session-progress')).toContainText('세트 2 / 3')
+    await expect(page.locator('#session-progress')).toContainText('세트 2/3')
     await expect(action).toHaveCSS('opacity', '1')
     await expect(action).not.toHaveAttribute('aria-disabled')
     await page.evaluate(() => {
@@ -1385,7 +1385,7 @@ test('late or repeated taps do not skip the next session phase', async () => {
     })
     await page.clock.runFor(90100)
     await expect(session).toHaveAttribute('data-phase', 'set')
-    await expect(page.locator('#session-progress')).toContainText('세트 2 / 3')
+    await expect(page.locator('#session-progress')).toContainText('세트 2/3')
     await action.click()
     await expect(session).toHaveAttribute('data-phase', 'rest')
   } finally {
