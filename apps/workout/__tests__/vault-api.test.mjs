@@ -106,3 +106,36 @@ test('only a limited number of new vaults can be created per day', async () => {
   assert.equal(statuses.at(-1), 503)
   assert.equal((await call('save', { token: existing, data: 'eQ==' })).status, 200)
 })
+
+test('no new vaults are created once the total limit is reached', async () => {
+  const database = new DatabaseSync(service.databasePath, { timeout: 5000 })
+  const twoDaysAgo = new Date(Date.now() - 2 * DAY).toISOString().replace('T', ' ')
+  database.prepare('UPDATE backups SET created = ?, updated = ?').run(twoDaysAgo, twoDaysAgo)
+  const { total } = database.prepare('SELECT COUNT(DISTINCT vault) AS total FROM backups').get()
+  const filler = []
+  const insert = database.prepare('INSERT INTO backups (id, vault, data, created, updated) VALUES (?, ?, ?, ?, ?)')
+  for (let index = total; index < 200; index += 1) {
+    const id = randomBytes(8).toString('hex').slice(0, 15)
+    filler.push(id)
+    insert.run(id, toVault(createToken()), 'eA==', twoDaysAgo, twoDaysAgo)
+  }
+  database.close()
+
+  try {
+    assert.equal((await call('save', { token: createToken(), data: 'eA==' })).status, 503)
+    const existing = createToken()
+    const opened = new DatabaseSync(service.databasePath, { timeout: 5000 })
+    opened.prepare('UPDATE backups SET vault = ? WHERE id = ?').run(toVault(existing), filler[0])
+    opened.close()
+    assert.equal((await call('save', { token: existing, data: 'eQ==' })).status, 200)
+
+    const cleanup = new DatabaseSync(service.databasePath, { timeout: 5000 })
+    cleanup.prepare('DELETE FROM backups WHERE id = ?').run(filler.pop())
+    cleanup.close()
+    assert.equal((await call('save', { token: createToken(), data: 'eA==' })).status, 200)
+  } finally {
+    const cleanup = new DatabaseSync(service.databasePath, { timeout: 5000 })
+    for (const id of filler) cleanup.prepare('DELETE FROM backups WHERE id = ?').run(id)
+    cleanup.close()
+  }
+})

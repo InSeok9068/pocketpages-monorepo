@@ -593,6 +593,64 @@ test('spoken Korean commands control only the active workout or rest timer', asy
   }
 })
 
+test('spoken pause and resume are ignored when no timer is running', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.addInitScript(() => {
+      globalThis.localStorage.setItem('workout-speech', 'on')
+      globalThis.SpeechRecognition = class {
+        constructor() {
+          globalThis.speechEngine = this
+        }
+        start() {
+          this.onstart()
+        }
+        abort() {
+          this.onend()
+        }
+      }
+    })
+    await page.goto(`${service.baseUrl}/#library`)
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const session = page.locator('#session')
+    const pause = page.locator('#pause-timer')
+    const say = (transcript) =>
+      page.evaluate((transcript) => {
+        globalThis.speechEngine.onresult({ resultIndex: 0, results: [{ 0: { transcript }, isFinal: true }] })
+      }, transcript)
+    await button('새 루틴 만들기').click()
+    await page.getByLabel('루틴 이름').fill('직접 완료 루틴')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await page.getByLabel('세트', { exact: true }).fill('1')
+    await page.getByLabel('1회 시간(초)', { exact: true }).fill('0')
+    await button('루틴 등록').click()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
+    await button('루틴 시작').tap()
+    await expect(page.locator('#speech-toggle')).toHaveAttribute('data-listening', '')
+
+    await expect(pause).toBeVisible()
+    await button('시범 반복 재생').tap()
+    await expect(pause).toBeHidden()
+    await say('정지')
+    await expect(session).not.toHaveAttribute('data-paused')
+    await expect(button('운동 시작')).toBeEnabled()
+    await say('다음')
+
+    await expect(session).toHaveAttribute('data-phase', 'set')
+    await expect(page.locator('#session-timer')).toBeHidden()
+    await say('정지')
+    await say('시작')
+    await expect(session).not.toHaveAttribute('data-paused')
+    await expect(session).toHaveAttribute('data-phase', 'set')
+    await expect(button('세트 완료')).toBeEnabled()
+    await say('다음')
+    await expect(session).toHaveAttribute('data-phase', 'complete')
+  } finally {
+    await browser.close()
+  }
+})
+
 test('speech recognition issues do not affect the timer buttons', async () => {
   const browser = await chromium.launch()
   try {
@@ -2395,6 +2453,42 @@ test('actual elapsed time includes preparation and pauses and stops at completio
     for await (const chunk of await download.createReadStream()) chunks.push(chunk)
     const backup = JSON.parse(Buffer.concat(chunks).toString())
     assert.equal(backup.records[0].elapsedSeconds, 81)
+  } finally {
+    await browser.close()
+  }
+})
+
+test('workouts longer than an hour show hours in the elapsed time', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    const now = new Date(2026, 11, 3, 12).getTime()
+    await page.clock.install({ time: now })
+    await page.clock.pauseAt(now + 60000)
+    await page.goto(`${service.baseUrl}/#library`)
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    await page.getByRole('button', { name: '새 루틴 만들기' }).click()
+    await page.getByLabel('루틴 이름').fill('긴 루틴')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await page.getByLabel('세트', { exact: true }).fill('1')
+    await page.getByLabel('횟수', { exact: true }).fill('2')
+    await page.getByRole('button', { name: '루틴 등록' }).click()
+    await nav.getByRole('link', { name: '운동' }).click()
+    await page.getByRole('button', { name: '루틴 시작' }).click()
+    await page.clock.runFor(10000)
+    await expect(page.locator('#session')).toHaveAttribute('data-phase', 'set')
+    const timer = page.locator('#timer-toggle')
+    await timer.tap()
+    await page.clock.fastForward(3665000)
+    await timer.tap()
+    await page.clock.runFor(6000)
+    await expect(page.locator('#session-elapsed')).toHaveText('실제 소요 시간 1시간 1분 21초')
+    await page.clock.runFor(500)
+    await page.getByRole('button', { name: '운동 목록으로' }).click()
+    await nav.getByRole('link', { name: '기록' }).click()
+    await expect(page.locator('#record-list li')).toContainText('실제 소요 시간 1시간 1분 21초')
+    const [record] = await readRecords(page)
+    assert.equal(record.elapsedSeconds, 3681)
   } finally {
     await browser.close()
   }
