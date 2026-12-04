@@ -964,6 +964,20 @@ html:has(:is(#session, #editor):not([hidden])) {
   stroke-width: 7;
   rotate: -90deg;
 }
+button.timer-toggle,
+button.timer-toggle:not(:disabled):hover {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+.timer-toggle span {
+  position: absolute;
+  inset: 65% 0 auto;
+  font-size: clamp(0.75rem, 8cqb, 1rem);
+}
 .ring-track {
   stroke: var(--fill);
 }
@@ -1023,7 +1037,7 @@ html:has(:is(#session, #editor):not([hidden])) {
   min-inline-size: 6rem;
   border-radius: 1rem;
 }
-.session[data-paused] .session-timer {
+.session[data-paused] .session-timer :is(svg, .clock) {
   opacity: 0.5;
 }
 #phase-action[aria-disabled='true'] {

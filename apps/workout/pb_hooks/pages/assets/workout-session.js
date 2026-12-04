@@ -24,6 +24,8 @@ const clock = document.querySelector('#session-clock')
 const repProgress = document.querySelector('#rep-progress')
 const demo = document.querySelector('#demo')
 const timerBox = document.querySelector('#session-timer')
+const timerToggle = document.querySelector('#timer-toggle')
+const timerToggleLabel = timerToggle.firstElementChild
 const ring = document.querySelector('#session-ring')
 const sessionBar = document.querySelector('#session-bar span')
 const nextPreview = document.querySelector('#session-next')
@@ -99,6 +101,7 @@ function showPhase(phase, heading, detail, label, callback, exerciseId) {
 function countdown(seconds, done, onTick) {
   deadline = Date.now() + seconds * 1000
   timerBox.hidden = false
+  timerToggle.hidden = session.dataset.phase === 'demo'
   pauseButton.hidden = false
   tick = () => {
     const remainingMs = Math.max(0, deadline - Date.now())
@@ -119,7 +122,10 @@ function runTimer() {
 
 function showPaused(paused) {
   session.toggleAttribute('data-paused', paused)
-  pauseButton.textContent = paused ? '계속' : '일시정지'
+  const label = paused ? '계속' : '일시정지'
+  pauseButton.textContent = label
+  timerToggleLabel.textContent = label
+  timerToggle.setAttribute('aria-label', `타이머 ${label}`)
 }
 
 function resetTimer() {
@@ -329,9 +335,11 @@ export function setupSession(handleClose, handleSaved, handleSaveError) {
   action.addEventListener('click', () => {
     if (!action.hasAttribute('aria-disabled')) nextAction?.()
   })
-  pauseButton.addEventListener('click', () => {
-    if (!pauseTimer()) resumeTimer()
-  })
+  for (const button of [pauseButton, timerToggle]) {
+    button.addEventListener('click', () => {
+      if (!pauseTimer()) resumeTimer()
+    })
+  }
   endButton.addEventListener('click', requestSessionClose)
   voiceButton.setAttribute('aria-pressed', isVoiceOn())
   voiceButton.addEventListener('click', () => {
