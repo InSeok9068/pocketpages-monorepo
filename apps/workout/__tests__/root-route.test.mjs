@@ -546,9 +546,22 @@ test('spoken Korean commands control only the active workout or rest timer', asy
     await expect(session).toHaveAttribute('data-phase', 'rest')
     await say('정지')
     await expect(page.locator('#pause-timer')).toHaveText('계속')
-    await page.evaluate(() => globalThis.speechEngine.onend())
+    const statusBeforeReconnect = await status.textContent()
+    await page.evaluate(() => {
+      globalThis.statusChanges = 0
+      new globalThis.MutationObserver(() => {
+        globalThis.statusChanges += 1
+      }).observe(globalThis.document.querySelector('#speech-status'), {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      })
+      globalThis.speechEngine.onend()
+    })
     await page.clock.runFor(700)
     await expect.poll(() => page.evaluate(() => globalThis.speechEngine.starts)).toBe(2)
+    await expect(status).toHaveText(statusBeforeReconnect)
+    assert.equal(await page.evaluate(() => globalThis.statusChanges), 0)
     await say('다시 시작')
     await expect(page.locator('#pause-timer')).toHaveText('일시정지')
     await say('멈춰!')

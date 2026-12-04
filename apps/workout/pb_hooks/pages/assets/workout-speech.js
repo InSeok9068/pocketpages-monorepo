@@ -89,8 +89,9 @@ function startListening() {
   let startedAt = 0
   let quickDisconnects = 0
 
-  function start() {
-    status.textContent = '마이크 연결 중 · 음성이 브라우저 서비스로 전송될 수 있어요.'
+  function start(restarting = false) {
+    // 자동 재연결은 안내하지 않아 스크린리더가 같은 안내를 반복해 읽지 않게 합니다.
+    if (!restarting) status.textContent = '마이크 연결 중 · 음성이 브라우저 서비스로 전송될 수 있어요.'
     startedAt = Date.now()
     startTimer = setTimeout(() => {
       if (recognition === current) {
@@ -118,7 +119,7 @@ function startListening() {
     if (recognition !== current) return
     clearTimeout(startTimer)
     toggle.dataset.listening = ''
-    status.textContent = listeningMessage
+    if (status.textContent !== listeningMessage) status.textContent = listeningMessage
   }
   current.onresult = (event) => {
     if (recognition !== current || document.hidden) return
@@ -156,9 +157,8 @@ function startListening() {
       stopListening('음성 인식 연결이 끊겼어요. 마이크 버튼을 눌러 다시 켤 수 있어요.')
       return
     }
-    status.textContent = '음성 제어를 다시 연결하는 중이에요.'
     restartTimer = setTimeout(() => {
-      if (recognition === current && !document.hidden) start()
+      if (recognition === current && !document.hidden) start(true)
     }, 600)
   }
   start()

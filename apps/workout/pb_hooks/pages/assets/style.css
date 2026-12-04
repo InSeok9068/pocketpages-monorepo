@@ -1,6 +1,8 @@
 :root {
   color-scheme: light;
   font-family: Pretendard, system-ui, sans-serif;
+  /* Pretendard의 x-height 비율. 글꼴을 받기 전 대체 글꼴도 같은 크기로 보이게 합니다. */
+  font-size-adjust: 0.53;
   line-height: 1.5;
   color: #191f28;
   background: #fff;
