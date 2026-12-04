@@ -893,6 +893,37 @@ html:has(:is(#session, #editor):not([hidden])) {
   background: var(--accent);
   color: #fff;
 }
+#speech-intro {
+  position: fixed;
+  z-index: 3;
+  inset: calc(max(0.5rem, env(safe-area-inset-top)) + 3.25rem) max(1rem, calc((100% - 32rem) / 2 + 1rem)) auto auto;
+  inline-size: max-content;
+  max-inline-size: min(14rem, calc(100% - 2rem));
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  background: #fff;
+  color: var(--accent);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 12%);
+  font-size: 0.875rem;
+}
+#speech-intro > .muted {
+  margin-block-start: 0.25rem;
+  font-size: 0.8125rem;
+}
+@supports (position-area: block-end span-inline-start) {
+  #speech-toggle {
+    anchor-name: --speech-toggle;
+  }
+  #speech-intro {
+    inset: auto;
+    margin-block-start: 0.25rem;
+    position-anchor: --speech-toggle;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline;
+  }
+}
 #speech-toggle[data-listening]::after {
   position: absolute;
   inset: 0.4375rem 0.4375rem auto auto;

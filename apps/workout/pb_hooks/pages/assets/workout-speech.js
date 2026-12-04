@@ -1,9 +1,27 @@
 const SpeechRecognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition
 const toggle = document.querySelector('#speech-toggle')
+const intro = document.querySelector('#speech-intro')
+const nativePopover = typeof intro.showPopover === 'function'
 const status = document.querySelector('#speech-status')
-const debugSpeech = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+
 const preferenceKey = 'workout-speech'
 const listeningMessage = '듣는 중 · 정지 / 시작 / 다음 · 음성이 브라우저 서비스로 전송될 수 있어요.'
+const commands = new Map([
+  ['정지', '정지'],
+  ['점지', '정지'],
+  ['정지해', '정지'],
+  ['일시정지', '정지'],
+  ['일시 정지', '정지'],
+  ['시작', '시작'],
+  ['시잠', '시작'],
+  ['시잔', '시작'],
+  ['시작해', '시작'],
+  ['다시 시작', '시작'],
+  ['재개', '시작'],
+  ['다음', '다음'],
+  ['다움', '다음'],
+  ['다음 단계', '다음'],
+])
 const errorMessages = {
   'not-allowed': '음성 제어를 쓰려면 마이크를 허용해 주세요.',
   'service-not-allowed': '이 브라우저에서 음성 인식 서비스를 사용할 수 없어요.',
@@ -17,6 +35,25 @@ let restartTimer = null
 let startTimer = null
 let resumeOnVisible = false
 let onCommand
+
+function introIsOpen() {
+  return nativePopover ? intro.matches(':popover-open') : !intro.hidden
+}
+
+function syncIntroExpanded() {
+  toggle.setAttribute('aria-expanded', String(introIsOpen()))
+}
+
+function setIntroOpen(open) {
+  if (open === introIsOpen()) return
+  if (nativePopover) {
+    if (open) intro.showPopover({ source: toggle })
+    else intro.hidePopover()
+  } else {
+    intro.hidden = !open
+    syncIntroExpanded()
+  }
+}
 
 function setEnabled(value) {
   enabled = value
@@ -80,13 +117,14 @@ function startListening() {
     for (let index = event.resultIndex; index < event.results.length; index += 1) {
       const result = event.results[index]
       if (!result.isFinal) continue
-      const { transcript } = result[0]
-      const command = transcript
+      const phrase = result[0].transcript
+        .normalize()
         .trim()
-        .replace(/[.!?。！？]+$/, '')
+        .replace(/[,.!?…、。！？]+$/, '')
         .trimEnd()
-      const matchedCommand = command === '정지' || command === '시작' || command === '다음' ? command : null
-      if (debugSpeech) console.info('[workout:speech] result', { transcript, matchedCommand })
+        .replace(/\s+/g, ' ')
+      const matchedCommand = commands.get(phrase)
+
       if (matchedCommand) {
         if (status.textContent !== listeningMessage) status.textContent = listeningMessage
         onCommand(matchedCommand)
@@ -98,9 +136,7 @@ function startListening() {
     }
   }
   current.onerror = (event) => {
-    if (recognition !== current) return
-    if (debugSpeech) console.info('[workout:speech] error', event.error)
-    if (event.error === 'no-speech') return
+    if (recognition !== current || event.error === 'no-speech') return
     stopListening(errorMessages[event.error] ?? '음성 인식이 중단됐어요. 타이머 버튼을 사용해 주세요.')
   }
   current.onend = () => {
@@ -127,6 +163,7 @@ function startListening() {
 export function setSpeechControlVisible(visible) {
   toggle.hidden = !visible || !globalThis.isSecureContext || !SpeechRecognition
   if (toggle.hidden) {
+    setIntroOpen(false)
     resumeOnVisible = false
     stopListening()
   } else startListening()
@@ -141,17 +178,35 @@ export function setupSpeech(handleCommand) {
   try {
     enabled = localStorage.getItem(preferenceKey) === 'on'
   } catch {
-    enabled = false
+    // 저장소를 쓸 수 없으면 첫 사용으로 시작합니다.
   }
+  if (nativePopover) {
+    intro.hidden = false
+    intro.addEventListener('toggle', syncIntroExpanded)
+  } else {
+    intro.removeAttribute('popover')
+    document.addEventListener('click', (event) => {
+      if (!intro.contains(event.target) && !toggle.contains(event.target)) setIntroOpen(false)
+    })
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !introIsOpen()) return
+      event.preventDefault()
+      setIntroOpen(false)
+      toggle.focus()
+    })
+  }
+  syncIntroExpanded()
   toggle.setAttribute('aria-pressed', String(enabled))
   toggle.addEventListener('click', () => {
     if (toggle.hidden) return
     setEnabled(!enabled)
+    setIntroOpen(enabled)
     if (enabled) startListening()
     else stopListening('음성 제어가 꺼졌어요.')
   })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      setIntroOpen(false)
       if (!recognition) return
       resumeOnVisible = true
       stopListening('화면이 보이지 않아 듣기를 멈췄어요.')
@@ -161,6 +216,7 @@ export function setupSpeech(handleCommand) {
     }
   })
   window.addEventListener('pagehide', () => {
+    setIntroOpen(false)
     resumeOnVisible = false
     stopListening()
   })
