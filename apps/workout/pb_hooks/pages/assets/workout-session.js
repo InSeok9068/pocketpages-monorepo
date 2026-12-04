@@ -362,7 +362,7 @@ export function setupSession(handleClose, handleSaved, handleSaveError) {
     if (session.hidden || endDialog.open || session.dataset.phase === 'complete') return
     if (command === '다음') {
       performPhaseAction()
-    } else if (!timerToggle.hidden && !timerBox.hidden) {
+    } else if (!pauseButton.hidden && !timerBox.hidden) {
       if (command === '정지') pauseTimer()
       else resumeTimer()
     }

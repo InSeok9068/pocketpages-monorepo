@@ -496,7 +496,13 @@ test('spoken Korean commands control only the active workout or rest timer', asy
       { lang: 'ko-KR', continuous: true, interimResults: false }
     )
 
+    await expect(session).toHaveAttribute('data-phase', 'demo')
     await say('정지')
+    await expect(session).toHaveAttribute('data-paused', '')
+    const pausedDemo = await clock.textContent()
+    await page.clock.runFor(3000)
+    await expect(clock).toHaveText(pausedDemo)
+    await say('계속')
     await expect(session).not.toHaveAttribute('data-paused')
     await say('다음에')
     await say('다운')
