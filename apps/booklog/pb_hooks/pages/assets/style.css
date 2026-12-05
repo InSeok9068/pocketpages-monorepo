@@ -4,6 +4,34 @@
   }
 }
 
+@supports not selector(:popover-open) {
+  #booklog-site-menu:not([data-fallback-open]) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #booklog-site-menu {
+    transform-origin: top right;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  #booklog-site-menu:not(:popover-open) {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+
+  @starting-style {
+    #booklog-site-menu:popover-open {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+  }
+}
+
 .ios-safe-screen {
   min-height: 100vh;
   min-height: 100svh;

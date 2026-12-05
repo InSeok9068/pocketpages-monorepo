@@ -15,7 +15,7 @@ import {
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { load } from 'cheerio'
-import { chromium } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 import { startService } from '@pocketpages/test-support/service-harness'
 import { readCookieHeader } from '@pocketpages/test-support/auth-cookie'
 
@@ -107,7 +107,10 @@ test('인증 폼은 자동완성 용도를 구분하고 도서함 필터는 현�
   assert.equal(response.status, 200)
   const auth = load(await response.text())
   assert.equal(auth('input[name="email"][autocomplete="username"]').length, 2)
-  assert.equal(auth('form[action="/xapi/auth/sign-in"] input[name="password"]').attr('autocomplete'), 'current-password')
+  assert.equal(
+    auth('form[action="/xapi/auth/sign-in"] input[name="password"]').attr('autocomplete'),
+    'current-password'
+  )
   assert.equal(auth('form[action="/xapi/auth/sign-up"] input[autocomplete="new-password"]').length, 2)
   for (const status of ['all', 'queued', 'reading', 'finished']) {
     const library = await html('/library?status=' + status)
@@ -454,6 +457,53 @@ test('도서함의 추가일·저자 정렬은 더 보기와 전체 목록에서
   assert.equal(fallback('select[name="sort"]').val(), 'recent')
 })
 
+test('상단 메뉴는 자바스크립트 없이 열리고 Esc 또는 바깥 터치로 닫힌다', async () => {
+  const menuBrowser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const context = await menuBrowser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      javaScriptEnabled: false,
+      reducedMotion: 'reduce',
+    })
+    await context.route('https://**/*', (route) => route.abort())
+    await context.addCookies(
+      cookie.split('; ').map((entry) => {
+        const separator = entry.indexOf('=')
+        return { name: entry.slice(0, separator), value: entry.slice(separator + 1), url: service.baseUrl }
+      })
+    )
+    const page = await context.newPage()
+    await page.goto(service.baseUrl + '/library')
+    const button = page.getByRole('button', { name: '메뉴', exact: true })
+    const menu = page.locator('#booklog-site-menu')
+    const firstLink = menu.getByRole('link', { name: 'EPUB 찾기' })
+
+    await expect(menu).toBeHidden()
+    await button.press('Enter')
+    await expect(menu).toBeVisible()
+    const buttonBox = await button.boundingBox()
+    const menuBox = await menu.boundingBox()
+    assert.equal(menuBox.x + menuBox.width, buttonBox.x + buttonBox.width)
+    assert.equal(menuBox.y - (buttonBox.y + buttonBox.height), 8)
+    assert.equal(await menu.evaluate((element) => element.scrollWidth - element.clientWidth), 0)
+    await expect(firstLink).toHaveAttribute('href', 'https://epub.example.com/')
+    await page.keyboard.press('Tab')
+    await expect(firstLink).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await expect(button).toBeFocused()
+
+    await button.tap()
+    await expect(menu).toBeVisible()
+    await page.touchscreen.tap(8, 8)
+    await expect(menu).toBeHidden()
+    await expect(page).toHaveURL(service.baseUrl + '/library')
+  } finally {
+    await menuBrowser.close()
+  }
+})
+
 test('도서함 필터 화살표는 스크롤 영역 밖에 표시되고 끝까지 이동하거나 화면이 넓어지면 숨겨진다', async () => {
   const filterBrowser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
@@ -469,13 +519,23 @@ test('도서함 필터 화살표는 스크롤 영역 밖에 표시되고 끝까�
     page.setDefaultTimeout(10000)
     await page.goto(service.baseUrl + '/library')
     await page.keyboard.press('Tab')
-    for (const selector of ['button[aria-label="메뉴 열기"]', 'input[name="q"]', 'form[action="/library"] button[type="submit"]', '#library-filters a', 'select[name="sort"]']) {
+    for (const selector of [
+      'button[popovertarget="booklog-site-menu"]',
+      'input[name="q"]',
+      'form[action="/library"] button[type="submit"]',
+      '#library-filters a',
+      'select[name="sort"]',
+    ]) {
       const control = page.locator(selector).first()
       await control.focus()
-      assert.equal(await control.evaluate((element) => {
-        const style = globalThis.getComputedStyle(element)
-        return element.matches(':focus-visible') && style.outlineStyle === 'solid' && style.outlineWidth === '2px'
-      }), true, selector + ' has a visible keyboard focus indicator')
+      assert.equal(
+        await control.evaluate((element) => {
+          const style = globalThis.getComputedStyle(element)
+          return element.matches(':focus-visible') && style.outlineStyle === 'solid' && style.outlineWidth === '2px'
+        }),
+        true,
+        selector + ' has a visible keyboard focus indicator'
+      )
     }
     await page.locator('#library-filters').evaluate((list) => {
       list.scrollLeft = 0
@@ -544,7 +604,7 @@ test('The popular page opens without waiting, loads rising books and the ranking
   assert.equal(resetCache.status, 200)
 
   const first = await html('/popular')
-  const menuLinks = first('header a, nav a, [x-show="open"] a')
+  const menuLinks = first('#booklog-site-menu a')
     .map((_, element) => first(element).text().trim())
     .get()
   assert.equal(menuLinks[menuLinks.indexOf('EPUB 찾기') + 1], '인기 도서')
@@ -641,7 +701,10 @@ test('Failed list requests tell the reader instead of doing nothing, and dialogs
 
     failMore = false
     await more.click()
-    await page.waitForFunction((count) => globalThis.document.querySelectorAll('a[data-book-detail]').length > count, shownBefore)
+    await page.waitForFunction(
+      (count) => globalThis.document.querySelectorAll('a[data-book-detail]').length > count,
+      shownBefore
+    )
     assert.equal(await page.locator('.booklog-request-error').count(), 0)
 
     await page.route('**/xapi/popular-list**', (route) => route.fulfill({ status: 500, body: 'error' }))

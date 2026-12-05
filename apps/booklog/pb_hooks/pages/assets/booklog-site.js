@@ -1,4 +1,34 @@
 ;(function () {
+  function initSiteMenuFallback() {
+    if ('popover' in window.HTMLElement.prototype) return
+
+    var menu = document.getElementById('booklog-site-menu')
+    var button = document.querySelector('button[popovertarget="booklog-site-menu"]')
+    if (!menu || !button) return
+
+    function setOpen(open) {
+      menu.toggleAttribute('data-fallback-open', open)
+      button.setAttribute('aria-expanded', String(open))
+    }
+
+    button.setAttribute('aria-controls', menu.id)
+    setOpen(false)
+    button.addEventListener('click', function () {
+      setOpen(!menu.hasAttribute('data-fallback-open'))
+    })
+    document.addEventListener('click', function (event) {
+      if (!button.contains(event.target) && !menu.contains(event.target)) setOpen(false)
+    })
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || !menu.hasAttribute('data-fallback-open')) return
+      var restoreFocus = menu.contains(document.activeElement)
+      setOpen(false)
+      if (restoreFocus) button.focus()
+    })
+  }
+
+  initSiteMenuFallback()
+
   function syncBookLinks() {
     if (!['/library', '/reviews', '/highlights'].includes(window.location.pathname)) return
 
