@@ -600,6 +600,79 @@ test('When the ranking cannot be loaded, the popular page still opens and explai
   assert.equal(list('[data-popular-book]').length, 0)
 })
 
+test('Failed list requests tell the reader instead of doing nothing, and dialogs keep the page behind them still', async () => {
+  const failingBrowser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const context = await failingBrowser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    })
+    await context.route('https://**/*', (route) => route.abort())
+    await context.addCookies(
+      cookie.split('; ').map((entry) => {
+        const separator = entry.indexOf('=')
+        return { name: entry.slice(0, separator), value: entry.slice(separator + 1), url: service.baseUrl }
+      })
+    )
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+
+    let failMore = true
+    await page.route('**/xapi/library-more**', (route) => (failMore ? route.abort() : route.continue()))
+    await page.goto(service.baseUrl + '/library?q=테스트&status=reading&sort=title')
+    const books = page.locator('a[data-book-detail]')
+    const shownBefore = await books.count()
+    const more = page.getByRole('link', { name: '더 보기', exact: true })
+    const notice = page.locator('#library-more-control').getByRole('alert')
+    await more.click()
+    await notice.waitFor()
+    assert.equal(await notice.textContent(), '목록을 더 불러오지 못했어요. 다시 눌러 주세요.')
+    assert.equal(await books.count(), shownBefore)
+    assert.equal(new URL(page.url()).searchParams.get('limit'), null)
+
+    const failedAgain = page.waitForEvent('requestfailed')
+    await more.click()
+    await failedAgain
+    await notice.waitFor()
+    assert.equal(await page.locator('.booklog-request-error').count(), 1)
+
+    failMore = false
+    await more.click()
+    await page.waitForFunction((count) => globalThis.document.querySelectorAll('a[data-book-detail]').length > count, shownBefore)
+    assert.equal(await page.locator('.booklog-request-error').count(), 0)
+
+    await page.route('**/xapi/popular-list**', (route) => route.fulfill({ status: 500, body: 'error' }))
+    await page.goto(service.baseUrl + '/popular?tab=steady')
+    const listNotice = page.locator('#popular-list').getByRole('alert')
+    await listNotice.waitFor()
+    assert.equal(await listNotice.textContent(), '인기 도서를 불러오지 못했어요. 화면을 새로고침해 주세요.')
+    assert.equal(await page.locator('#popular-list .i-lucide-loader-circle').count(), 0)
+
+    await page.goto(service.baseUrl + '/')
+    const filterSheet = page.getByRole('dialog', { name: '도서함 필터', exact: true })
+    await page.getByRole('button', { name: '도서함 필터 열기', exact: true }).click()
+    await filterSheet.waitFor()
+    assert.deepEqual(
+      await filterSheet.evaluate((dialog) => {
+        const own = globalThis.getComputedStyle(dialog)
+        const backdrop = globalThis.getComputedStyle(dialog, '::backdrop')
+        return {
+          dialog: own.overscrollBehaviorY,
+          backdropOverflow: backdrop.overflowY,
+          backdrop: backdrop.overscrollBehaviorY,
+        }
+      }),
+      { dialog: 'contain', backdropOverflow: 'hidden', backdrop: 'contain' }
+    )
+    assert.deepEqual(errors, [])
+  } finally {
+    await failingBrowser.close()
+  }
+})
+
 test('The copy button puts the book title on the clipboard without opening the book', async () => {
   const copyBrowser = await chromium.launch({ channel: 'chrome', headless: true })
   try {

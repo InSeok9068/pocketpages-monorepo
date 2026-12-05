@@ -58,4 +58,41 @@
 
   window.addEventListener('hashchange', revealBookSection)
   revealBookSection()
+
+  // HTMX는 실패한 응답을 화면에 넣지 않아, 안내가 없으면 눌러도 아무 일이 없거나 로딩 표시가 계속 돕니다.
+  function clearRequestError(element) {
+    var next = element.nextElementSibling
+
+    if (next && next.classList.contains('booklog-request-error')) next.remove()
+  }
+
+  function showRequestError(element) {
+    var notice = document.createElement('p')
+
+    notice.className = 'booklog-request-error'
+    notice.setAttribute('role', 'alert')
+    notice.textContent = element.getAttribute('data-request-error')
+
+    // 처음 열 때 불러오는 영역은 다시 시도할 버튼이 없으므로 로딩 표시를 안내로 바꿉니다.
+    if (element.getAttribute('hx-trigger') === 'load') {
+      element.replaceChildren(notice)
+      return
+    }
+
+    clearRequestError(element)
+    element.insertAdjacentElement('afterend', notice)
+  }
+
+  document.addEventListener('htmx:beforeRequest', function (event) {
+    var element = event.detail.elt
+
+    if (element && element.hasAttribute('data-request-error')) clearRequestError(element)
+  })
+
+  document.addEventListener('htmx:afterRequest', function (event) {
+    var element = event.detail.elt
+
+    if (!element || !element.hasAttribute('data-request-error') || event.detail.successful) return
+    showRequestError(element)
+  })
 })()

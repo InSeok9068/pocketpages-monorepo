@@ -54,6 +54,29 @@
 /* Safari 17.4 미만의 ::backdrop은 :root 변수를 물려받지 못해, 테마 변수 대신 색을 직접 씁니다. */
 dialog::backdrop {
   background-color: rgba(0, 0, 0, 0.4);
+  /* 배경은 기본적으로 스크롤 영역이 아니어서, 쓸어 넘겨도 뒤 화면이 움직이지 않게 영역으로 만듭니다. */
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* 대화상자 안을 끝까지 쓸어도 뒤의 목록이 따라 스크롤되지 않게 합니다. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+/* 목록을 더 불러오지 못했을 때의 안내입니다. 가로로 놓인 버튼 아래 줄에 표시합니다. */
+div:has(> .booklog-request-error) {
+  flex-wrap: wrap;
+}
+
+.booklog-request-error {
+  flex-basis: 100%;
+  margin: 0.75rem 0 0;
+  color: #be123c;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  text-align: center;
+  word-break: keep-all;
 }
 
 /* Safari는 summary 펼침 표시를 list-style이 아닌 별도 마커로 그립니다. */

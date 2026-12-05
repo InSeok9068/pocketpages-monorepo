@@ -332,3 +332,27 @@ test('Two tabs opened together on a new book do not ask about a place that is th
   await expect(page.getByText(CONFLICT_PROMPT)).toBeHidden()
   await expect(tabB.getByText(CONFLICT_PROMPT)).toBeHidden()
 })
+
+test('Leaving the reader for another page sends the reading time on the way out', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const state = await mockServer(page.context(), { A: page })
+  const sessions = () => state.requests.filter((request) => request.path === '/api/books/save-reading-session')
+  await openReader(page)
+  await scrollReader(page, 400)
+  await page.waitForTimeout(1500)
+  await page.waitForTimeout(1500)
+  await scrollReader(page, 400)
+  // 진행률 계산이 끝날 때 한 번 저장할 수 있지만, 그 뒤 1분 자동 저장 전까지는 떠날 때만 저장됩니다.
+  const savedBeforeLeaving = sessions()
+  const secondsBeforeLeaving = Math.max(0, ...savedBeforeLeaving.map((request) => Number(request.form.durationSeconds)))
+
+  await page.goto('/library')
+  await expect.poll(() => sessions().length, { timeout: 10_000 }).toBeGreaterThan(savedBeforeLeaving.length)
+  const saved = sessions().at(-1)
+  expect(Number(saved.form.durationSeconds)).toBeGreaterThan(secondsBeforeLeaving)
+  expect(Number(saved.form.durationSeconds)).toBeGreaterThanOrEqual(2)
+  expect(saved.form.sessionId).toMatch(/^[a-z0-9]{15}$/)
+  expect(saved.form.bookId).toBe('book')
+  expect(errors).toEqual([])
+})
