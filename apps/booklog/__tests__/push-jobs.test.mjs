@@ -135,15 +135,15 @@ test('Reading reminders go once a day to readers who stopped long enough, and wa
   assert.equal(new Set(sent.map((log) => log.dedupeKey)).size, sent.length, 'each sent reminder has its own day key')
 })
 
-test('Highlight reminders prefer a quote not sent in the last week and never repeat within the day or cycle', async () => {
+test('Highlight reminders prefer quotes outside the last 14 calendar days and respect the send cycle', async () => {
   const key = 'highlight_reminder'
 
   await run('highlight')
   let current = await state()
   const attempts = attemptsFor(current, 'hluser000000001')
   assert.equal(attempts.length, 1)
-  assert.match(attempts[0].contents, /아직 보내지 않은 문구/)
-  assert.doesNotMatch(attempts[0].contents, /이틀 전에 보낸 문구/)
+  assert.match(attempts[0].contents, /14일 전에 보낸 문구/)
+  assert.doesNotMatch(attempts[0].contents, /13일 전에 보낸 문구/)
   assert.equal(logsFor(current, 'hluser000000001', key).at(-1).highlightId, 'hlquoteb0000001')
   assert.equal(attemptsFor(current, 'hluser000000002').length, 0)
   assert.equal(lastReason(current, 'hluser000000002', key), 'missing_highlight')

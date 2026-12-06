@@ -4,7 +4,7 @@ const bookTitleService = require(__hooks + '/pages/_private/book-title.js')
 
 const NOTIFICATION_KEY = 'highlight_reminder'
 const PUSH_CHANNEL = 'push'
-const RECENT_HIGHLIGHT_LOOKBACK_DAYS = 7
+const RECENT_HIGHLIGHT_LOOKBACK_DAYS = 14
 const MAX_REMINDER_CYCLE_DAYS = 90
 
 /**

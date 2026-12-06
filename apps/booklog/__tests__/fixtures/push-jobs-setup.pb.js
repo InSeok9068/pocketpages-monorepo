@@ -67,15 +67,16 @@ onBootstrap(function (event) {
     id: 'hlquotea0000001',
     user_id: 'hluser000000001',
     book_id: 'pushbook0000001',
-    quote_text: '이틀 전에 보낸 문구',
+    quote_text: '13일 전에 보낸 문구',
   })
   save('book_highlights', {
     id: 'hlquoteb0000001',
     user_id: 'hluser000000001',
     book_id: 'pushbook0000001',
-    quote_text: '아직 보내지 않은 문구',
+    quote_text: '14일 전에 보낸 문구',
   })
-  sentLog('hluser000000001', 'highlight_reminder', 2, { highlight_id: 'hlquotea0000001' })
+  sentLog('hluser000000001', 'highlight_reminder', 13, { highlight_id: 'hlquotea0000001' })
+  sentLog('hluser000000001', 'highlight_reminder', 14, { highlight_id: 'hlquoteb0000001' })
   reader('hluser000000002', { push_enabled: true, highlight_push_cycle: 1 })
   reader('hluser000000003', { push_enabled: true, highlight_push_cycle: 3 })
   save('book_highlights', {
