@@ -565,6 +565,22 @@ test('Audio much shorter than its text is regenerated once and then split into t
   assert.deepEqual([normal.fields.status, normal.fields.error_message], ['ready', ''])
   const shortText = generateWithProviderResult(audioFor(20), { input_text: '가'.repeat(200) })
   assert.equal(shortText.fields.status, 'ready', 'very short text is not checked')
+  const titleOnly = generateWithProviderResult(audioFor(2.7), { input_text: '가'.repeat(200) })
+  assert.equal(titleOnly.fields.status, 'failed', 'short text read as a title alone is regenerated')
+  assert.match(titleOnly.fields.error_message, /짧게 생성되어\(초당 74\.\d자\) 다시 만듭니다/)
+  const titleOnlyAgain = generateWithProviderResult(audioFor(2.7), { input_text: '가'.repeat(200), attempt_count: 1 })
+  assert.equal(titleOnlyAgain.fields.status, 'ready')
+  assert.match(titleOnlyAgain.fields.error_message, /짧게 생성됐습니다.*재생성해 주세요/)
+  const english = 'Paperback edition, New American Library, New York, 1984. '.repeat(8)
+  const englishLetters = english.replace(/\s+/g, '').length
+  const englishRead = generateWithProviderResult(audioFor(englishLetters / 9), { input_text: english })
+  assert.deepEqual(
+    [englishRead.fields.status, englishRead.fields.error_message],
+    ['ready', ''],
+    'English read at its normal pace is not mistaken for skipped Korean narration'
+  )
+  const englishEmpty = generateWithProviderResult(audioFor(englishLetters / 40), { input_text: english })
+  assert.equal(englishEmpty.fields.status, 'failed', 'English audio that is nearly empty is still caught')
 })
 
 test('Audio much longer than its text is regenerated once and then split into two parts', () => {

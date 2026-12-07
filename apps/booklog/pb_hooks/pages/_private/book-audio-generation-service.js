@@ -7,6 +7,8 @@ const MIN_REGENERATE_SPLIT_CHARS = 80
 const RATE_CHECK_MIN_CHARS = 250
 const MAX_CHARS_PER_SECOND = 6.5
 const MIN_CHARS_PER_SECOND = 3.5
+const EXTREME_CHARS_PER_SECOND = 15
+const RATE_CHECK_MIN_HANGUL_RATIO = 0.5
 const RATE_RETRY_LIMIT = 1
 const RATE_REVIEW_PREFIX = /^음성이 원문보다 (짧게|길게) 생성됐습니다/
 const BLOCKED_MAX_ATTEMPTS = 2
@@ -221,10 +223,13 @@ function generateClaimedChunk(app, apiKey, chunkId, claimedAt) {
     if (!result.audio) throw new Error('음성을 받지 못했습니다.')
     const audio = decodeMp3(result.audio.data, result.audio.mimeType)
     const inputText = String(chunk.get('input_text'))
-    const rate = inputText.replace(/\s+/g, '').length / Math.max(audio.durationSeconds, 1)
+    const letterCount = inputText.replace(/\s+/g, '').length
+    const hangulCount = (inputText.match(/[가-힣]/g) || []).length
+    const rate = letterCount / Math.max(audio.durationSeconds, 1)
     // 실측 정상 낭독은 공백 제외 초당 4.2~5.8자입니다. 문장을 건너뛴 음성은 6.5자를 넘었고, 문단을 되풀이한 음성은 2.8자까지 떨어졌습니다.
-    const checked = inputText.length >= RATE_CHECK_MIN_CHARS
-    const short = checked && rate > MAX_CHARS_PER_SECOND
+    // 영문은 정상 낭독도 초당 8~10자라 한글 위주 구간만 이 기준으로 보고, 짧거나 영문인 구간은 제목만 읽은 음성처럼 극단적인 경우만 잡습니다.
+    const checked = inputText.length >= RATE_CHECK_MIN_CHARS && hangulCount >= letterCount * RATE_CHECK_MIN_HANGUL_RATIO
+    const short = checked ? rate > MAX_CHARS_PER_SECOND : rate > EXTREME_CHARS_PER_SECOND
     const long = checked && rate < MIN_CHARS_PER_SECOND
     const rateLabel = '초당 ' + rate.toFixed(1) + '자'
     if ((short || long) && Number(chunk.get('attempt_count') || 0) < RATE_RETRY_LIMIT) {
