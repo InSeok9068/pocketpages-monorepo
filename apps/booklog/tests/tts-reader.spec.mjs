@@ -725,6 +725,163 @@ test('Playback stays shown as playing across part and chunk boundaries, and a pa
   expect(errors).toEqual([])
 })
 
+// 417바이트 무음 MP3 프레임(MPEG-1 Layer III, 128kbps, 44.1kHz)을 이어 붙여, Android처럼 MediaSource로 이어 재생하는 경로를 탑니다.
+const silentMp3Frame = Buffer.alloc(417)
+silentMp3Frame.set([0xff, 0xfb, 0x90, 0x64])
+const silentMp3 = (seconds) =>
+  Buffer.concat(Array.from({ length: Math.ceil((seconds * 44100) / 1152) }, () => silentMp3Frame))
+
+// 스트림이 첫 음성을 붙이기 전에 누른 일시 정지가 holdPaused에 남아, 한참 뒤 기기 음성 조각에서 혼자 멈췄습니다.
+test('Streamed audio keeps a pause pressed before the first sound, then plays on across chunks and into a device-voice part', async ({
+  page,
+}) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    const record = { spoken: [] }
+    window.__speech = record
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speaking: false,
+        paused: false,
+        pending: false,
+        getVoices: () => [],
+        speak: (utterance) => record.spoken.push(utterance.text),
+        cancel: () => {},
+        pause: () => {},
+        resume: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    })
+    window.SpeechSynthesisUtterance = function (text) {
+      this.text = text
+    }
+    // 첫 음성을 스트림에 붙이는 순간을 붙잡아, 그 사이에 누른 조작을 확인합니다.
+    const append = window.SourceBuffer.prototype.appendBuffer
+    window.__appends = { count: 0, held: [], hold: false }
+    window.SourceBuffer.prototype.appendBuffer = function (data) {
+      window.__appends.count += 1
+      if (window.__appends.hold) {
+        window.__appends.held.push(() => append.call(this, data))
+        return
+      }
+      return append.call(this, data)
+    }
+    window.__releaseAppends = () => {
+      window.__appends.hold = false
+      window.__appends.held.splice(0).forEach((run) => run())
+    }
+  })
+  const chunks = [
+    { chunkId: 'chunk0000000000', parts: [{ text: '첫 구간', durationSeconds: 2 }] },
+    {
+      chunkId: 'chunk0000000001',
+      parts: [
+        { text: '둘째 구간', durationSeconds: 2 },
+        { text: '아직 만들지 못한 문장입니다.', durationSeconds: 2, ready: false },
+      ],
+    },
+  ]
+  const mp3 = silentMp3(2)
+  const body = renderReader(true)
+  await page.route(
+    (url) => url.protocol === 'http:' || url.protocol === 'https:',
+    async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname.startsWith('/assets/')) {
+        return route.fulfill({ path: fileURLToPath(new URL(url.pathname.slice(1), pagesRoot)) })
+      }
+      if (url.pathname === '/test.epub')
+        return route.fulfill({ body: Buffer.from(epub), contentType: 'application/epub+zip' })
+      if (url.pathname === '/api/books/audio-chunk') {
+        const chunk = chunks[Number(url.searchParams.get('chunkIndex'))]
+        return route.fulfill({ json: audioChunkPayload({ ...chunk, chunkCount: 2, timeline: [2, 4] }) })
+      }
+      if (url.pathname === '/xapi/books/audio-file') return route.fulfill({ body: mp3, contentType: 'audio/mpeg' })
+      if (url.pathname === '/api/books/audio-progress') {
+        if (route.request().method() === 'POST') {
+          const inputError = audioProgressInputError(await readForm(route))
+          return inputError ? badRequest(route, inputError) : route.fulfill({ json: { ok: true } })
+        }
+        return route.fulfill({ json: audioProgressPayload(null, [2, 4]) })
+      }
+      if (url.pathname === '/api/books/list-bookmarks') return route.fulfill({ json: listBookmarksPayload([]) })
+      if (url.pathname === '/api/books/list-highlights') {
+        return route.fulfill({ json: listHighlightsPayload([], await readForm(route)) })
+      }
+      if (url.pathname.startsWith('/api/')) return fulfillReaderApiDefault(route)
+      return route.fulfill({ contentType: 'text/html', body: readerHtml(body) })
+    }
+  )
+  await page.goto('/books/book/read')
+  test.skip(
+    !(await page.evaluate(() => !!window.MediaSource && window.MediaSource.isTypeSupported('audio/mpeg'))),
+    'This browser cannot stream MP3 through MediaSource.'
+  )
+  const player = page.locator('#reader-cloud-audio')
+  const state = () =>
+    page.evaluate(() => {
+      const data = window.Alpine.$data(document.querySelector('section[x-data]'))
+      return {
+        active: data.cloudAudioActive,
+        busy: data.cloudAudioBusy,
+        deviceVoice: data.cloudAudioDeviceVoice,
+        detail: data.cloudAudioDetail,
+        spoken: window.__speech.spoken.slice(),
+      }
+    })
+  const pause = page.getByRole('button', { name: '일시 정지', exact: true })
+  const play = page.getByRole('button', { name: '재생', exact: true })
+
+  await openReadAloudPanel(page)
+  await page.evaluate(() => {
+    window.__appends.hold = true
+  })
+  await page.getByRole('button', { name: '이어 듣기', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => window.__appends.held.length), 'the stream waits for its first sound').toBe(1)
+  expect((await state()).busy).toBe(true)
+
+  // 시작을 기다리는 동안 재생 → 일시 정지를 차례로 눌러, 마지막 선택인 일시 정지가 남는지 봅니다.
+  await play.click()
+  await expect(pause).toBeVisible()
+  await pause.click()
+  await expect(play).toBeVisible()
+
+  await page.evaluate(() => window.__releaseAppends())
+  await expect.poll(async () => (await state()).busy).toBe(false)
+  await page.waitForTimeout(500)
+  expect(await player.evaluate((audio) => audio.paused), 'the pause pressed before the first sound is kept').toBe(true)
+  expect((await state()).active).toBe(false)
+
+  await play.click()
+  await expect.poll(() => player.evaluate((audio) => !audio.paused)).toBe(true)
+  await expect.poll(async () => (await state()).active).toBe(true)
+  await page.evaluate(() => {
+    window.__activeChanges = []
+    window.Alpine.$data(document.querySelector('section[x-data]')).$watch('cloudAudioActive', (value) => {
+      window.__activeChanges.push(value)
+    })
+  })
+
+  await expect
+    .poll(async () => (await state()).detail, { timeout: 10_000, message: 'the stream moves into the next chunk' })
+    .toContain('2 / 2 구간')
+  await expect
+    .poll(async () => (await state()).spoken, {
+      timeout: 10_000,
+      message: 'after the streamed sound ends, the device voice reads the part that has no AI audio yet',
+    })
+    .toEqual(['아직 만들지 못한 문장입니다.'])
+  const current = await state()
+  expect(current.active).toBe(true)
+  expect(current.deviceVoice).toBe(true)
+  expect(await page.evaluate(() => window.__activeChanges), 'playing on never showed a pause').toEqual([])
+  expect(await page.evaluate(() => window.__appends.count), 'both chunks were streamed').toBeGreaterThanOrEqual(2)
+  expect(errors).toEqual([])
+})
+
 test('Listening follow pauses while the reader scrolls and resumes only near the spoken paragraph', async ({
   page,
 }) => {
