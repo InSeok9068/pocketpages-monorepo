@@ -947,8 +947,9 @@ window.booklogAudio = (function () {
     // 불러오는 중에는 플레이어에 남은 이전 음성을 건드리지 않고, 구간이 준비되면 멈춘 채 둘지만 기억합니다.
     if (session.state.cloudAudioBusy) {
       var resume = !session.state.cloudAudioActive
-      session.holdPaused = !resume
+      // 스트림이 첫 음성을 붙이는 중이면 playPart가 이미 holdPaused를 읽었으므로, 남겨 두면 다음 조각에서 엉뚱하게 멈춥니다.
       if (session.stream && !session.stream.started) session.stream.hold = !resume
+      else session.holdPaused = !resume
       session.state.cloudAudioActive = resume
       setMediaPlaybackState(resume ? 'playing' : 'paused')
       return true
