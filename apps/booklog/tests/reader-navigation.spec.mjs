@@ -807,7 +807,9 @@ test('Scroll diagnostics record the listening follow moving the page', async ({ 
   await page.waitForTimeout(1000)
   await page.evaluate(() => {
     window.booklogAudio.currentAnchor = () => window.__listening
-    window.Alpine.$data(document.querySelector('section[x-data]')).cloudAudioSession = true
+    const component = window.Alpine.$data(document.querySelector('section[x-data]'))
+    component.cloudAudioSession = true
+    component.cloudAudioActive = true
     window.__listening = { sectionIndex: 0, text: '문단 40번째 이야기입니다.' }
   })
   await expect

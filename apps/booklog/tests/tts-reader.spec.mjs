@@ -651,7 +651,9 @@ test('Listening follow pauses while the reader scrolls and resumes only near the
     window.__followTexts = texts
     window.__anchor = null
     window.booklogAudio.currentAnchor = () => window.__anchor
-    window.Alpine.$data(document.querySelector('section[x-data]')).cloudAudioSession = true
+    const component = window.Alpine.$data(document.querySelector('section[x-data]'))
+    component.cloudAudioSession = true
+    component.cloudAudioActive = true
   }, paragraphs)
   const speak = (index) =>
     page.evaluate((value) => {

@@ -2866,11 +2866,20 @@ window.booklogReaderLogic = (function () {
   }
 
   function handleListeningChange(component) {
-    if (!listeningFollowTimerId && (component.cloudAudioActive || component.readAloudPlaying)) {
+    var listening = component.cloudAudioActive || component.readAloudPlaying
+
+    // 재생과 정지를 자주 오가므로 처음 들을 때 한 번만 켜고 유지합니다. 정지 뒤에는 강조 정리 말고 하는 일이 없습니다.
+    if (!listeningFollowTimerId && listening) {
       listeningFollowTimerId = window.setInterval(function tickListeningFollow() {
         followListeningPosition()
         revealDeferredFollow(activeReadAloudHighlight)
       }, LISTEN_FOLLOW_INTERVAL_MS)
+    }
+
+    // 멈춘 뒤 혼자 읽는 화면을 미뤄 둔 따라가기가 뒤늦게 옮기지 않게 합니다.
+    if (!listening) {
+      listeningFollow.deferred = false
+      if (activeReadAloudHighlight) activeReadAloudHighlight.deferred = false
     }
     markReadingSessionActivity(component)
 
