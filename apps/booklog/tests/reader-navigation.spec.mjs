@@ -37,25 +37,26 @@ const epub = zipSync({
   ),
 })
 
-const renderReaderBody = (aiAudioAvailable, showAudioDetail = false) => render(
-  readFileSync(new URL('(reader)/books/[bookId]/read.ejs', pagesRoot), 'utf8').replace(
-    /<script server>[\s\S]*?<\/script>/,
-    ''
-  ),
-  {
-    asset: (path) => path,
-    env: () => '',
-    bookId: 'book',
-    bookFileId: 'file',
-    userId: 'nav-user',
-    bookFileHash: 'nav-hash',
-    epubReaderUrl: '/test.epub',
-    initialShelfStatus: 'finished',
-    aiAudioAvailable,
-    bookTitle: '이동 테스트',
-    showAudioDetail,
-  }
-)
+const renderReaderBody = (aiAudioAvailable, showAudioDetail = false) =>
+  render(
+    readFileSync(new URL('(reader)/books/[bookId]/read.ejs', pagesRoot), 'utf8').replace(
+      /<script server>[\s\S]*?<\/script>/,
+      ''
+    ),
+    {
+      asset: (path) => path,
+      env: () => '',
+      bookId: 'book',
+      bookFileId: 'file',
+      userId: 'nav-user',
+      bookFileHash: 'nav-hash',
+      epubReaderUrl: '/test.epub',
+      initialShelfStatus: 'finished',
+      aiAudioAvailable,
+      bookTitle: '이동 테스트',
+      showAudioDetail,
+    }
+  )
 const readerBody = renderReaderBody(false)
 
 function html(body) {
@@ -127,7 +128,10 @@ async function mockSite(page, options) {
       if (url.pathname === '/books/book') {
         requests.detail += 1
         if (options && options.cancelDetailNavigation) return route.fulfill({ status: 204 })
-        return route.fulfill({ contentType: 'text/html', body: html('<h1>책 상세</h1><a href="/books/book/read">읽기</a>') })
+        return route.fulfill({
+          contentType: 'text/html',
+          body: html('<h1>책 상세</h1><a href="/books/book/read">읽기</a>'),
+        })
       }
       return route.fulfill({
         contentType: 'text/html',
@@ -267,9 +271,9 @@ test('A saved position missing from this file does not block saving the new posi
   expect(requests.saveForms[0].baseLocator, 'the first save replaces the position this file does not have').toBe(
     'chapter-from-another-file.xhtml'
   )
-  expect(
-    await page.evaluate(() => window.Alpine.$data(document.querySelector('section[x-data]')).errorMessage)
-  ).toBe('')
+  expect(await page.evaluate(() => window.Alpine.$data(document.querySelector('section[x-data]')).errorMessage)).toBe(
+    ''
+  )
 })
 
 test('A save rejected because another device moved on asks before overwriting', async ({ page }) => {
@@ -302,7 +306,10 @@ test('Leaving after another device moved on skips the stale save without asking'
 test('A saved position near the end of a short chapter is restored to the top of the screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const paragraphs = (chapter, count) =>
-    Array.from({ length: count }, (_, index) => '<p>' + chapter + ' 문단 ' + (index + 1) + ' 짧은 챕터의 끝부분까지 이어지는 본문입니다.</p>').join('')
+    Array.from(
+      { length: count },
+      (_, index) => '<p>' + chapter + ' 문단 ' + (index + 1) + ' 짧은 챕터의 끝부분까지 이어지는 본문입니다.</p>'
+    ).join('')
   const shortChapters = zipSync({
     'mimetype': strToU8('application/epub+zip'),
     'META-INF/container.xml': strToU8(
@@ -311,9 +318,21 @@ test('A saved position near the end of a short chapter is restored to the top of
     'book.opf': strToU8(
       '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">short-chapters</dc:identifier><dc:title>짧은 챕터</dc:title></metadata><manifest><item id="zero" href="zero.xhtml" media-type="application/xhtml+xml"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="zero"/><itemref idref="one"/><itemref idref="two"/></spine></package>'
     ),
-    'zero.xhtml': strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + paragraphs('서문', 200) + '</body></html>'),
-    'one.xhtml': strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + paragraphs('첫째', 30) + '</body></html>'),
-    'two.xhtml': strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + paragraphs('둘째', 30) + '</body></html>'),
+    'zero.xhtml': strToU8(
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>'
+        + paragraphs('서문', 200)
+        + '</body></html>'
+    ),
+    'one.xhtml': strToU8(
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>'
+        + paragraphs('첫째', 30)
+        + '</body></html>'
+    ),
+    'two.xhtml': strToU8(
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>'
+        + paragraphs('둘째', 30)
+        + '</body></html>'
+    ),
   })
   await mockSite(page, { epub: shortChapters, savedLocator: 'epubcfi(/6/4!/4/56/1:0)' })
   await page.goto('/books/book/read')
@@ -334,7 +353,8 @@ test('A saved position near the end of a short chapter is restored to the top of
 
 test('Leaving with only the bottom of a picture page above the text saves the text position', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const xhtml = (body) => strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
+  const xhtml = (body) =>
+    strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
   const pictureBook = zipSync({
     'mimetype': strToU8('application/epub+zip'),
     'META-INF/container.xml': strToU8(
@@ -353,7 +373,9 @@ test('Leaving with only the bottom of a picture page above the text saves the te
   await page.waitForTimeout(1000)
   await page.evaluate(() => {
     const scroller = [...document.querySelectorAll('#epub-reader, #epub-reader *')].find(
-      (element) => element.scrollHeight > element.clientHeight + 10 && /auto|scroll/.test(window.getComputedStyle(element).overflowY)
+      (element) =>
+        element.scrollHeight > element.clientHeight + 10
+        && /auto|scroll/.test(window.getComputedStyle(element).overflowY)
     )
     scroller.scrollTop -= 100
   })
@@ -393,10 +415,18 @@ for (const { label, sentences } of [
 ]) {
   test(`Reopening after saving on the last line of a ${label} paragraph returns within a line`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    const xhtml = (body) => strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
+    const xhtml = (body) =>
+      strToU8(
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>'
+      )
     const paragraph = (index) =>
-      '<p id="p' + index + '">'
-      + Array.from({ length: sentences }, (_, sentence) => '문단 ' + index + '의 ' + (sentence + 1) + '번째 문장입니다.').join(' ')
+      '<p id="p'
+      + index
+      + '">'
+      + Array.from(
+        { length: sentences },
+        (_, sentence) => '문단 ' + index + '의 ' + (sentence + 1) + '번째 문장입니다.'
+      ).join(' ')
       + '</p>'
     const book = zipSync({
       'mimetype': strToU8('application/epub+zip'),
@@ -417,7 +447,9 @@ for (const { label, sentences } of [
     const placeOnLastLine = () =>
       page.evaluate(() => {
         const container = document.querySelector('#epub-reader .epub-container')
-        const view = [...container.querySelectorAll('iframe')].find((frame) => frame.contentDocument.getElementById('p8'))
+        const view = [...container.querySelectorAll('iframe')].find((frame) =>
+          frame.contentDocument.getElementById('p8')
+        )
         const target = view.contentDocument.getElementById('p8')
         const lineHeight = parseFloat(view.contentWindow.getComputedStyle(target).lineHeight) || 24
         const bottom = view.getBoundingClientRect().top + target.getBoundingClientRect().bottom
@@ -427,9 +459,15 @@ for (const { label, sentences } of [
     const paragraphTop = () =>
       page.evaluate(() => {
         const container = document.querySelector('#epub-reader .epub-container')
-        const view = [...container.querySelectorAll('iframe')].find((frame) => frame.contentDocument.getElementById('p8'))
+        const view = [...container.querySelectorAll('iframe')].find((frame) =>
+          frame.contentDocument.getElementById('p8')
+        )
         if (!view) return null
-        return view.getBoundingClientRect().top + view.contentDocument.getElementById('p8').getBoundingClientRect().top - container.getBoundingClientRect().top
+        return (
+          view.getBoundingClientRect().top
+          + view.contentDocument.getElementById('p8').getBoundingClientRect().top
+          - container.getBoundingClientRect().top
+        )
       })
 
     const lineHeight = await placeOnLastLine()
@@ -439,9 +477,10 @@ for (const { label, sentences } of [
     const saves = requests.savedLocators.length
     await page.evaluate(() => window.Alpine.$data(document.querySelector('section[x-data]')).saveCurrentPosition())
     await expect.poll(() => requests.savedLocators.length).toBeGreaterThan(saves)
-    expect(requests.savedLocators.at(-1), 'the saved place is on the visible line, not the paragraph start').not.toMatch(
-      /\/1:0\)$/
-    )
+    expect(
+      requests.savedLocators.at(-1),
+      'the saved place is on the visible line, not the paragraph start'
+    ).not.toMatch(/\/1:0\)$/)
 
     await page.reload()
     await waitForReader(page)
@@ -452,9 +491,12 @@ for (const { label, sentences } of [
   })
 }
 
-test('AI audio from the reading position starts at the first sentence on screen, not the paragraph start', async ({ page }) => {
+test('AI audio from the reading position starts at the first sentence on screen, not the paragraph start', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const xhtml = (body) => strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
+  const xhtml = (body) =>
+    strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
   const sentences = Array.from({ length: 400 }, (_, index) => '문장 ' + (index + 1) + '입니다.').join(' ')
   const longParagraphBook = zipSync({
     'mimetype': strToU8('application/epub+zip'),
@@ -481,12 +523,16 @@ test('AI audio from the reading position starts at the first sentence on screen,
   expect(sentence, anchor).toBeLessThan(300)
 })
 
-test('Footnote number links are left out of the reading position text, like the AI narration text', async ({ page }) => {
+test('Footnote number links are left out of the reading position text, like the AI narration text', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const xhtml = (body) => strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
+  const xhtml = (body) =>
+    strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
   const sentences = Array.from(
     { length: 400 },
-    (_, index) => '문장 ' + (index + 1) + '입니다.<sup><a href="notes.xhtml#n' + (index + 1) + '">' + (index + 1) + '</a></sup> '
+    (_, index) =>
+      '문장 ' + (index + 1) + '입니다.<sup><a href="notes.xhtml#n' + (index + 1) + '">' + (index + 1) + '</a></sup> '
   ).join('')
   const footnoteBook = zipSync({
     'mimetype': strToU8('application/epub+zip'),
@@ -573,9 +619,12 @@ test('Tapping a footnote number shows the note in a sheet without leaving the re
   expect(requests.savedLocators.at(-1)).toMatch(/^epubcfi\(\/6\/2!/)
 })
 
-test('AI audio highlights the paragraph being read and follows it only while the reader is watching it', async ({ page }) => {
+test('AI audio highlights the paragraph being read and follows it only while the reader is watching it', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const xhtml = (body) => strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
+  const xhtml = (body) =>
+    strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
   const paragraphs = Array.from(
     { length: 60 },
     (_, index) => '<p>문단 ' + (index + 1) + '번째 이야기입니다. 듣는 위치를 화면에서 따라가는지 확인합니다.</p>'
@@ -590,6 +639,14 @@ test('AI audio highlights the paragraph being read and follows it only while the
     ),
     'body.xhtml': xhtml(paragraphs),
   })
+  await page.addInitScript(() => {
+    const setInterval = window.setInterval.bind(window)
+    window.followTimers = []
+    window.setInterval = (callback, delay, ...args) => {
+      if (callback.name === 'tickListeningFollow') window.followTimers.push(delay)
+      return setInterval(callback, delay, ...args)
+    }
+  })
   await mockSite(page, { epub: followBook, aiAudio: true })
   await page.goto('/books/book/read')
   await waitForReader(page)
@@ -598,14 +655,29 @@ test('AI audio highlights the paragraph being read and follows it only while the
     window.booklogAudio.currentAnchor = () => window.__listening
     window.Alpine.$data(document.querySelector('section[x-data]')).cloudAudioSession = true
   })
+  const followTimers = () => page.evaluate(() => window.followTimers)
+  expect(await followTimers()).toEqual([])
+  const setPlaying = (playing) =>
+    page.evaluate((value) => {
+      window.Alpine.$data(document.querySelector('section[x-data]')).cloudAudioActive = value
+    }, playing)
+  await setPlaying(true)
+  await expect.poll(followTimers).toEqual([1000])
+  await setPlaying(false)
+  await setPlaying(true)
   const listen = (number) =>
-    page.evaluate((text) => {
-      window.__listening = { sectionIndex: 0, text }
-    }, '문단 ' + number + '번째 이야기입니다.')
+    page.evaluate(
+      (text) => {
+        window.__listening = { sectionIndex: 0, text }
+      },
+      '문단 ' + number + '번째 이야기입니다.'
+    )
   const state = () =>
     page.evaluate(() => {
       const scroller = [...document.querySelectorAll('#epub-reader, #epub-reader *')].find(
-        (element) => element.scrollHeight > element.clientHeight + 10 && /auto|scroll/.test(window.getComputedStyle(element).overflowY)
+        (element) =>
+          element.scrollHeight > element.clientHeight + 10
+          && /auto|scroll/.test(window.getComputedStyle(element).overflowY)
       )
       const frame = document.querySelector('#epub-reader iframe')
       const active = frame.contentDocument.querySelector('.booklog-listen-active')
@@ -627,11 +699,15 @@ test('AI audio highlights the paragraph being read and follows it only while the
 
   await listen(40)
   await expect.poll(async () => (await state()).text).toBe('문단 40번째 이야기입니다')
-  await expect.poll(async () => (await state()).onScreen, 'the page follows a paragraph that left the screen').toBe(true)
+  await expect
+    .poll(async () => (await state()).onScreen, 'the page follows a paragraph that left the screen')
+    .toBe(true)
 
   await page.evaluate(() => {
     const scroller = [...document.querySelectorAll('#epub-reader, #epub-reader *')].find(
-      (element) => element.scrollHeight > element.clientHeight + 10 && /auto|scroll/.test(window.getComputedStyle(element).overflowY)
+      (element) =>
+        element.scrollHeight > element.clientHeight + 10
+        && /auto|scroll/.test(window.getComputedStyle(element).overflowY)
     )
     scroller.scrollTop = 0
   })
@@ -662,11 +738,15 @@ test('AI audio highlights the paragraph being read and follows it only while the
     window.Alpine.$data(document.querySelector('section[x-data]')).cloudAudioSession = false
   })
   await expect.poll(async () => (await state()).text, 'stopping clears the highlight').toBe('')
+  expect(await followTimers()).toEqual([1000])
 })
 
-test('Restoring near the end of the last chapter does not wait for a chapter that will never load', async ({ page }) => {
+test('Restoring near the end of the last chapter does not wait for a chapter that will never load', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const xhtml = (body) => strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
+  const xhtml = (body) =>
+    strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
   const lastChapterBook = zipSync({
     'mimetype': strToU8('application/epub+zip'),
     'META-INF/container.xml': strToU8(

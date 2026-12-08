@@ -52,6 +52,7 @@ window.booklogReaderLogic = (function () {
   var FOLLOW_BOTTOM_MARGIN_PX = 180
   var FOLLOW_TARGET_TOP_RATIO = 0.12
   var LISTEN_FOLLOW_INTERVAL_MS = 1000
+  var listeningFollowTimerId = 0
   var FOLLOW_PAUSE_AFTER_SCROLL_MS = 30000
   var SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']
   var lastUserScrollAt = 0
@@ -2865,6 +2866,12 @@ window.booklogReaderLogic = (function () {
   }
 
   function handleListeningChange(component) {
+    if (!listeningFollowTimerId && (component.cloudAudioActive || component.readAloudPlaying)) {
+      listeningFollowTimerId = window.setInterval(function tickListeningFollow() {
+        followListeningPosition()
+        revealDeferredFollow(activeReadAloudHighlight)
+      }, LISTEN_FOLLOW_INTERVAL_MS)
+    }
     markReadingSessionActivity(component)
 
     // 잠금 화면에서 멈추면 다시 화면을 켜지 않을 수 있어, 들은 시간을 바로 남깁니다.
@@ -6108,10 +6115,7 @@ window.booklogReaderLogic = (function () {
 
     activeComponent = component
     bindUserScrollTracking(document)
-    window.setInterval(function () {
-      followListeningPosition()
-      revealDeferredFollow(activeReadAloudHighlight)
-    }, LISTEN_FOLLOW_INTERVAL_MS)
+
     syncReaderFontSizeState(component, readStoredReaderFontSizePercent())
     syncReaderSettingsState(component, readStoredReaderSettings())
     // 새로고침하면 지금 항목이 이미 보호 항목이라, 또 쌓으면 뒤로가기마다 리더가 다시 열립니다.
