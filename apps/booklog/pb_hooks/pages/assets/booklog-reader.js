@@ -1451,8 +1451,12 @@ window.booklogReaderLogic = (function () {
   }
 
   // 스크롤이 멈춘 뒤에는 듣는 문단이 아직 화면에 걸쳐 있을 때만 다시 맞추고, 멀리 벗어났으면 그 자리에 둡니다.
+  // 일시 정지 중에는 혼자 읽는 화면을 옮기지 않고, 다시 들을 때 맞춥니다. 조각 경계의 짧은 pause는 1초 틱에 거의 걸리지 않습니다.
   function revealDeferredFollow(holder, targetTopRatio) {
-    if (!holder || !holder.deferred || !holder.node || isFollowPaused()) return
+    var component = activeComponent
+    var listening = !!component && !!(component.cloudAudioActive || component.readAloudPlaying)
+
+    if (!holder || !holder.deferred || !holder.node || !listening || isFollowPaused()) return
     holder.deferred = false
     revealFollowedNode(holder.node, isNodeOnScreen(holder.node), targetTopRatio)
   }
@@ -2866,20 +2870,12 @@ window.booklogReaderLogic = (function () {
   }
 
   function handleListeningChange(component) {
-    var listening = component.cloudAudioActive || component.readAloudPlaying
-
     // 재생과 정지를 자주 오가므로 처음 들을 때 한 번만 켜고 유지합니다. 정지 뒤에는 강조 정리 말고 하는 일이 없습니다.
-    if (!listeningFollowTimerId && listening) {
+    if (!listeningFollowTimerId && (component.cloudAudioActive || component.readAloudPlaying)) {
       listeningFollowTimerId = window.setInterval(function tickListeningFollow() {
         followListeningPosition()
         revealDeferredFollow(activeReadAloudHighlight)
       }, LISTEN_FOLLOW_INTERVAL_MS)
-    }
-
-    // 멈춘 뒤 혼자 읽는 화면을 미뤄 둔 따라가기가 뒤늦게 옮기지 않게 합니다.
-    if (!listening) {
-      listeningFollow.deferred = false
-      if (activeReadAloudHighlight) activeReadAloudHighlight.deferred = false
     }
     markReadingSessionActivity(component)
 
