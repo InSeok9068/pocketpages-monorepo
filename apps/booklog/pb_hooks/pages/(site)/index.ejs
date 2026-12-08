@@ -657,7 +657,7 @@
     x-effect="filterOpen ? $el.open || $el.showModal() : $el.open && $el.close()"
     x-on:close="filterOpen = false"
     aria-labelledby="shelf-filter-title"
-    class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden border-none bg-transparent p-0 backdrop:bg-stone-950/42">
+    class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden border-none bg-transparent p-0">
     <div
       x-on:click="if ($event.target === $event.currentTarget) filterOpen = false"
       class="box-border flex h-full items-end justify-center px-0 pt-0 sm:items-center sm:px-6 sm:py-6">
@@ -743,7 +743,7 @@
     x-on:close="uploadOpen = false"
     x-on:cancel="if (uploading) $event.preventDefault()"
     aria-labelledby="epub-upload-title"
-    class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden border-none bg-transparent p-0 backdrop:bg-stone-950/42">
+    class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden border-none bg-transparent p-0">
     <div
       x-on:click="if ($event.target === $event.currentTarget && !uploading) uploadOpen = false"
       class="box-border flex h-full items-end justify-center px-0 pt-0 sm:items-center sm:px-6 sm:py-6">

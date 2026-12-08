@@ -741,6 +741,67 @@ test('AI audio highlights the paragraph being read and follows it only while the
   expect(await followTimers()).toEqual([1000])
 })
 
+// 멀리 스크롤하면 챕터 화면이 내려졌다가 돌아올 때 새로 그려져, 같은 문장을 듣는 동안 강조가 비어 있었습니다.
+test('AI audio highlight comes back on a redrawn chapter without moving the page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const xhtml = (body) =>
+    strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>' + body + '</body></html>')
+  const paragraphs = Array.from(
+    { length: 60 },
+    (_, index) => '<p>문단 ' + (index + 1) + '번째 이야기입니다. 듣는 위치를 화면에서 따라가는지 확인합니다.</p>'
+  ).join('')
+  const followBook = zipSync({
+    'mimetype': strToU8('application/epub+zip'),
+    'META-INF/container.xml': strToU8(
+      '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+    ),
+    'book.opf': strToU8(
+      '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">redraw</dc:identifier><dc:title>다시 그리기</dc:title></metadata><manifest><item id="body" href="body.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="body"/></spine></package>'
+    ),
+    'body.xhtml': xhtml(paragraphs),
+  })
+  await mockSite(page, { epub: followBook, aiAudio: true })
+  await page.goto('/books/book/read')
+  await waitForReader(page)
+  await page.waitForTimeout(1000)
+  await page.evaluate(() => {
+    window.booklogAudio.currentAnchor = () => ({ sectionIndex: 0, text: '문단 3번째 이야기입니다.' })
+    const component = window.Alpine.$data(document.querySelector('section[x-data]'))
+    component.cloudAudioSession = true
+    component.cloudAudioActive = true
+  })
+  const state = () =>
+    page.evaluate(() => {
+      const scroller = [...document.querySelectorAll('#epub-reader, #epub-reader *')].find(
+        (element) =>
+          element.scrollHeight > element.clientHeight + 10
+          && /auto|scroll/.test(window.getComputedStyle(element).overflowY)
+      )
+      const active = document.querySelector('#epub-reader iframe').contentDocument.querySelector('.booklog-listen-active')
+      return { text: active ? active.textContent.split('.')[0] : '', scrollTop: Math.round(scroller.scrollTop) }
+    })
+
+  await expect.poll(async () => (await state()).text).toBe('문단 3번째 이야기입니다')
+  const before = await state()
+
+  // epub.js가 챕터를 다시 그린 것처럼 본문 문단을 새 노드로 바꾸고 강조도 지웁니다.
+  await page.evaluate(() => {
+    const doc = document.querySelector('#epub-reader iframe').contentDocument
+    for (const paragraph of [...doc.body.children]) {
+      const copy = paragraph.cloneNode(true)
+      copy.classList.remove('booklog-listen-active')
+      paragraph.replaceWith(copy)
+    }
+  })
+  expect((await state()).text).toBe('')
+
+  await expect
+    .poll(async () => (await state()).text, { timeout: 3000, message: 'the same sentence is highlighted again' })
+    .toBe('문단 3번째 이야기입니다')
+  await page.waitForTimeout(1200)
+  expect((await state()).scrollTop, 'finding the paragraph again does not move the page').toBe(before.scrollTop)
+})
+
 test('Restoring near the end of the last chapter does not wait for a chapter that will never load', async ({
   page,
 }) => {

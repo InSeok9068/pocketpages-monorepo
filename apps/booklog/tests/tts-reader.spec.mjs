@@ -590,6 +590,141 @@ test('Moving to another chapter keeps a paused audiobook paused and a playing on
   expect(errors).toEqual([])
 })
 
+// MediaSource가 없는 iPhone은 조각마다 파일을 바꿔 재생해, 조각이 끝날 때 오는 pause가 재생 중 표시와 화면 꺼짐 방지를 풀었습니다.
+test('Playback stays shown as playing across part and chunk boundaries, and a pause while loading is kept', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit' && process.platform === 'win32',
+    'Windows Playwright WebKit rejects standalone PCM WAV playback; verify Safari on an Apple device.'
+  )
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  // 잠금화면 조작을 흉내 내려고, 등록된 재생·일시 정지 처리기와 알린 재생 상태를 기록합니다.
+  await page.addInitScript(() => {
+    const media = { handlers: {}, states: [] }
+    window.__media = media
+    Object.defineProperty(navigator, 'mediaSession', {
+      configurable: true,
+      value: {
+        metadata: null,
+        setActionHandler: (action, handler) => {
+          media.handlers[action] = handler
+        },
+        setPositionState: () => {},
+        set playbackState(value) {
+          media.states.push(value)
+        },
+      },
+    })
+  })
+  const chunks = [
+    {
+      chunkId: 'chunk0000000000',
+      parts: [
+        { text: '첫 조각', durationSeconds: 10 },
+        { text: '둘째 조각', durationSeconds: 10 },
+      ],
+    },
+    { chunkId: 'chunk0000000001', parts: [{ text: '다음 구간', durationSeconds: 10 }] },
+  ]
+  let releaseNextChunk = () => {}
+  const nextChunkGate = new Promise((resolve) => {
+    releaseNextChunk = resolve
+  })
+  const body = renderReader(true)
+  await page.route(
+    (url) => url.protocol === 'http:' || url.protocol === 'https:',
+    async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname.startsWith('/assets/')) {
+        return route.fulfill({ path: fileURLToPath(new URL(url.pathname.slice(1), pagesRoot)) })
+      }
+      if (url.pathname === '/test.epub')
+        return route.fulfill({ body: Buffer.from(epub), contentType: 'application/epub+zip' })
+      if (url.pathname === '/api/books/audio-chunk') {
+        const chunkIndex = Number(url.searchParams.get('chunkIndex'))
+        if (chunkIndex === 1) await nextChunkGate
+        return route.fulfill({ json: audioChunkPayload({ ...chunks[chunkIndex], chunkCount: 2, timeline: [20, 10] }) })
+      }
+      if (url.pathname === '/xapi/books/audio-file') return route.fulfill({ body: wav, contentType: 'audio/wav' })
+      if (url.pathname === '/api/books/audio-progress') {
+        if (route.request().method() === 'POST') {
+          const inputError = audioProgressInputError(await readForm(route))
+          return inputError ? badRequest(route, inputError) : route.fulfill({ json: { ok: true } })
+        }
+        return route.fulfill({ json: audioProgressPayload(null, [20, 10]) })
+      }
+      if (url.pathname === '/api/books/list-bookmarks') return route.fulfill({ json: listBookmarksPayload([]) })
+      if (url.pathname === '/api/books/list-highlights') {
+        return route.fulfill({ json: listHighlightsPayload([], await readForm(route)) })
+      }
+      if (url.pathname.startsWith('/api/')) return fulfillReaderApiDefault(route)
+      return route.fulfill({ contentType: 'text/html', body: readerHtml(body) })
+    }
+  )
+  const player = page.locator('#reader-cloud-audio')
+  const state = () =>
+    page.evaluate(() => {
+      const data = window.Alpine.$data(document.querySelector('section[x-data]'))
+      return { active: data.cloudAudioActive, busy: data.cloudAudioBusy, detail: data.cloudAudioDetail }
+    })
+  const finishPart = () =>
+    player.evaluate((audio) => {
+      audio.currentTime = Math.max(0, audio.duration - 0.2)
+    })
+  const pause = page.getByRole('button', { name: '일시 정지', exact: true })
+  const play = page.getByRole('button', { name: '재생', exact: true })
+
+  await page.goto('/books/book/read')
+  await openReadAloudPanel(page)
+  await page.getByRole('button', { name: '이어 듣기', exact: true }).click()
+  await expect.poll(() => player.evaluate((audio) => !audio.paused)).toBe(true)
+  // play 이벤트는 paused가 바뀐 뒤에 따로 오므로, 재생 중 표시가 반영된 다음부터 바뀜을 기록합니다.
+  await expect.poll(async () => (await state()).active).toBe(true)
+  await page.evaluate(() => {
+    window.__activeChanges = []
+    window.__media.states = []
+    window.Alpine.$data(document.querySelector('section[x-data]')).$watch('cloudAudioActive', (value) => {
+      window.__activeChanges.push(value)
+    })
+  })
+
+  const firstSource = await player.evaluate((audio) => audio.src)
+  await finishPart()
+  await expect.poll(() => player.evaluate((audio) => audio.src)).not.toBe(firstSource)
+  await expect.poll(() => player.evaluate((audio) => !audio.paused)).toBe(true)
+  expect(await page.evaluate(() => window.__activeChanges), 'the part boundary never shows a pause').toEqual([])
+  expect(await page.evaluate(() => window.__media.states)).not.toContain('paused')
+
+  await finishPart()
+  await expect.poll(async () => (await state()).busy, 'the next chunk is still loading').toBe(true)
+  expect((await state()).active, 'loading the next chunk still shows playing').toBe(true)
+  await expect(pause, 'pause can be pressed while the next chunk loads').toBeEnabled()
+
+  await page.evaluate(() => window.__media.handlers.pause())
+  expect((await state()).active, 'a lock-screen pause while loading is shown at once').toBe(false)
+  await expect(play).toBeEnabled()
+
+  releaseNextChunk()
+  await expect.poll(async () => (await state()).detail).toContain('2 / 2 구간')
+  await expect.poll(async () => (await state()).busy).toBe(false)
+  await page.waitForTimeout(500)
+  expect(await player.evaluate((audio) => audio.paused), 'the pause pressed while loading is kept').toBe(true)
+  expect((await state()).active).toBe(false)
+
+  await page.evaluate(() => window.__media.handlers.play())
+  await expect.poll(() => player.evaluate((audio) => !audio.paused)).toBe(true)
+  expect((await state()).active).toBe(true)
+
+  await pause.click()
+  await expect.poll(() => player.evaluate((audio) => audio.paused), 'a real pause still pauses').toBe(true)
+  await expect.poll(async () => (await state()).active).toBe(false)
+  await expect(play).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('Listening follow pauses while the reader scrolls and resumes only near the spoken paragraph', async ({
   page,
 }) => {

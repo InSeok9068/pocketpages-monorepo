@@ -6375,7 +6375,8 @@ window.booklogReaderLogic = (function () {
       return
     }
     var followKey = anchor.sectionIndex + ':' + key
-    if (listeningFollow.key === followKey) {
+    // 멀리 스크롤해 챕터 화면이 내려졌다 다시 그려지면 강조한 문단이 사라지므로, 같은 문장이어도 새 화면에서 다시 찾습니다.
+    if (listeningFollow.key === followKey && listeningFollow.node && listeningFollow.node.isConnected) {
       revealDeferredFollow(listeningFollow, FOLLOW_TARGET_TOP_RATIO)
       return
     }

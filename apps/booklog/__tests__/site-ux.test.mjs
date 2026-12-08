@@ -726,9 +726,11 @@ test('Failed list requests tell the reader instead of doing nothing, and dialogs
           dialog: own.overscrollBehaviorY,
           backdropOverflow: backdrop.overflowY,
           backdrop: backdrop.overscrollBehaviorY,
+          // Safari 17.4 미만의 ::backdrop은 테마 변수를 못 받아, 변수를 쓰는 배경색 유틸리티는 투명해집니다.
+          backdropColor: backdrop.backgroundColor,
         }
       }),
-      { dialog: 'contain', backdropOverflow: 'hidden', backdrop: 'contain' }
+      { dialog: 'contain', backdropOverflow: 'hidden', backdrop: 'contain', backdropColor: 'rgba(0, 0, 0, 0.4)' }
     )
     assert.deepEqual(errors, [])
   } finally {

@@ -486,7 +486,7 @@
       type="button"
       x-bind:aria-label="cloudAudioActive ? 'AI 음성 일시 정지' : 'AI 음성 재생'"
       x-on:click="toggleCloudAudio()"
-      x-bind:disabled="cloudAudioBusy"
+      x-bind:disabled="cloudAudioBusy && !cloudAudioSession"
       class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-none bg-[#8e5521] p-0 text-white disabled:opacity-60">
       <span
         x-show="!cloudAudioActive"
@@ -1654,7 +1654,7 @@
                   type="button"
                   x-bind:aria-label="cloudAudioActive ? '일시 정지' : '재생'"
                   x-on:click="toggleCloudAudio()"
-                  x-bind:disabled="cloudAudioBusy"
+                  x-bind:disabled="cloudAudioBusy && !cloudAudioSession"
                   class="inline-flex h-14 w-14 items-center justify-center rounded-full border-none bg-[#8e5521] p-0 text-white disabled:opacity-60">
                   <span
                     x-show="!cloudAudioActive"

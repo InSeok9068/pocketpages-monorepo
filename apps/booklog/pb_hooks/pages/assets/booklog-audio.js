@@ -944,8 +944,15 @@ window.booklogAudio = (function () {
     var session = activeSession
     if (!session || session.completed || session.failed) return false
     recordDiagnostic('toggle-request', session)
-    // 다른 구간을 불러오는 중에는 이전 음성이 다시 재생되지 않도록 잠금화면 재생 요청도 무시합니다.
-    if (session.state.cloudAudioBusy) return true
+    // 불러오는 중에는 플레이어에 남은 이전 음성을 건드리지 않고, 구간이 준비되면 멈춘 채 둘지만 기억합니다.
+    if (session.state.cloudAudioBusy) {
+      var resume = !session.state.cloudAudioActive
+      session.holdPaused = !resume
+      if (session.stream && !session.stream.started) session.stream.hold = !resume
+      session.state.cloudAudioActive = resume
+      setMediaPlaybackState(resume ? 'playing' : 'paused')
+      return true
+    }
     if (session.fallback && window.speechSynthesis) {
       if (session.state.cloudAudioActive) {
         window.speechSynthesis.pause()
@@ -981,14 +988,16 @@ window.booklogAudio = (function () {
     var mediaSession = mediaSessionApi()
     if (!mediaSession || typeof mediaSession.setActionHandler !== 'function') return
     var player = session.player
+    // 기기 음성이나 구간을 불러오는 동안은 플레이어가 멈춰 있어, 화면에 보이는 재생 상태로 판단합니다.
+    var isPlaying = function () {
+      return session.fallback || session.state.cloudAudioBusy ? session.state.cloudAudioActive : !player.paused
+    }
     var handlers = {
       play: function () {
-        if (!isActive(session)) return
-        if (session.fallback ? !session.state.cloudAudioActive : player.paused) toggle()
+        if (isActive(session) && !isPlaying()) toggle()
       },
       pause: function () {
-        if (!isActive(session)) return
-        if (session.fallback ? session.state.cloudAudioActive : !player.paused) toggle()
+        if (isActive(session) && isPlaying()) toggle()
       },
       stop: function () {
         if (isActive(session)) stop()
@@ -1716,6 +1725,8 @@ window.booklogAudio = (function () {
       recordDiagnostic('pause', session)
       // 기기 음성 조각으로 넘어갈 때 플레이어를 멈춘 이벤트가 늦게 와도 재생 중 표시를 지우지 않습니다.
       if (!isActive(session) || session.fallback) return
+      // 조각을 끝까지 재생해도 브라우저가 ended 앞에 pause를 보내므로, 다음 조각으로 넘어가는 동안 재생 중 표시를 유지합니다.
+      if (player.ended) return
       setMediaPlaybackState('paused')
       state.cloudAudioActive = false
       savePosition(session, true, false)
