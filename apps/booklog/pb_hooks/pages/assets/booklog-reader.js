@@ -421,11 +421,12 @@ window.booklogReaderLogic = (function () {
   }
 
   function ensureSelectedHighlightPolling(component) {
-    if (selectedHighlightPollingTimerId) {
+    // Chromium은 본문 이벤트만 사용합니다. iOS Chrome(CriOS) 등 WebKit에서는 폴링을 유지합니다.
+    if (selectedHighlightPollingTimerId || /\b(?:Chrome|Chromium)\//.test(window.navigator.userAgent)) {
       return
     }
 
-    selectedHighlightPollingTimerId = window.setInterval(function () {
+    selectedHighlightPollingTimerId = window.setInterval(function pollSelectionAndNotes() {
       pollSelectedHighlightSelection(component)
       pollNoteReferenceFocus(component)
     }, SELECTED_HIGHLIGHT_POLL_INTERVAL_MS)

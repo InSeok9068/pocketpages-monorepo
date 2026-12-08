@@ -472,7 +472,15 @@ test('A bookmark saves the current place, returns to it from elsewhere, and can 
   expect(lastRequest(state, '/api/books/delete-bookmark').form.bookmarkId).toBe('bookmark1')
 })
 
-test('Selecting text in the book offers to save it and marks the saved passage', async ({ page }) => {
+test('Selecting text in the book offers to save it and marks the saved passage', async ({ page, browserName }) => {
+  await page.addInitScript(() => {
+    const setInterval = window.setInterval.bind(window)
+    window.selectionPollIntervals = []
+    window.setInterval = (callback, delay, ...args) => {
+      if (callback.name === 'pollSelectionAndNotes') window.selectionPollIntervals.push(delay)
+      return setInterval(callback, delay, ...args)
+    }
+  })
   const state = await openReader(page)
   const paragraph = page.frameLocator('#epub-reader iframe').first().locator('p').nth(1)
   await paragraph.click({ clickCount: 3 })
@@ -486,6 +494,7 @@ test('Selecting text in the book offers to save it and marks the saved passage',
   expect((await paragraph.textContent()).replace(/\s+/g, ' ')).toContain(saved.quoteText)
   expect(saved.locator).toMatch(/^epubcfi\(\/6\/2!.*,.*\)$/)
   await expect(page.locator('#epub-reader .booklog-saved-highlight')).toHaveCount(1)
+  expect(await page.evaluate(() => window.selectionPollIntervals)).toEqual(browserName === 'chromium' ? [] : [250])
 })
 
 test('A typed passage with a note is saved, listed, and opens where it was saved', async ({ page }) => {
@@ -930,9 +939,7 @@ test('Listening to the AI audiobook with the screen off counts as reading time u
   const after = await waitForSave(state, (save) => save.id !== listened.id && save.seconds >= 5)
 
   expect(after.seconds).toBeLessThan(15)
-  expect(lastSaveOf(state, listened.id).seconds, 'the silent break after listening is not counted').toBeLessThan(
-    1215
-  )
+  expect(lastSaveOf(state, listened.id).seconds, 'the silent break after listening is not counted').toBeLessThan(1215)
   expect(errors).toEqual([])
 })
 
@@ -964,9 +971,10 @@ for (const [flags, player] of [
     await waitForSave(state, (save) => save.id !== listened.id && save.seconds >= 5)
 
     expect(lastSaveOf(state, listened.id).seconds).toBeLessThan(615)
-    expect(Math.max(...sessionSaves(state).map((save) => save.seconds)), 'the locked night is never counted').toBeLessThan(
-      615
-    )
+    expect(
+      Math.max(...sessionSaves(state).map((save) => save.seconds)),
+      'the locked night is never counted'
+    ).toBeLessThan(615)
     expect(errors).toEqual([])
   })
 }
@@ -1518,9 +1526,7 @@ test('A picture cover that shrinks to just over a screen still scrolls on into t
     await page.waitForTimeout(250)
   }
 
-  await expect
-    .poll(() => readingSpot(page), { timeout: 10_000, message: 'scrolling leaves the cover' })
-    .toMatch(/^1장/)
+  await expect.poll(() => readingSpot(page), { timeout: 10_000, message: 'scrolling leaves the cover' }).toMatch(/^1장/)
 })
 
 // 위로 올라가며 앞에 붙은 그림 페이지는 나중에 화면 아래에서 다시 잴 때도 epub.js가 그만큼 스크롤을 옮겨, 표지로 되돌아가길 반복했습니다.
@@ -1637,9 +1643,7 @@ test('A picture cover that shrinks below the screen height still lets the reader
     await page.waitForTimeout(250)
   }
 
-  await expect
-    .poll(() => readingSpot(page), { timeout: 10_000, message: 'scrolling leaves the cover' })
-    .toMatch(/^1장/)
+  await expect.poll(() => readingSpot(page), { timeout: 10_000, message: 'scrolling leaves the cover' }).toMatch(/^1장/)
 })
 
 // 높이 100% 상자 안에 그림만 둔 페이지는 epub.js가 그림 최대 높이를 0으로 정해, 표지와 삽화가 통째로 보이지 않았습니다.
@@ -1696,7 +1700,9 @@ const pictureStartBook = smallBook(
   {
     'cover.xhtml': xhtml(' <div><img alt="" src="front.png" /></div> '),
     'author.xhtml': xhtml(
-      Array.from({ length: 6 }, (_, index) => '<p>지은이 소개 ' + (index + 1) + '. 작가가 걸어온 길입니다.</p>').join('')
+      Array.from({ length: 6 }, (_, index) => '<p>지은이 소개 ' + (index + 1) + '. 작가가 걸어온 길입니다.</p>').join(
+        ''
+      )
     ),
     'inner1.xhtml': xhtml(' <div><img alt="" src="rear.png" /></div> '),
     'inner2.xhtml': xhtml(' <div><img alt="" src="front.png" /></div> '),
@@ -1728,7 +1734,10 @@ test('Reopening at a picture page always finishes loading even when the saved po
     state.loadProgressDelay = delay
     await page.reload()
     await expect
-      .poll(readerState, { timeout: 6_000, message: 'reopen with a ' + delay + 'ms position response finishes loading' })
+      .poll(readerState, {
+        timeout: 6_000,
+        message: 'reopen with a ' + delay + 'ms position response finishes loading',
+      })
       .toEqual({ ready: true, chaptersShown: true })
   }
 })
@@ -1857,7 +1866,9 @@ test('Fast upward bursts from the last chapter never push the page down or jump 
       await page.waitForTimeout(350)
     }
     await page.waitForTimeout(1000)
-    expect(await page.evaluate(() => window.__jumps), 'visible jumps while scrolling up, round ' + (round + 1)).toEqual([])
+    expect(await page.evaluate(() => window.__jumps), 'visible jumps while scrolling up, round ' + (round + 1)).toEqual(
+      []
+    )
   }
 })
 
@@ -1885,7 +1896,9 @@ async function captureRendition(page) {
 }
 
 // 맨 끝에서는 더 스크롤되지 않아 scroll 이벤트가 없으므로, epub.js가 확인을 놓치면 앞뒤 챕터가 붙지 않고 멈췄습니다.
-test('Wheeling at the very top or bottom attaches the neighbouring chapter even without a scroll event', async ({ page }) => {
+test('Wheeling at the very top or bottom attaches the neighbouring chapter even without a scroll event', async ({
+  page,
+}) => {
   await captureRendition(page)
   const state = await openReader(page)
   state.serverPosition = { locator: '', href: 'c3.xhtml', chapterLabel: '3장' }
@@ -1912,7 +1925,9 @@ test('Wheeling at the very top or bottom attaches the neighbouring chapter even 
     await page.mouse.wheel(0, -200)
     await page.waitForTimeout(150)
   }
-  await expect.poll(async () => (await edges()).first, { timeout: 4_000, message: 'the previous chapter attaches at the top' }).toBeLessThan(missedTop)
+  await expect
+    .poll(async () => (await edges()).first, { timeout: 4_000, message: 'the previous chapter attaches at the top' })
+    .toBeLessThan(missedTop)
 
   const missedBottom = await page.evaluate(() => {
     const manager = window.__rendition.manager
@@ -1926,7 +1941,9 @@ test('Wheeling at the very top or bottom attaches the neighbouring chapter even 
     await page.mouse.wheel(0, 200)
     await page.waitForTimeout(150)
   }
-  await expect.poll(async () => (await edges()).last, { timeout: 4_000, message: 'the next chapter attaches at the bottom' }).toBeGreaterThan(missedBottom)
+  await expect
+    .poll(async () => (await edges()).last, { timeout: 4_000, message: 'the next chapter attaches at the bottom' })
+    .toBeGreaterThan(missedBottom)
 })
 
 // 화면 맨 위에 걸친 챕터 안에서 보던 문단보다 위의 그림이 늦게 커져도, 보던 문단은 제자리에 있어야 합니다.
@@ -1936,7 +1953,11 @@ const lateImageBook = smallBook(
     'c1.xhtml': xhtml(chapterBody(1)),
     'c2.xhtml': xhtml(
       '<h1>2장</h1><p>2장 첫 문단입니다.</p><div><img id="late" alt="" src="small.png" style="width:100%;height:120px" /></div>'
-        + Array.from({ length: 40 }, (_, index) => '<p>2장 그림 아래 문단 ' + (index + 1) + '입니다. 그림이 늦게 커져도 이 문단은 움직이면 안 됩니다.</p>').join('')
+        + Array.from(
+          { length: 40 },
+          (_, index) =>
+            '<p>2장 그림 아래 문단 ' + (index + 1) + '입니다. 그림이 늦게 커져도 이 문단은 움직이면 안 됩니다.</p>'
+        ).join('')
     ),
     'c3.xhtml': xhtml(chapterBody(3)),
     'small.png': new Uint8Array(tallPng(400, 300)),
@@ -1952,7 +1973,8 @@ function topParagraph(page) {
       const frameTop = frame.getBoundingClientRect().top
       for (const node of frame.contentDocument?.querySelectorAll('p') || []) {
         const box = node.getBoundingClientRect()
-        if (frameTop + box.bottom > top + 4) return { text: node.textContent.trim().slice(0, 24), y: Math.round(frameTop + box.top - top) }
+        if (frameTop + box.bottom > top + 4)
+          return { text: node.textContent.trim().slice(0, 24), y: Math.round(frameTop + box.top - top) }
       }
     }
     return null
@@ -1979,9 +2001,12 @@ test('A picture above the reading paragraph that grows late keeps the paragraph 
   await page.waitForTimeout(1200)
   await page.evaluate(() => {
     const container = document.querySelector('#epub-reader .epub-container')
-    const frame = Array.from(container.querySelectorAll('iframe')).find((candidate) => candidate.contentDocument && candidate.contentDocument.getElementById('late'))
+    const frame = Array.from(container.querySelectorAll('iframe')).find(
+      (candidate) => candidate.contentDocument && candidate.contentDocument.getElementById('late')
+    )
     const paragraph = frame.contentDocument.querySelectorAll('p')[12]
-    container.scrollTop += frame.getBoundingClientRect().top + paragraph.getBoundingClientRect().top - container.getBoundingClientRect().top
+    container.scrollTop +=
+      frame.getBoundingClientRect().top + paragraph.getBoundingClientRect().top - container.getBoundingClientRect().top
   })
   await page.waitForTimeout(800)
 
@@ -1993,19 +2018,27 @@ test('A picture above the reading paragraph that grows late keeps the paragraph 
   expect(Math.abs(after.y - before.y), 'the paragraph does not move while sitting still').toBeLessThanOrEqual(8)
 
   await page.mouse.move(195, 500)
-  for (const [height, delta] of [[260, -60], [900, 60]]) {
+  for (const [height, delta] of [
+    [260, -60],
+    [900, 60],
+  ]) {
     const start = await topParagraph(page)
     await page.mouse.wheel(0, delta)
     await growLateImage(page, height)
     await page.waitForTimeout(800)
     const end = await topParagraph(page)
     const paragraphs = await page.evaluate(() => {
-      const frame = Array.from(document.querySelectorAll('#epub-reader iframe')).find((candidate) => candidate.contentDocument && candidate.contentDocument.getElementById('late'))
+      const frame = Array.from(document.querySelectorAll('#epub-reader iframe')).find(
+        (candidate) => candidate.contentDocument && candidate.contentDocument.getElementById('late')
+      )
       return Array.from(frame.contentDocument.querySelectorAll('p')).map((node) => node.textContent.trim().slice(0, 24))
     })
     const startIndex = paragraphs.indexOf(start.text)
     const endIndex = paragraphs.indexOf(end.text)
-    expect(Math.abs(endIndex - startIndex), 'scrolling ' + delta + 'px while the picture changes moves about one paragraph at most').toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(endIndex - startIndex),
+      'scrolling ' + delta + 'px while the picture changes moves about one paragraph at most'
+    ).toBeLessThanOrEqual(1)
   }
 })
 
@@ -2024,7 +2057,9 @@ const reservedPictureBook = smallBook(
   {
     'c1.xhtml': xhtml(chapterBody(1)),
     'p2.xhtml': xhtml('<div><img alt="" src="front.png" /></div>'),
-    'c3.xhtml': xhtml(chapterBody(3).replace('<p>3장 문단 20', '<div><img alt="" src="rear.png" /></div><p>3장 문단 20')),
+    'c3.xhtml': xhtml(
+      chapterBody(3).replace('<p>3장 문단 20', '<div><img alt="" src="rear.png" /></div><p>3장 문단 20')
+    ),
     'p4.xhtml': xhtml('<div><img alt="" src="front.png" /></div>'),
     'c5.xhtml': xhtml(chapterBody(5)),
     'front.png': new Uint8Array(tallPng(1000, 1600)),
@@ -2083,15 +2118,24 @@ test('Picture sizes keep book styles, ratios and SVG covers intact', async ({ pa
     return { fixed: box('fixed'), narrow: box('narrow'), plain: box('plain') }
   })
   expect(sizes.fixed.height, 'book CSS that fixes the height still wins').toBe(200)
-  expect(Math.abs(sizes.narrow.height - sizes.narrow.width * 1.6), 'a picture sized only by width keeps its ratio').toBeLessThanOrEqual(2)
-  expect(Math.abs(sizes.plain.height - sizes.plain.width * (800 / 1200)), 'a plain picture keeps its ratio').toBeLessThanOrEqual(2)
+  expect(
+    Math.abs(sizes.narrow.height - sizes.narrow.width * 1.6),
+    'a picture sized only by width keeps its ratio'
+  ).toBeLessThanOrEqual(2)
+  expect(
+    Math.abs(sizes.plain.height - sizes.plain.width * (800 / 1200)),
+    'a plain picture keeps its ratio'
+  ).toBeLessThanOrEqual(2)
 })
 
 const manyPicturePagesBook = smallBook(
   'many-picture-pages',
   {
     ...Object.fromEntries(
-      Array.from({ length: 12 }, (_, index) => ['p' + index + '.xhtml', xhtml('<div><img alt="" src="front.png" /></div>')])
+      Array.from({ length: 12 }, (_, index) => [
+        'p' + index + '.xhtml',
+        xhtml('<div><img alt="" src="front.png" /></div>'),
+      ])
     ),
     'c1.xhtml': xhtml(chapterBody(1)),
     'c2.xhtml': xhtml(chapterBody(2)),
@@ -2117,7 +2161,8 @@ async function travelToEnd(page, delta) {
       const manager = window.__rendition.manager
       const container = manager.container
       return down
-        ? !manager.views.last().section.next() && container.scrollTop + container.clientHeight >= container.scrollHeight - 2
+        ? !manager.views.last().section.next()
+            && container.scrollTop + container.clientHeight >= container.scrollHeight - 2
         : !manager.views.first().section.prev() && container.scrollTop === 0
     }, delta > 0)
   const started = Date.now()
@@ -2394,10 +2439,9 @@ test('Scroll diagnostics name a full redraw, its blank frames, skipped height-on
   const clear = diagnosticEvents(widthChange, 'manager-clear')[0]
   expect(clear.details.views, 'how many chapters were wiped').toBeGreaterThan(0)
   expect(clear.caller, 'the wipe is traced back to the resize').toEqual(expect.arrayContaining(['resize']))
-  expect(
-    diagnosticEvents(widthChange, 'display-start')[0].caller,
-    'the redraw is traced back to the resize'
-  ).toEqual(expect.arrayContaining(['onResized']))
+  expect(diagnosticEvents(widthChange, 'display-start')[0].caller, 'the redraw is traced back to the resize').toEqual(
+    expect.arrayContaining(['onResized'])
+  )
   const blank = diagnosticEvents(widthChange, 'blank-end')
   expect(blank.length, 'the blank screen during the redraw is measured').toBeGreaterThan(0)
   expect(blank[0].details.ms).toBeGreaterThan(0)
@@ -2578,7 +2622,9 @@ test('A chapter attached above while the top bounces below the screen edge keeps
 // iOS는 관성 스크롤 중에 코드가 바꾼 스크롤 위치를 덮어써, 위쪽 챕터를 지우며 줄인 위치가 되돌아가 흰 화면 뒤 진행률이 크게 건너뛰었습니다.
 const twelveChapterBook = buildBook(12)
 
-test('Chapters above are removed only after scrolling stops, not while the reader keeps scrolling', async ({ page }) => {
+test('Chapters above are removed only after scrolling stops, not while the reader keeps scrolling', async ({
+  page,
+}) => {
   await enableDiagnosticsBeforeLoad(page)
   await openReader(page, twelveChapterBook, adminReaderBody)
   await page.mouse.move(195, 500)
@@ -2620,13 +2666,18 @@ test('Scroll diagnostics show whether each correction was applied, skipped or ov
   await waitForReaderReady(page)
   await page.waitForTimeout(1200)
   const opened = await readerDiagnostics(page)
-  expect(diagnosticEvents(opened, 'refill-after-move').length, 'the re-check after the restore move is recorded').toBeGreaterThan(0)
+  expect(
+    diagnosticEvents(opened, 'refill-after-move').length,
+    'the re-check after the restore move is recorded'
+  ).toBeGreaterThan(0)
   const counter = diagnosticEvents(opened, 'scroll-write').find((entry) => entry.details.kind === 'counter')
   expect(counter, 'a chapter attached above records the scroll it wrote').toBeTruthy()
   expect(counter.details).toEqual(
     expect.objectContaining({ before: expect.any(Number), written: expect.any(Number), next: expect.any(Number) })
   )
-  expect(counter.details.written - counter.details.before, 'it moved by the attached height').toBe(counter.details.delta)
+  expect(counter.details.written - counter.details.before, 'it moved by the attached height').toBe(
+    counter.details.delta
+  )
   expect(counter.details.reverted, 'the browser kept the written position').toBe(false)
 
   await page.evaluate(() => {
@@ -2648,7 +2699,9 @@ test('Scroll diagnostics show whether each correction was applied, skipped or ov
   const skipped = diagnosticEvents(grown, 'counter-skipped')[0]
   expect(skipped, 'a straddling chapter that grew is recorded as not countered').toBeTruthy()
   expect(skipped.details.viewTop, 'with where it sat on screen').toBeLessThan(0)
-  expect(skipped.details).toEqual(expect.objectContaining({ delta: resized.details.delta, scrollTop: expect.any(Number) }))
+  expect(skipped.details).toEqual(
+    expect.objectContaining({ delta: resized.details.delta, scrollTop: expect.any(Number) })
+  )
   const anchor = diagnosticEvents(grown, 'scroll-write').find((entry) => entry.details.kind === 'anchor')
   expect(anchor, 'the paragraph correction records its scroll write').toBeTruthy()
   expect(anchor.details.reverted).toBe(false)
@@ -2744,7 +2797,8 @@ test('A scroll correction the browser overwrites on the next frame is detected a
   await page.evaluate(() => {
     const container = document.querySelector('#epub-reader .epub-container')
     const frame = Array.from(container.querySelectorAll('iframe')).find(
-      (candidate) => candidate.contentDocument && candidate.contentDocument.body.textContent.includes('2장 문단 1입니다')
+      (candidate) =>
+        candidate.contentDocument && candidate.contentDocument.body.textContent.includes('2장 문단 1입니다')
     )
     container.scrollTop += frame.getBoundingClientRect().top - container.getBoundingClientRect().top + 200
     window.__revertNextBigWrite = true
