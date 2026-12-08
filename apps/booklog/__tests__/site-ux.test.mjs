@@ -847,3 +847,100 @@ test('Push settings still save when the push service is blocked, and push turned
   assert.deepEqual(errors, [])
   await context.close()
 })
+
+test('Reviews and quotes saved at the same moment page through "more" without repeats or gaps', async () => {
+  const signIn = await fetch(service.baseUrl + '/xapi/auth/sign-in', {
+    method: 'POST',
+    redirect: 'manual',
+    body: new URLSearchParams({ email: 'tied@example.com', password: 'test-password-1234' }),
+  })
+  const tiedCookie = readCookieHeader(signIn.headers)
+  assert.ok(tiedCookie)
+  const tiedHtml = async (route) => {
+    const response = await fetch(service.baseUrl + route, { headers: { Cookie: tiedCookie } })
+    assert.equal(response.status, 200, route)
+    return load(await response.text())
+  }
+  const reviewKeys = ($) =>
+    $('a[data-book-detail]')
+      .toArray()
+      .map((link) => new URL($(link).attr('href'), service.baseUrl).pathname)
+  const quoteKeys = ($) =>
+    $('a[data-book-detail]')
+      .toArray()
+      .map((link) => new URL($(link).attr('href'), service.baseUrl).searchParams.get('highlight'))
+
+  for (const [list, keys] of [
+    ['reviews', reviewKeys],
+    ['highlights', quoteKeys],
+  ]) {
+    const first = keys(await tiedHtml('/' + list))
+    const more = keys(await tiedHtml('/xapi/' + list + '-more?offset=30'))
+    const full = keys(await tiedHtml('/' + list + '?limit=60'))
+    assert.equal(first.length, 30, list + ' first page')
+    assert.equal(more.length, 25, list + ' more page')
+    assert.equal(new Set([...first, ...more]).size, 55, list + ' first page and "more" share no record')
+    assert.deepEqual([...first, ...more], full, list + ' "more" continues exactly where the first page stopped')
+  }
+})
+
+test('A wrong password stays on sign-in with a reason, email case is ignored, and sign-out really ends the session', async () => {
+  const signIn = (email, password) =>
+    fetch(service.baseUrl + '/xapi/auth/sign-in', {
+      method: 'POST',
+      redirect: 'manual',
+      body: new URLSearchParams({ email, password }),
+    })
+  const followFlash = async (response) => {
+    const location = new URL(response.headers.get('location'), service.baseUrl)
+    const page = await fetch(location, { headers: { Cookie: readCookieHeader(response.headers) || '' } })
+    return { pathname: location.pathname, text: load(await page.text())('body').text() }
+  }
+
+  for (const [email, password] of [
+    ['reader@example.com', 'wrong-password-0000'],
+    ['nobody@example.com', 'test-password-1234'],
+    ['', 'test-password-1234'],
+    ['reader@example.com', ''],
+  ]) {
+    const failed = await signIn(email, password)
+    assert.equal(failed.status, 303, email + ' / ' + password)
+    assert.equal(readCookieHeader(failed.headers), '', 'a failed sign-in hands out no session')
+    const shown = await followFlash(failed)
+    assert.equal(shown.pathname, '/auth', 'a failed sign-in stays on the sign-in page')
+    assert.doesNotMatch(shown.text, /로그인 완료/)
+  }
+  assert.match((await followFlash(await signIn('', 'x'))).text, /이메일이 필요합니다/)
+  assert.match((await followFlash(await signIn('reader@example.com', ''))).text, /비밀번호가 필요합니다/)
+
+  const signedIn = await signIn('  Reader@Example.COM ', 'test-password-1234')
+  assert.equal(new URL(signedIn.headers.get('location'), service.baseUrl).pathname, '/')
+  const session = readCookieHeader(signedIn.headers)
+  assert.ok(session, 'an email typed with capitals and spaces still signs in')
+  const library = await fetch(service.baseUrl + '/library', { headers: { Cookie: session }, redirect: 'manual' })
+  assert.equal(library.status, 200)
+
+  // 링크나 미리 불러오기로 열린 GET은 로그아웃시키지 않습니다.
+  const linkVisit = await fetch(service.baseUrl + '/xapi/auth/sign-out', {
+    headers: { Cookie: session },
+    redirect: 'manual',
+  })
+  assert.equal(linkVisit.status, 303)
+  assert.equal(readCookieHeader(linkVisit.headers), '', 'a plain visit does not touch the session cookie')
+
+  const signedOut = await fetch(service.baseUrl + '/xapi/auth/sign-out', {
+    method: 'POST',
+    headers: { Cookie: session },
+    redirect: 'manual',
+  })
+  assert.equal(new URL(signedOut.headers.get('location'), service.baseUrl).pathname, '/auth')
+  const cleared = signedOut.headers.getSetCookie().join('\n')
+  assert.match(cleared, /Max-Age=0|Expires=Thu, 01 Jan 1970/i, 'sign-out tells the browser to drop the session')
+  const afterBrowser = readCookieHeader(signedOut.headers)
+  const afterSignOut = await fetch(service.baseUrl + '/library', {
+    headers: { Cookie: afterBrowser || '' },
+    redirect: 'manual',
+  })
+  assert.equal(afterSignOut.status, 303)
+  assert.equal(new URL(afterSignOut.headers.get('location'), service.baseUrl).pathname, '/auth')
+})

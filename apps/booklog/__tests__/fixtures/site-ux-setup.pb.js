@@ -73,6 +73,44 @@ onBootstrap(function (event) {
   finishedShelf.set('book_id', finishedBook.id)
   finishedShelf.set('status', 'finished')
   $app.save(finishedShelf)
+
+  // 한꺼번에 옮겨 온 기록처럼 모든 감상평과 문구의 시각이 같은 독자입니다. 더 보기에서 중복·누락이 없는지 봅니다.
+  const tiedUser = new Record($app.findCollectionByNameOrId('users'))
+  tiedUser.set('id', 'tieduser0000001')
+  tiedUser.set('email', 'tied@example.com')
+  tiedUser.set('password', 'test-password-1234')
+  tiedUser.set('verified', true)
+  tiedUser.set('booklog_enabled', true)
+  $app.save(tiedUser)
+  for (let index = 1; index <= 55; index += 1) {
+    const bookId = 'book' + ('00000000000' + index).slice(-11)
+    const tiedShelf = new Record($app.findCollectionByNameOrId('book_shelves'))
+    tiedShelf.set('user_id', tiedUser.id)
+    tiedShelf.set('book_id', bookId)
+    tiedShelf.set('status', 'reading')
+    $app.save(tiedShelf)
+    const tiedReview = new Record($app.findCollectionByNameOrId('book_reviews'))
+    tiedReview.set('user_id', tiedUser.id)
+    tiedReview.set('book_id', bookId)
+    tiedReview.set('review_text', '같은 시각 감상평 ' + index)
+    tiedReview.set('visibility', 'private')
+    tiedReview.set('reviewed_at', '2026-02-01 00:00:00.000Z')
+    $app.save(tiedReview)
+    const tiedHighlight = new Record($app.findCollectionByNameOrId('book_highlights'))
+    tiedHighlight.set('id', 'tiedquote' + ('000000' + index).slice(-6))
+    tiedHighlight.set('user_id', tiedUser.id)
+    tiedHighlight.set('book_id', bookId)
+    tiedHighlight.set('quote_text', '같은 시각 문구 ' + index)
+    tiedHighlight.set('highlighted_at', '2026-02-01 00:00:00.000Z')
+    $app.save(tiedHighlight)
+  }
+  for (const table of ['book_reviews', 'book_highlights']) {
+    $app
+      .db()
+      .newQuery('UPDATE ' + table + " SET updated = '2026-02-01 00:00:00.000Z' WHERE user_id = {:userId}")
+      .bind({ userId: tiedUser.id })
+      .execute()
+  }
 })
 
 // 이전 버전에서 저장된 '푸시만 켜고 알림 종류는 모두 꺼진' 상태처럼, 화면을 거치지 않은 설정을 만듭니다.

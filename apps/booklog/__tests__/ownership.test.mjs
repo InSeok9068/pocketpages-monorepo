@@ -262,6 +262,36 @@ test('Bookmarks are saved and listed for their reader, and only that reader can 
   assert.equal((await state()).bookmark, true, 'the reader’s other bookmark is untouched')
 })
 
+test('A book with a very long chapter title still saves bookmarks, passages, the reading place and reading time', async () => {
+  const longLabel = '아주 긴 장 제목 '.repeat(40).trim()
+  assert.ok(longLabel.length > 255)
+  const place = { bookId, bookFileId: 'ownedfile000001', href: 'chapter.xhtml', locator: 'epubcfi(/6/2!/4/2/1:0)' }
+  const send = async (route, input) => {
+    const response = await request(route, owner, { ...place, ...input })
+    return { route, status: response.status, body: await response.text() }
+  }
+  for (const result of [
+    await send('/api/books/save-bookmark', { chapterLabel: longLabel, progressPercent: '30' }),
+    await send('/api/books/save-highlight', { chapterLabel: longLabel, quoteText: '긴 제목 장의 문구' }),
+    await send('/api/books/save-progress', { chapterLabel: longLabel, progressPercent: '30' }),
+    await send('/api/books/save-reading-session', {
+      sessionId: 'longlabelsess01',
+      startedAt: new Date(Date.now() - 60000).toISOString(),
+      endedAt: new Date().toISOString(),
+      durationSeconds: '60',
+      startChapterLabel: longLabel,
+      endChapterLabel: longLabel,
+    }),
+  ]) {
+    assert.equal(result.status, 200, result.route + ' ' + result.body.slice(0, 300))
+  }
+  const bookmark = JSON.parse((await send('/api/books/save-bookmark', { chapterLabel: longLabel, progressPercent: '30' })).body).bookmark
+  assert.equal(bookmark.chapterLabel, longLabel.slice(0, 255), 'the chapter title is cut to what can be stored')
+  assert.match(bookmark.label, / · 30%$/, 'the bookmark label keeps its percentage')
+  assert.ok(bookmark.label.length <= 255)
+})
+
+
 test('The owner can edit and remove their own records, and leaving the shelf clears them all', async () => {
   const shared = { bookId, highlightId: 'ownerquote00001' }
 
@@ -374,3 +404,4 @@ test('Merging old reading sessions combines each reader’s same-day sessions fo
   assert.deepEqual([again.mergedGroupCount, again.deletedCount], [0, 0], 'running again changes nothing')
   assert.equal((await state()).mergeSessions.length, 9)
 })
+

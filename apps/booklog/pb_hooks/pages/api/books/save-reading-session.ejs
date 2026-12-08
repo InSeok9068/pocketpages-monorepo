@@ -35,8 +35,9 @@
   const endLocator = String(form.endLocator || '').trim()
   const startHref = String(form.startHref || '').trim()
   const endHref = String(form.endHref || '').trim()
-  const startChapterLabel = String(form.startChapterLabel || '').trim()
-  const endChapterLabel = String(form.endChapterLabel || '').trim()
+  // 장 제목은 표시용이라 스키마 길이(255자)에 맞춰 자릅니다.
+  const startChapterLabel = String(form.startChapterLabel || '').trim().slice(0, 255)
+  const endChapterLabel = String(form.endChapterLabel || '').trim().slice(0, 255)
 
   dbg('api/books/save-reading-session:start', {
     userId: userId,

@@ -43,7 +43,7 @@ before(async () => {
     configPath,
     readFileSync(configPath, 'utf8').replace(
       "'pocketpages-plugin-js-sdk'",
-      "{ name: 'pocketpages-plugin-js-sdk', host: 'http://127.0.0.1:18096' }"
+      "{ name: 'pocketpages-plugin-js-sdk', host: 'http://127.0.0.1:18105' }"
     )
   )
   const binary = process.platform === 'win32' ? 'pocketbase.exe' : 'pocketbase'
@@ -67,7 +67,7 @@ before(async () => {
       '\n'
     )
   )
-  service = await startService({ serviceName: path.basename(fixtureDir), port: 18096, timeoutMs: 30000 })
+  service = await startService({ serviceName: path.basename(fixtureDir), port: 18105, timeoutMs: 30000 })
   adminCookie = await signIn('admin-manager@example.com')
   readerCookie = await signIn('reader@example.com')
 })

@@ -603,6 +603,21 @@ test('Playback stays shown as playing across part and chunk boundaries, and a pa
   page.on('pageerror', (error) => errors.push(error.message))
   // 잠금화면 조작을 흉내 내려고, 등록된 재생·일시 정지 처리기와 알린 재생 상태를 기록합니다.
   await page.addInitScript(() => {
+    window.wakeLockLog = []
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: {
+        request(type) {
+          const sentinel = new EventTarget()
+          sentinel.release = () => {
+            window.wakeLockLog.push('release')
+            return Promise.resolve()
+          }
+          window.wakeLockLog.push('request:' + type)
+          return Promise.resolve(sentinel)
+        },
+      },
+    })
     const media = { handlers: {}, states: [] }
     window.__media = media
     Object.defineProperty(navigator, 'mediaSession', {
@@ -683,6 +698,7 @@ test('Playback stays shown as playing across part and chunk boundaries, and a pa
   await expect.poll(() => player.evaluate((audio) => !audio.paused)).toBe(true)
   // play 이벤트는 paused가 바뀐 뒤에 따로 오므로, 재생 중 표시가 반영된 다음부터 바뀜을 기록합니다.
   await expect.poll(async () => (await state()).active).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.wakeLockLog)).toEqual(['request:screen'])
   await page.evaluate(() => {
     window.__activeChanges = []
     window.__media.states = []
@@ -703,8 +719,16 @@ test('Playback stays shown as playing across part and chunk boundaries, and a pa
   expect((await state()).active, 'loading the next chunk still shows playing').toBe(true)
   await expect(pause, 'pause can be pressed while the next chunk loads').toBeEnabled()
 
+  expect(
+    await page.evaluate(() => window.wakeLockLog),
+    'the screen stays awake across part and chunk boundaries'
+  ).toEqual(['request:screen'])
+
   await page.evaluate(() => window.__media.handlers.pause())
   expect((await state()).active, 'a lock-screen pause while loading is shown at once').toBe(false)
+  await expect
+    .poll(() => page.evaluate(() => window.wakeLockLog.at(-1)), 'pausing lets the screen sleep')
+    .toBe('release')
   await expect(play).toBeEnabled()
 
   releaseNextChunk()
@@ -1045,4 +1069,463 @@ test('Listening follow pauses while the reader scrolls and resumes only near the
     })
     .toBe(true)
   expect(errors).toEqual([])
+})
+
+// 일시 정지한 뒤 눈으로 읽는 화면을, 재생 중에 미뤄 둔 따라가기가 30초 뒤 혼자 옮기던 문제입니다.
+test('A paused audiobook never moves the page on its own, and catches up once playing again', async ({ page }) => {
+  test.setTimeout(120_000)
+  const paragraphs = Array.from(
+    { length: 60 },
+    (_value, index) =>
+      `${index + 1}번째 문단입니다. 따라가기를 시험하려고 화면 여러 줄을 채우는 문장을 이어 씁니다. 같은 길이로 한 번 더 이어 적어 문단 높이를 맞춥니다.`
+  )
+  const longBook = zipSync({
+    'mimetype': strToU8('application/epub+zip'),
+    'META-INF/container.xml': strToU8(
+      '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+    ),
+    'book.opf': strToU8(
+      '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">paused-follow</dc:identifier><dc:title>멈춘 따라가기</dc:title><dc:language>ko</dc:language></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>'
+    ),
+    'chapter.xhtml': strToU8(
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>긴 챕터</title></head><body><h1>긴 챕터</h1>'
+        + paragraphs.map((text) => `<p>${text}</p>`).join('')
+        + '</body></html>'
+    ),
+  })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 400, height: 700 })
+  const body = renderReader(true)
+  await page.route(
+    (url) => url.protocol === 'http:' || url.protocol === 'https:',
+    async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname.startsWith('/assets/')) {
+        return route.fulfill({ path: fileURLToPath(new URL(url.pathname.slice(1), pagesRoot)) })
+      }
+      if (url.pathname === '/test.epub')
+        return route.fulfill({ body: Buffer.from(longBook), contentType: 'application/epub+zip' })
+      if (url.pathname === '/api/books/list-bookmarks') return route.fulfill({ json: listBookmarksPayload([]) })
+      if (url.pathname === '/api/books/list-highlights') {
+        return route.fulfill({ json: listHighlightsPayload([], await readForm(route)) })
+      }
+      if (url.pathname.startsWith('/api/')) return fulfillReaderApiDefault(route)
+      return route.fulfill({ contentType: 'text/html', body: readerHtml(body) })
+    }
+  )
+  await page.goto('/books/book/read')
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const root = document.querySelector('section[x-data]')
+        return window.Alpine && !window.Alpine.$data(root).loading
+      })
+    )
+    .toBeTruthy()
+  // 실제 음성 대신 읽는 문장과 재생 상태만 바꿔, 따라가기가 화면을 언제 옮기는지 봅니다.
+  await page.evaluate((texts) => {
+    window.__followTexts = texts
+    window.__anchor = null
+    window.booklogAudio.currentAnchor = () => window.__anchor
+    const component = window.Alpine.$data(document.querySelector('section[x-data]'))
+    component.cloudAudioSession = true
+    component.cloudAudioActive = true
+  }, paragraphs)
+  const setPlaying = (playing) =>
+    page.evaluate((value) => {
+      window.Alpine.$data(document.querySelector('section[x-data]')).cloudAudioActive = value
+    }, playing)
+  const speak = (index) =>
+    page.evaluate((value) => {
+      window.__anchor = { sectionIndex: 0, text: window.__followTexts[value] }
+    }, index)
+  const spoken = () =>
+    page.evaluate(() => {
+      for (const frame of document.querySelectorAll('#epub-reader iframe')) {
+        const node = frame.contentDocument && frame.contentDocument.querySelector('.booklog-listen-active')
+        if (!node) continue
+        return {
+          index: window.__followTexts.indexOf(node.textContent.trim()),
+          top: Math.round(frame.getBoundingClientRect().top + node.getBoundingClientRect().top),
+        }
+      }
+      return null
+    })
+  const topOf = (index) =>
+    page.evaluate((value) => {
+      for (const frame of document.querySelectorAll('#epub-reader iframe')) {
+        const node = Array.from(frame.contentDocument ? frame.contentDocument.querySelectorAll('p') : []).find(
+          (candidate) => candidate.textContent.trim() === window.__followTexts[value]
+        )
+        if (node) return Math.round(frame.getBoundingClientRect().top + node.getBoundingClientRect().top)
+      }
+      return null
+    }, index)
+  const followTop = 700 * 0.12
+  // Safari는 본문 iframe의 입력 이벤트를 리더에 넘기지 않아, 입력 없이 바깥 스크롤 영역만 움직여 그 상황을 재현합니다.
+  const scrollReader = (delta) =>
+    page.evaluate((value) => {
+      const scroller = [document.querySelector('#epub-reader .epub-container'), document.getElementById('epub-reader')].find(
+        (element) => element && element.scrollHeight > element.clientHeight + 10
+      )
+      scroller.scrollBy({ top: value, behavior: 'instant' })
+    }, delta)
+
+  await speak(0)
+  await expect.poll(async () => (await spoken())?.index).toBe(0)
+  await speak(30)
+  await expect.poll(async () => Math.abs(((await spoken()) || { top: 9999 }).top - followTop)).toBeLessThan(40)
+
+  // 다음 문단이 화면 아래쪽에 걸치도록 직접 스크롤한 뒤 문장이 넘어가면, 따라가기는 화면을 옮기지 않고 미뤄 둡니다.
+  await page.waitForTimeout(1700)
+  await scrollReader(-(610 - (await topOf(31))))
+  await expect.poll(() => topOf(31)).toBeGreaterThan(560)
+  await speak(31)
+  await expect.poll(async () => (await spoken())?.index).toBe(31)
+  const heldTop = (await spoken()).top
+
+  await setPlaying(false)
+  await page.waitForTimeout(33_000)
+  expect(
+    Math.abs((await spoken()).top - heldTop),
+    'thirty seconds after the last scroll, a paused audiobook still leaves the page alone'
+  ).toBeLessThan(3)
+
+  await setPlaying(true)
+  await expect
+    .poll(async () => Math.abs((await spoken()).top - followTop), {
+      timeout: 5000,
+      message: 'playing again brings the spoken paragraph back into place',
+    })
+    .toBeLessThan(40)
+  expect(errors).toEqual([])
+})
+
+// 기기 음성 책 듣기는 독서 시간 집계 외에는 실제 흐름을 확인하는 테스트가 없었습니다.
+test('The device-voice audiobook reads the chapter paragraph by paragraph and stops cleanly', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  // 기기 음성 대역: 넘긴 문장과 취소를 기록하고, 시작·끝 신호는 테스트가 직접 보냅니다.
+  await page.addInitScript(() => {
+    const record = { utterances: [], cancels: 0 }
+    window.__speech = record
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speaking: false,
+        paused: false,
+        pending: false,
+        getVoices: () => [{ name: '유나', lang: 'ko-KR', default: true, localService: true, voiceURI: '유나' }],
+        speak: (utterance) => record.utterances.push(utterance),
+        cancel: () => {
+          record.cancels += 1
+        },
+        pause: () => {},
+        resume: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    })
+    window.SpeechSynthesisUtterance = function (text) {
+      this.text = text
+    }
+  })
+  const twoChapterBook = zipSync({
+    'mimetype': strToU8('application/epub+zip'),
+    'META-INF/container.xml': strToU8(
+      '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+    ),
+    'book.opf': strToU8(
+      '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">device-voice</dc:identifier><dc:title>기기 음성</dc:title><dc:language>ko</dc:language></metadata><manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>'
+    ),
+    'one.xhtml': strToU8(
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>첫 장</title></head><body><p>첫째 문단을 읽습니다.</p><p>둘째 문단을 읽습니다.</p><p>셋째 문단을 읽습니다.</p></body></html>'
+    ),
+    'two.xhtml': strToU8(
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>둘째 장</title></head><body><p>다음 장의 문단입니다.</p></body></html>'
+    ),
+  })
+  const body = renderReader(false)
+  await page.route(
+    (url) => url.protocol === 'http:' || url.protocol === 'https:',
+    async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname.startsWith('/assets/')) {
+        return route.fulfill({ path: fileURLToPath(new URL(url.pathname.slice(1), pagesRoot)) })
+      }
+      if (url.pathname === '/test.epub')
+        return route.fulfill({ body: Buffer.from(twoChapterBook), contentType: 'application/epub+zip' })
+      if (url.pathname === '/api/books/list-bookmarks') return route.fulfill({ json: listBookmarksPayload([]) })
+      if (url.pathname === '/api/books/list-highlights') {
+        return route.fulfill({ json: listHighlightsPayload([], await readForm(route)) })
+      }
+      if (url.pathname.startsWith('/api/')) return fulfillReaderApiDefault(route)
+      return route.fulfill({ contentType: 'text/html', body: readerHtml(body) })
+    }
+  )
+  const state = () =>
+    page.evaluate(() => {
+      const data = window.Alpine.$data(document.querySelector('section[x-data]'))
+      const highlighted = [...document.querySelectorAll('#epub-reader iframe')]
+        .map((frame) => frame.contentDocument && frame.contentDocument.querySelector('.booklog-read-aloud-active'))
+        .find(Boolean)
+      return {
+        playing: data.readAloudPlaying,
+        busy: data.readAloudBusy,
+        message: data.readAloudMessage,
+        highlighted: highlighted ? highlighted.textContent.trim() : '',
+        spoken: window.__speech.utterances.map((utterance) => utterance.text),
+        cancels: window.__speech.cancels,
+      }
+    })
+  // 마지막으로 넘긴 문장이 소리 나기 시작하거나 끝난 것처럼 신호를 보냅니다.
+  const startSpeaking = () => page.evaluate(() => window.__speech.utterances.at(-1).onstart())
+  const finishSpeaking = () => page.evaluate(() => window.__speech.utterances.at(-1).onend())
+  const play = page.getByRole('button', { name: '재생', exact: true })
+  const stop = page.getByRole('button', { name: '정지', exact: true })
+
+  await page.goto('/books/book/read')
+  await openReadAloudPanel(page)
+  await expect(page.locator('#reader-read-aloud-voice')).toHaveValue('유나')
+  await play.click()
+  await expect.poll(async () => (await state()).spoken).toEqual(['첫째 문단을 읽습니다.'])
+  await startSpeaking()
+  let current = await state()
+  expect(current.playing).toBe(true)
+  expect(current.message).toBe('현재 챕터를 읽는 중입니다.')
+  expect(current.highlighted, 'the paragraph being read is highlighted').toBe('첫째 문단을 읽습니다.')
+  await expect(page.getByRole('button', { name: '재생 중', exact: true })).toBeDisabled()
+
+  await finishSpeaking()
+  await expect.poll(async () => (await state()).spoken).toHaveLength(2)
+  await startSpeaking()
+  current = await state()
+  expect(current.spoken.at(-1)).toBe('둘째 문단을 읽습니다.')
+  expect(current.highlighted, 'the highlight moves with the voice').toBe('둘째 문단을 읽습니다.')
+  expect(current.playing, 'playing stays on between paragraphs').toBe(true)
+
+  await finishSpeaking()
+  await expect.poll(async () => (await state()).spoken).toHaveLength(3)
+  await startSpeaking()
+  await finishSpeaking()
+  await expect.poll(async () => (await state()).message).toBe('현재 챕터 읽기가 끝났습니다.')
+  current = await state()
+  expect(current.spoken, 'only the current chapter is read').toHaveLength(3)
+  expect(current.playing).toBe(false)
+  expect(current.highlighted, 'the highlight is cleared at the end').toBe('')
+
+  // 정지 버튼은 음성을 취소하고, 늦게 온 끝 신호가 다음 문단을 다시 읽게 하지 않습니다.
+  await play.click()
+  await expect.poll(async () => (await state()).spoken).toHaveLength(4)
+  await startSpeaking()
+  const cancelsBeforeStop = (await state()).cancels
+  await stop.click()
+  current = await state()
+  expect(current.message).toBe('책 듣기를 멈췄습니다.')
+  expect(current.playing).toBe(false)
+  expect(current.highlighted).toBe('')
+  expect(current.cancels).toBeGreaterThan(cancelsBeforeStop)
+  await finishSpeaking()
+  await page.waitForTimeout(300)
+  current = await state()
+  expect(current.spoken, 'a late end signal after stopping reads nothing more').toHaveLength(4)
+  expect(current.message, 'a late end signal does not replace the stop message').toBe('책 듣기를 멈췄습니다.')
+  expect(current.playing).toBe(false)
+
+  // 목차로 다른 장으로 옮기면 읽던 음성을 멈춥니다.
+  await play.click()
+  await expect.poll(async () => (await state()).spoken).toHaveLength(5)
+  await startSpeaking()
+  await page.evaluate(() =>
+    window.Alpine.$data(document.querySelector('section[x-data]')).goToTocItem({ href: 'two.xhtml' })
+  )
+  await expect.poll(async () => (await state()).playing, 'moving to another chapter stops the voice').toBe(false)
+  expect((await state()).highlighted).toBe('')
+  await finishSpeaking()
+  await page.waitForTimeout(300)
+  expect((await state()).spoken, 'the old chapter does not continue after the move').toHaveLength(5)
+  expect(errors).toEqual([])
+})
+
+// 전화·이어폰 분리·다른 앱 재생처럼 화면 밖에서 소리가 멈추는 경우와, 재생 중 파일이 깨진 경우, 재생 중 페이지를 떠나는 경우를 확인합니다.
+async function routeSingleAudioChunk(page, { saves, brokenFile = () => false }) {
+  const chunk = {
+    chunkId: 'chunk0000000000',
+    chunkCount: 1,
+    timeline: [30],
+    parts: [{ text: '한 조각', durationSeconds: 30 }],
+  }
+  await page.addInitScript(() => {
+    window.wakeLockLog = []
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: {
+        request(type) {
+          const sentinel = new EventTarget()
+          sentinel.release = () => {
+            window.wakeLockLog.push('release')
+            return Promise.resolve()
+          }
+          window.wakeLockLog.push('request:' + type)
+          return Promise.resolve(sentinel)
+        },
+      },
+    })
+  })
+  const body = renderReader(true)
+  await page.route(
+    (url) => url.protocol === 'http:' || url.protocol === 'https:',
+    async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname.startsWith('/assets/')) {
+        return route.fulfill({ path: fileURLToPath(new URL(url.pathname.slice(1), pagesRoot)) })
+      }
+      if (url.pathname === '/test.epub')
+        return route.fulfill({ body: Buffer.from(epub), contentType: 'application/epub+zip' })
+      if (url.pathname === '/api/books/audio-chunk') return route.fulfill({ json: audioChunkPayload(chunk) })
+      if (url.pathname === '/xapi/books/audio-file') {
+        return brokenFile()
+          ? route.fulfill({ body: Buffer.from('not audio at all'), contentType: 'audio/wav' })
+          : route.fulfill({ body: wav, contentType: 'audio/wav' })
+      }
+      if (url.pathname === '/api/books/audio-progress') {
+        if (route.request().method() === 'POST') {
+          const form = await readForm(route)
+          const inputError = audioProgressInputError(form)
+          if (inputError) return badRequest(route, inputError)
+          saves.push(Number(form.get('seconds')))
+          return route.fulfill({ json: { ok: true } })
+        }
+        return route.fulfill({ json: audioProgressPayload(null, chunk.timeline) })
+      }
+      if (url.pathname === '/api/books/list-bookmarks') return route.fulfill({ json: listBookmarksPayload([]) })
+      if (url.pathname === '/api/books/list-highlights') {
+        return route.fulfill({ json: listHighlightsPayload([], await readForm(route)) })
+      }
+      if (url.pathname.startsWith('/api/')) return fulfillReaderApiDefault(route)
+      return route.fulfill({ contentType: 'text/html', body: readerHtml(body) })
+    }
+  )
+}
+
+const audioState = (page) =>
+  page.evaluate(() => {
+    const data = window.Alpine.$data(document.querySelector('section[x-data]'))
+    return {
+      active: data.cloudAudioActive,
+      busy: data.cloudAudioBusy,
+      session: data.cloudAudioSession,
+      message: data.cloudAudioMessage,
+      wakeLock: window.wakeLockLog.slice(),
+    }
+  })
+
+test('When the phone stops the sound on its own, the screen shows paused, keeps the place and plays on from there', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit' && process.platform === 'win32',
+    'Windows Playwright WebKit rejects standalone PCM WAV playback; verify Safari on an Apple device.'
+  )
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const saves = []
+  await routeSingleAudioChunk(page, { saves })
+  const player = page.locator('#reader-cloud-audio')
+
+  await page.goto('/books/book/read')
+  await openReadAloudPanel(page)
+  await page.getByRole('button', { name: '이어 듣기', exact: true }).click()
+  await expect.poll(() => player.evaluate((audio) => !audio.paused)).toBe(true)
+  await expect.poll(async () => (await audioState(page)).wakeLock).toEqual(['request:screen'])
+  await player.evaluate((audio) => {
+    audio.currentTime = 12
+  })
+  await expect.poll(() => player.evaluate((audio) => audio.currentTime >= 12)).toBe(true)
+
+  // 전화가 오거나 이어폰이 빠지면 브라우저가 플레이어를 직접 멈춥니다.
+  const savesBefore = saves.length
+  await player.evaluate((audio) => audio.pause())
+  await expect.poll(async () => (await audioState(page)).active, 'the screen shows paused').toBe(false)
+  let current = await audioState(page)
+  expect(current.session, 'the listening session stays open to resume').toBe(true)
+  expect(current.wakeLock, 'the screen may turn off again while paused').toEqual(['request:screen', 'release'])
+  await expect(page.getByRole('button', { name: '재생', exact: true }).first()).toBeVisible()
+  await expect.poll(() => saves.length, 'the place is saved when the sound stops').toBeGreaterThan(savesBefore)
+  expect(saves.at(-1)).toBeGreaterThanOrEqual(12)
+  await page.waitForTimeout(500)
+  expect(await player.evaluate((audio) => audio.paused), 'nothing starts the sound again by itself').toBe(true)
+
+  // 통화가 끝난 뒤 사용자가 재생을 누르면 멈춘 자리에서 이어집니다.
+  await page.getByRole('button', { name: '재생', exact: true }).first().click()
+  await expect.poll(() => player.evaluate((audio) => !audio.paused)).toBe(true)
+  await expect.poll(async () => (await audioState(page)).active).toBe(true)
+  current = await audioState(page)
+  expect(await player.evaluate((audio) => audio.currentTime)).toBeGreaterThanOrEqual(12)
+  expect(current.wakeLock.at(-1)).toBe('request:screen')
+  expect(errors).toEqual([])
+})
+
+test('An audio file that cannot be played says so and leaves nothing shown as playing', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit' && process.platform === 'win32',
+    'Windows Playwright WebKit rejects standalone PCM WAV playback; verify Safari on an Apple device.'
+  )
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await routeSingleAudioChunk(page, { saves: [], brokenFile: () => true })
+  const player = page.locator('#reader-cloud-audio')
+
+  await page.goto('/books/book/read')
+  await openReadAloudPanel(page)
+  await page.getByRole('button', { name: '이어 듣기', exact: true }).click()
+  await expect
+    .poll(async () => (await audioState(page)).message, 'the reader is told why nothing plays')
+    .toMatch(/재생하지 못했습니다|불러오지 못했습니다/)
+  const current = await audioState(page)
+  expect(current.active).toBe(false)
+  expect(current.busy, 'no loading spinner is left spinning').toBe(false)
+  expect(current.session).toBe(false)
+  expect(current.wakeLock.filter((entry) => entry.startsWith('request')).length).toBe(
+    current.wakeLock.filter((entry) => entry === 'release').length
+  )
+  expect(await player.evaluate((audio) => audio.paused)).toBe(true)
+  await expect(page.getByRole('button', { name: '이어 듣기', exact: true })).toBeEnabled()
+  expect(errors).toEqual([])
+})
+
+test('Leaving the reader while listening saves the place it reached', async ({ page, browserName }) => {
+  test.skip(
+    browserName === 'webkit' && process.platform === 'win32',
+    'Windows Playwright WebKit rejects standalone PCM WAV playback; verify Safari on an Apple device.'
+  )
+  const saves = []
+  await routeSingleAudioChunk(page, { saves })
+  const player = page.locator('#reader-cloud-audio')
+
+  await page.goto('/books/book/read')
+  await openReadAloudPanel(page)
+  await page.getByRole('button', { name: '이어 듣기', exact: true }).click()
+  await expect.poll(() => player.evaluate((audio) => !audio.paused)).toBe(true)
+  await player.evaluate((audio) => {
+    audio.currentTime = 21
+  })
+  await expect.poll(() => player.evaluate((audio) => audio.currentTime >= 21)).toBe(true)
+  await expect.poll(() => saves.some((seconds) => seconds >= 21)).toBe(true)
+  await player.evaluate((audio) => {
+    audio.currentTime = 25
+  })
+  await expect.poll(() => player.evaluate((audio) => audio.currentTime >= 25)).toBe(true)
+  // 화면을 닫거나 다른 페이지로 갈 때 브라우저가 보내는 신호입니다. Playwright는 실제 이동 뒤의 keepalive 요청을 가로채지 못해 신호를 직접 보냅니다.
+  await page.evaluate(() => window.dispatchEvent(new window.PageTransitionEvent('pagehide', { persisted: false })))
+  await expect
+    .poll(() => saves.some((seconds) => seconds >= 25), 'the place reached is sent on the way out')
+    .toBe(true)
+  expect(await player.evaluate((audio) => audio.paused), 'no sound is left playing').toBe(true)
+  expect((await audioState(page)).active).toBe(false)
 })

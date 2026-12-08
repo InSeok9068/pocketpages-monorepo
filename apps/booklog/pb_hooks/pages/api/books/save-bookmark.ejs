@@ -21,7 +21,8 @@
   const bookFileId = String(form.bookFileId || '').trim()
   const locator = String(form.locator || '').trim()
   const href = String(form.href || '').trim()
-  const chapterLabel = String(form.chapterLabel || '').trim()
+  // 장 제목은 표시용이라 스키마 길이(255자)에 맞춰 자릅니다. 목차가 긴 책도 저장이 막히지 않게 합니다.
+  const chapterLabel = String(form.chapterLabel || '').trim().slice(0, 255)
   const progressPercentRaw = String(form.progressPercent || '').trim()
   const pageNumberRaw = String(form.pageNumber || '').trim()
   const nowIso = new Date().toISOString()
@@ -44,7 +45,8 @@
     const parts = []
 
     if (chapterLabel) {
-      parts.push(chapterLabel)
+      // 진행률이 잘리지 않도록 장 제목 쪽을 줄여 라벨 전체를 255자 안에 둡니다.
+      parts.push(chapterLabel.slice(0, 240))
     }
 
     if (progressPercent !== null && !isNaN(progressPercent)) {
