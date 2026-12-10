@@ -178,7 +178,7 @@
     href="<%= buildHighlightsHref(nextVisibleLimit) %>"
     hx-get="<%= buildHighlightsMoreHref(nextOffset) %>"
     hx-target="#highlights-more-control"
-    hx-push-url="<%= buildHighlightsHref(nextVisibleLimit) %>"
+    hx-replace-url="<%= buildHighlightsHref(nextVisibleLimit) %>"
     hx-swap="outerHTML"
     data-request-error="목록을 더 불러오지 못했어요. 다시 눌러 주세요."
     class="inline-flex items-center rounded-full bg-stone-900 px-5 py-3 text-sm font-semibold text-white no-underline shadow-[0_10px_22px_rgba(24,19,16,0.12)]">

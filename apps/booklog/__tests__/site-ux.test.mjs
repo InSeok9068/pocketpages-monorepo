@@ -193,7 +193,7 @@ test('A book with more than 20 quotes links to a list of only its quotes, which 
   const from = new URL(links.first().attr('href'), service.baseUrl).searchParams.get('from')
   assert.equal(from, bookHighlights, 'a quote opened from here comes back to the filtered list')
   const more = $('#highlights-more-control a')
-  assert.equal(more.attr('hx-push-url'), bookHighlights + '&limit=60')
+  assert.equal(more.attr('hx-replace-url'), bookHighlights + '&limit=60')
 
   $ = await html(more.attr('hx-get'))
   links = $('a[data-book-detail]')
@@ -210,6 +210,26 @@ test('A book with more than 20 quotes links to a list of only its quotes, which 
   $ = await html('/highlights?book=' + encodeURIComponent("x' OR 1=1"))
   assert.ok($('body').text().includes('다른 책의 문구'), 'an invalid book filter is ignored')
   assert.ok(!$('body').text().includes('의 문구만 보고 있어요.'))
+})
+
+test('List pages and their next-page fragments replace the current history entry', async () => {
+  for (const [list, pageSize] of [
+    ['library', 50],
+    ['highlights', 30],
+    ['reviews', 30],
+  ]) {
+    for (const [route, limit] of [
+      ['/' + list, 2 * pageSize],
+      ['/xapi/' + list + '-more?offset=1', 2 * pageSize + 1],
+    ]) {
+      const $ = await html(route)
+      const more = $('#' + list + '-more-control a')
+      assert.equal(more.length, 1, route)
+      assert.equal(more.attr('hx-replace-url'), '/' + list + '?limit=' + limit, route)
+      assert.equal(more.attr('href'), more.attr('hx-replace-url'), route)
+      assert.equal(more.attr('hx-push-url'), undefined, route)
+    }
+  }
 })
 
 test('Browser restores drafts, clears them after successful saves, updates expanded-list links and reveals records', async () => {
@@ -248,6 +268,7 @@ test('Browser restores drafts, clears them after successful saves, updates expan
   await page.waitForFunction((draftKey) => globalThis.localStorage.getItem(draftKey) === null, key)
   assert.equal((await review.inputValue()).trim(), '아직 저장하지 않은 긴 감상평\n둘째 줄')
 
+  const beforeLibrary = page.url()
   await page.goto(service.baseUrl + '/library?q=테스트&status=reading&sort=title')
   await page.getByRole('link', { name: '더 보기', exact: true }).click()
   await page.waitForFunction(() => globalThis.document.querySelectorAll('a[data-book-detail]').length === 55)
@@ -256,6 +277,16 @@ test('Browser restores drafts, clears them after successful saves, updates expan
       .get('from')
       .includes('limit=100')
   )
+  const expandedLibrary = page.url()
+  assert.equal(new URL(expandedLibrary).searchParams.get('limit'), '100')
+  await page.reload()
+  await expect(page.locator('a[data-book-detail]')).toHaveCount(55)
+  await page.goBack()
+  await expect(page).toHaveURL(beforeLibrary)
+  await page.goForward()
+  await expect(page).toHaveURL(expandedLibrary)
+  await expect(page.locator('a[data-book-detail]')).toHaveCount(55)
+
   await page.locator('a[data-book-detail]').first().click()
   await page.getByRole('link', { name: '도서함으로', exact: true }).click()
   assert.equal(new URL(page.url()).searchParams.get('limit'), '100')
