@@ -61,7 +61,7 @@ function chapterBody(chapter) {
 }
 
 // navItems를 넘기면 id 없는 목차처럼 실제 EPUB에서 보이는 목차 구조를 시험할 수 있습니다.
-function buildBook(chapterCount, navItems) {
+function buildBook(chapterCount, navItems, body = chapterBody) {
   const chapters = Array.from({ length: chapterCount }, (_, index) => index + 1)
   return zipSync({
     'mimetype': strToU8('application/epub+zip'),
@@ -82,7 +82,7 @@ function buildBook(chapterCount, navItems) {
         + (navItems || chapters.map((n) => '<li><a href="c' + n + '.xhtml">' + n + '장</a></li>').join(''))
         + '</ol></nav>'
     ),
-    ...Object.fromEntries(chapters.map((n) => ['c' + n + '.xhtml', xhtml(chapterBody(n))])),
+    ...Object.fromEntries(chapters.map((n) => ['c' + n + '.xhtml', xhtml(body(n))])),
   })
 }
 
@@ -303,6 +303,56 @@ test('The table of contents moves to a chapter and shows it as the current posit
   await expect(page.locator('p:visible', { hasText: '현재 위치: 4장' })).toHaveCount(1)
   await page.getByRole('button', { name: '목차 닫기' }).click()
   await expect(page.locator('#reader-toc-scroll')).toBeHidden()
+})
+
+test('The table of contents jumps to the second subsection of the same chapter and marks only it current', async ({
+  page,
+}) => {
+  const firstTitle = '첫 번째 소절'
+  const secondTitle = '두 번째 소절'
+  const navItems =
+    '<li><a href="c1.xhtml#first">'
+    + firstTitle
+    + '</a></li>'
+    + '<li><a href="c1.xhtml#second">'
+    + secondTitle
+    + '</a></li>'
+  const paragraphs = Array.from(
+    { length: 48 },
+    (_, index) => '<p>' + (index + 1) + '번째 문단입니다. 책을 천천히 읽으며 문장을 따라가는 시험용 본문입니다.</p>'
+  ).join('')
+  const book = buildBook(
+    1,
+    navItems,
+    () =>
+      '<h2 id="first">' + firstTitle + '</h2>' + paragraphs + '<h2 id="second">' + secondTitle + '</h2>' + paragraphs
+  )
+  await openReader(page, book)
+
+  const viewport = page.locator('#epub-reader .epub-container')
+  const chapter = viewport.frameLocator('iframe')
+  const first = chapter.getByRole('heading', { name: firstTitle, exact: true })
+  const second = chapter.getByRole('heading', { name: secondTitle, exact: true })
+  await expect.poll(() => isOnScreen(page, firstTitle)).toBe(true)
+  const initialViewport = await viewport.boundingBox()
+  expect((await second.boundingBox()).y - (await first.boundingBox()).y).toBeGreaterThan(3 * initialViewport.height)
+
+  await openMenuItem(page, '목차')
+  const toc = page.locator('#reader-toc-scroll')
+  await toc.getByRole('button', { name: secondTitle, exact: true }).click()
+  await expect(toc).toBeHidden()
+
+  await expect(async () => {
+    const bounds = await viewport.boundingBox()
+    const offset = (await second.boundingBox({ timeout: 1_000 })).y - bounds.y
+    expect(offset, 'Second subsection heading offset from the reader viewport top').toBeGreaterThanOrEqual(-4)
+    expect(offset, 'Second subsection heading offset from the reader viewport top').toBeLessThanOrEqual(100)
+    const firstHeading = await first.boundingBox({ timeout: 1_000 })
+    expect(firstHeading.y + firstHeading.height, 'First subsection heading bottom').toBeLessThanOrEqual(bounds.y)
+  }).toPass({ timeout: 15_000 })
+
+  await openMenuItem(page, '목차')
+  await expect(toc.locator('button[aria-current="true"]')).toHaveText([secondTitle])
 })
 
 test('A long table of contents opens scrolled to the current chapter', async ({ page }) => {

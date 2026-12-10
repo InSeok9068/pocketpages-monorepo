@@ -5,11 +5,15 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { fulfillReaderApiDefault } from './fake-booklog-api.mjs'
 
 const require = createRequire(new URL('../package.json', import.meta.url))
 const { zipSync, strToU8 } = require('fflate')
+const { render } = require('pocketbase-ejs')
 const pagesRoot = new URL('../pb_hooks/pages/', import.meta.url)
 const CACHE_KEY = 'reader1:hash1'
+const READER_PATH = '/books/book/read'
+const EPUB_PATH = '/xapi/books/book/read-file'
 test.use({ viewport: { width: 390, height: 844 } })
 
 function buildBook() {
@@ -60,15 +64,43 @@ async function serveOffline(page) {
   )
 }
 
+function renderOnlineReader() {
+  const asset = (path) => path
+  const template = readFileSync(new URL('(reader)/books/[bookId]/read.ejs', pagesRoot), 'utf8').replace(
+    /<script server>[\s\S]*?<\/script>/,
+    ''
+  )
+  const [, head, body] = render(template, {
+    asset,
+    bookId: 'book',
+    bookFileId: 'file',
+    userId: 'reader1',
+    bookFileHash: 'hash1',
+    epubReaderUrl: EPUB_PATH,
+    initialShelfStatus: 'reading',
+    aiAudioAvailable: false,
+    bookTitle: '지하철에서 읽는 책',
+    showAudioDetail: false,
+  }).split(/<!-- slot:(?:head|body) -->/)
+
+  return render(readFileSync(new URL('(reader)/+layout.ejs', pagesRoot), 'utf8'), {
+    asset,
+    env: () => 'development',
+    meta: () => '북로그 리더',
+    slots: { head, body },
+    include: (path, props) => render(readFileSync(new URL('_private/' + path, pagesRoot), 'utf8'), { ...props, asset }),
+  })
+}
+
 const offlineTest = test.extend({
   workerOrigin: async ({ page }, use) => {
-    const files = new Map([
-      ['/offline.html', 'text/html'],
-      ['/assets/booklog-offline.js', 'text/javascript'],
-      ['/assets/vendor/jszip-3.10.1.min.js', 'text/javascript'],
-      ['/assets/vendor/epubjs-0.3.93.min.js', 'text/javascript'],
-      ['/assets/favicon.svg', 'image/svg+xml'],
-    ])
+    const assetTypes = {
+      css: 'text/css',
+      js: 'text/javascript',
+      json: 'application/json',
+      svg: 'image/svg+xml',
+      webmanifest: 'application/manifest+json',
+    }
     let stalled = false
     const server = createServer((request, response) => {
       response.setHeader('Cache-Control', 'no-store')
@@ -80,12 +112,30 @@ const offlineTest = test.extend({
       if (request.url === '/') {
         response.setHeader('Content-Type', 'text/html')
         response.end('<!doctype html><title>Booklog</title>')
-      } else if (request.url === '/worker.js' || files.has(request.url)) {
-        const path = request.url === '/worker.js' ? '/assets/booklog-offline-worker.js' : request.url
-        response.setHeader('Content-Type', files.get(path) || 'text/javascript')
-        response.end(readFileSync(new URL(path.slice(1), pagesRoot)))
+      } else if (request.url === READER_PATH) {
+        response.setHeader('Content-Type', 'text/html; charset=utf-8')
+        response.end(renderOnlineReader())
+      } else if (request.url === EPUB_PATH) {
+        response.setHeader('Content-Type', 'application/epub+zip')
+        response.end(buildBook())
+      } else if (request.url === '/offline.html') {
+        response.setHeader('Content-Type', 'text/html; charset=utf-8')
+        response.end(readFileSync(new URL('offline.html', pagesRoot)))
       } else {
-        response.writeHead(404).end()
+        // Keep the real offline worker, but omit the unrelated OneSignal CDN import.
+        const path = ['/worker.js', '/OneSignalSDKWorker.js'].includes(request.url)
+          ? '/assets/booklog-offline-worker.js'
+          : request.url
+        const assetMatch = /^\/assets\/(?:[\w-]+\/)*[\w.-]+\.(css|js|json|svg|webmanifest)$/.exec(path)
+        if (!assetMatch) return response.writeHead(404).end()
+        try {
+          const content = readFileSync(new URL(path.slice(1), pagesRoot))
+          response.setHeader('Content-Type', assetTypes[assetMatch[1]])
+          response.end(content)
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error
+          response.writeHead(404).end()
+        }
       }
     })
     server.listen(0, '127.0.0.1')
@@ -173,6 +223,67 @@ offlineTest(
 
     await page.reload({ timeout: 6_000 })
     await expect(page.getByRole('button', { name: /지하철에서 읽는 책/ })).toBeVisible()
+  }
+)
+
+offlineTest(
+  'Opening the online reader makes the book available offline without another EPUB download',
+  async ({ page, context, workerOrigin }) => {
+    await page.route(workerOrigin + '/api/books/**', fulfillReaderApiDefault)
+    let epubRequests = 0
+    page.on('request', (request) => {
+      if (request.url() === workerOrigin + EPUB_PATH) epubRequests += 1
+    })
+
+    const [progress] = await Promise.all([
+      page.waitForResponse(workerOrigin + '/api/books/load-progress'),
+      page.goto(workerOrigin + READER_PATH),
+    ])
+    expect(progress.ok()).toBe(true)
+    await expect.poll(() => chapterAtTop(page)).toBe('1장')
+    expect(epubRequests).toBe(1)
+
+    // The reader writes asynchronously. Observe the committed buffer without creating or seeding the cache.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (key) =>
+            new Promise((resolve, reject) => {
+              const open = indexedDB.open('booklog-reader-cache')
+              open.onupgradeneeded = () => open.transaction.abort()
+              open.onerror = () => reject(open.error)
+              open.onsuccess = () => {
+                const db = open.result
+                const entry = db.transaction('epubBuffers', 'readonly').objectStore('epubBuffers').get(key)
+                db.close()
+                entry.onsuccess = () => resolve(entry.result?.buffer?.byteLength || 0)
+                entry.onerror = () => reject(entry.error)
+              }
+            }),
+          CACHE_KEY
+        )
+      )
+      .toBeGreaterThan(0)
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const registration = await window.navigator.serviceWorker.getRegistration('/')
+          return registration?.active?.state
+        })
+      )
+      .toBe('activated')
+
+    await context.setOffline(true)
+    const fallback = await page.goto(workerOrigin + '/library')
+    expect(fallback?.status()).toBe(200)
+    await expect(page.getByRole('heading', { name: '오프라인 서재' })).toBeVisible()
+    const book = page.getByRole('button', { name: /지하철에서 읽는 책/ })
+    await expect(book).toContainText('오프라인 저자')
+    await book.click()
+    await expect(page.locator('#offline-loading')).toBeHidden({ timeout: 15_000 })
+    await expect.poll(() => chapterAtTop(page)).toBe('1장')
+    await expect(page.frameLocator('#epub-reader iframe').first().getByText('1장 1번째 문단입니다.')).toBeVisible()
+    expect(epubRequests).toBe(1)
   }
 )
 

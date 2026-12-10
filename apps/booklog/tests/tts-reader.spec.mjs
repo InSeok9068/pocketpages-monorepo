@@ -20,7 +20,7 @@ const { render } = require('pocketbase-ejs')
 const { zipSync, strToU8 } = require('fflate')
 const pagesRoot = new URL('../pb_hooks/pages/', import.meta.url)
 
-const epub = zipSync({
+const epubFiles = {
   'mimetype': strToU8('application/epub+zip'),
   'META-INF/container.xml': strToU8(
     '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
@@ -34,7 +34,8 @@ const epub = zipSync({
   'chapter.xhtml': strToU8(
     '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>첫 번째 챕터</title></head><body><h1>첫 번째 챕터</h1><p>책을 듣는 시간을 함께합니다.</p></body></html>'
   ),
-})
+}
+const epub = zipSync(epubFiles)
 
 // 실제 오디오 디코딩과 네이티브 플레이어를 검증하기 위한 30초 무음 WAV입니다.
 const wav = Buffer.alloc(44 + 24000 * 2 * 30)
@@ -1349,12 +1350,15 @@ test('The device-voice audiobook reads the chapter paragraph by paragraph and st
 })
 
 // 전화·이어폰 분리·다른 앱 재생처럼 화면 밖에서 소리가 멈추는 경우와, 재생 중 파일이 깨진 경우, 재생 중 페이지를 떠나는 경우를 확인합니다.
-async function routeSingleAudioChunk(page, { saves, brokenFile = () => false }) {
+async function routeSingleAudioChunk(
+  page,
+  { saves, brokenFile = () => false, book = epub, parts = [{ text: '한 조각', durationSeconds: 30 }] }
+) {
   const chunk = {
     chunkId: 'chunk0000000000',
     chunkCount: 1,
-    timeline: [30],
-    parts: [{ text: '한 조각', durationSeconds: 30 }],
+    timeline: [parts.reduce((total, part) => total + part.durationSeconds, 0)],
+    parts,
   }
   await page.addInitScript(() => {
     window.wakeLockLog = []
@@ -1382,7 +1386,7 @@ async function routeSingleAudioChunk(page, { saves, brokenFile = () => false }) 
         return route.fulfill({ path: fileURLToPath(new URL(url.pathname.slice(1), pagesRoot)) })
       }
       if (url.pathname === '/test.epub')
-        return route.fulfill({ body: Buffer.from(epub), contentType: 'application/epub+zip' })
+        return route.fulfill({ body: Buffer.from(book), contentType: 'application/epub+zip' })
       if (url.pathname === '/api/books/audio-chunk') return route.fulfill({ json: audioChunkPayload(chunk) })
       if (url.pathname === '/xapi/books/audio-file') {
         return brokenFile()
@@ -1408,6 +1412,118 @@ async function routeSingleAudioChunk(page, { saves, brokenFile = () => false }) 
     }
   )
 }
+
+test('Listen from here starts at the visible passage and Go to listening position returns without restarting', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit' && process.platform === 'win32',
+    'Windows Playwright WebKit rejects standalone PCM WAV playback; verify Safari on an Apple device.'
+  )
+  const reading = '붉은 등대의 불빛이 안개를 가르자 새벽에 출항한 작은 배가 물결 너머로 서서히 모습을 드러냈습니다.'
+  const listening = '은빛 고래가 수면을 가르며 솟구치자 갑판에 모여 있던 사람들이 숨을 죽이고 바다를 바라보았습니다.'
+  const filler = (start) =>
+    Array.from({ length: 24 }, (_, index) => `${start + index}번째 문단에는 항구에서 보낸 하루의 기록이 남아 있습니다.`)
+  const before = filler(1)
+  const after = filler(25)
+  const book = zipSync({
+    ...epubFiles,
+    'chapter.xhtml': strToU8(
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>첫 번째 챕터</title></head><body>'
+        + [...before, reading, listening, ...after].map((text) => `<p>${text}</p>`).join('')
+        + '</body></html>'
+    ),
+  })
+  const partDuration = 30
+  // 챕터의 36초는 두 번째 오디오 조각의 6초입니다.
+  const startOffset = 6
+  const anchors = []
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 400, height: 700 })
+  await routeSingleAudioChunk(page, {
+    saves: [],
+    book,
+    parts: [before.join('\n'), `${reading}\n${listening}`, after.join('\n')].map((text) => ({
+      text,
+      durationSeconds: partDuration,
+    })),
+  })
+  await page.route('**/api/books/audio-position?*', (route) => {
+    const url = new URL(route.request().url())
+    const inputError = audioPositionInputError(url)
+    if (inputError) return badRequest(route, inputError)
+    const section = url.searchParams.get('sectionIndex')
+    const anchor = url.searchParams.get('anchor')
+    anchors.push({ section, anchor })
+    if (section !== '0' || !anchor.startsWith(reading)) return badRequest(route, 'Unexpected reading passage')
+    return route.fulfill({ json: { ok: true, chunkIndex: 0, seconds: partDuration + startOffset } })
+  })
+
+  await page.goto('/books/book/read')
+  const frame = page.frameLocator('#epub-reader iframe')
+  const readingPassage = frame.getByText(reading, { exact: true })
+  const listeningPassage = frame.getByText(listening, { exact: true })
+  await expect(frame.getByText(before[0], { exact: true })).toBeInViewport()
+  await readingPassage.evaluate((paragraph) => {
+    const iframe = paragraph.ownerDocument.defaultView.frameElement
+    const scroller = [iframe.closest('.epub-container'), iframe.closest('#epub-reader')].find(
+      (element) => element.scrollHeight > element.clientHeight
+    )
+    const paragraphTop = iframe.getBoundingClientRect().top + paragraph.getBoundingClientRect().top
+    scroller.scrollBy({ top: paragraphTop - scroller.getBoundingClientRect().top - 4, behavior: 'instant' })
+  })
+  await expect(readingPassage).toBeInViewport({ ratio: 0.9 })
+  await expect(frame.getByText(before.at(-1), { exact: true })).not.toBeInViewport()
+  await page.getByRole('button', { name: '메뉴 열기', exact: true }).click()
+  await page.getByRole('button', { name: '책 듣기', exact: true }).click()
+  const player = page.locator('#reader-cloud-audio')
+  await player.evaluate((audio) => {
+    audio.addEventListener(
+      'seeked',
+      () => {
+        window.listeningStartTime = audio.currentTime
+      },
+      { once: true }
+    )
+  })
+  await page.getByRole('button', { name: '지금 보는 곳부터 듣기', exact: true }).click()
+
+  const playingTime = () => player.evaluate((audio) => (audio.paused || audio.seeking ? -1 : audio.currentTime))
+  await expect.poll(() => anchors).toEqual([{ section: '0', anchor: expect.stringContaining(reading) }])
+  await expect
+    .poll(() => page.evaluate(() => window.listeningStartTime), 'the native audio seeks to the part-local offset')
+    .toBeCloseTo(startOffset, 1)
+  await expect
+    .poll(playingTime, 'the native audio clock advances from the passage offset')
+    .toBeGreaterThan(startOffset + 0.1)
+  await expect(readingPassage).toHaveClass(/booklog-listen-active/)
+
+  await page.getByRole('button', { name: '15초 앞으로', exact: true }).click()
+  await expect(listeningPassage).toHaveClass(/booklog-listen-active/)
+  await page.getByRole('button', { name: '책 듣기 닫기', exact: true }).click()
+  await frame.getByText(before[0], { exact: true }).scrollIntoViewIfNeeded()
+  await expect(listeningPassage).not.toBeInViewport()
+
+  const timeBeforeJump = await player.evaluate((audio) => {
+    window.listeningJumpEvents = []
+    for (const event of ['pause', 'play', 'emptied', 'seeking']) {
+      audio.addEventListener(event, () => window.listeningJumpEvents.push(event))
+    }
+    return audio.currentTime
+  })
+  expect(timeBeforeJump).toBeGreaterThanOrEqual(startOffset + 15)
+  await page.getByRole('button', { name: '듣는 곳으로 이동', exact: true }).click()
+  await expect(listeningPassage).toBeInViewport({ ratio: 0.5 })
+  await expect.poll(async () => (await listeningPassage.boundingBox())?.y).toBeLessThan(150)
+  await expect
+    .poll(playingTime, 'the same playback keeps advancing after the jump')
+    .toBeGreaterThan(timeBeforeJump + 0.2)
+  expect(await page.evaluate(() => window.listeningJumpEvents)).toEqual([])
+  expect(anchors).toHaveLength(1)
+  expect(errors).toEqual([])
+})
 
 const audioState = (page) =>
   page.evaluate(() => {
