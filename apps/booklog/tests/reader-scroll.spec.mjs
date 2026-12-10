@@ -92,7 +92,10 @@ const observeReader = `
         state.pendingLoads += 1
         state.maxPendingLoads = Math.max(state.maxPendingLoads, state.pendingLoads)
       }
-      return new Promise(function (resolve) { setTimeout(resolve, delay) })
+      var hold = chapter && state.heldChapter && state.heldChapter.path === String(path) && !state.heldChapter.release
+        ? new Promise(function (resolve) { state.heldChapter.release = resolve })
+        : null
+      return (hold || new Promise(function (resolve) { setTimeout(resolve, delay) }))
         .then(function () { return load.apply(book, args) })
         .finally(function () { if (chapter) { entry.finished = performance.now(); state.pendingLoads -= 1 } })
     }
@@ -660,6 +663,55 @@ test('Rapid direction changes settle at the paragraph the reader stopped on', as
   writeFileSync(testInfo.outputPath('reversals.json'), JSON.stringify({ observations, stopped, settled }, null, 2))
   expect(settled.visible[0].ordinal).toBe(stopped.visible[0].ordinal)
   expect(Math.abs(settled.visible[0].top - stopped.visible[0].top)).toBeLessThanOrEqual(3)
+  expect(errors).toEqual([])
+})
+
+test('A pending chapter prepend preserves the paragraph where scrolling stopped', async ({ page }, testInfo) => {
+  const errors = await openReader(page)
+  const previous = await page.evaluate(() => {
+    const state = window.__scrollTest
+    const manager = state.rendition.manager
+    const section = manager.views.first().section.prev()
+    state.heldChapter = { path: section.url }
+    manager.container.scrollTo({ top: 29, behavior: 'instant' })
+    return section.index
+  })
+  await expect
+    .poll(() => page.evaluate(() => !!window.__scrollTest.heldChapter.release), {
+      message: 'the preceding chapter archive read is blocked',
+    })
+    .toBe(true)
+  const boundary = await screen(page)
+  await page.evaluate(() => {
+    window.__scrollTest.rendition.manager.container.scrollBy({ top: 180, behavior: 'instant' })
+  })
+  const stopped = await screen(page)
+  expect(stopped.visible[0]?.ordinal, 'the final scroll reaches a different visible paragraph').toBeGreaterThan(
+    boundary.visible[0].ordinal
+  )
+  await page.evaluate(() => window.__scrollTest.heldChapter.release())
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          (index) =>
+            window.__scrollTest.rendition.manager.views
+              .all()
+              .some((view) => view.section.index === index && view.displayed),
+          previous
+        ),
+      { message: 'the released chapter is rendered' }
+    )
+    .toBe(true)
+  const settled = await settledReadingPosition(page)
+  writeFileSync(testInfo.outputPath('pending-prepend.json'), JSON.stringify({ boundary, stopped, settled }, null, 2))
+  expect(settled.visible[0].ordinal, 'the prepend must preserve the paragraph visible while loading').toBe(
+    stopped.visible[0].ordinal
+  )
+  expect(
+    Math.abs(settled.visible[0].top - stopped.visible[0].top),
+    'the prepend must preserve its offset'
+  ).toBeLessThanOrEqual(3)
   expect(errors).toEqual([])
 })
 

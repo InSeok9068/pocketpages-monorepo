@@ -214,9 +214,29 @@ test('Pending accounts can sign in and see the waiting page, but cannot access r
   }
   assert.equal((await request('/api/books/save-progress', 3, { bookId, href: 'chapter.xhtml' })).status, 403)
   assert.equal((await request('/api/books/save-progress', 0, { bookId, href: 'chapter.xhtml' })).status, 401)
-  const upload = await request('/xapi/epub/upload', 3, { epubFile: 'not-a-file' })
-  assert.equal(upload.status, 303)
-  assert.equal(new URL(upload.headers.get('location'), service.baseUrl).pathname, '/')
+  const { readdirSync } = await import('node:fs')
+  const title = 'pending-approval-upload'
+  const stateUrl = '/_test/upload-state?title=' + encodeURIComponent(title)
+  const { storageRoot } = await (await request(stateUrl)).json()
+  const storedEpubs = () =>
+    readdirSync(storageRoot, { recursive: true })
+      .filter((name) => /\.epub$/i.test(name))
+      .sort()
+  const storedBefore = storedEpubs()
+  assert.ok(storedBefore.length > 0, 'fixture EPUBs are visible in storage')
+
+  const upload = new URL(
+    await uploadEpub(3, buildIsbnEpub('9791100000090', '승인 대기 중에는 책을 추가할 수 없습니다.'), title + '.epub'),
+    service.baseUrl
+  )
+  assert.equal(upload.pathname, '/')
+  assert.equal(upload.searchParams.get('__flash'), '관리자의 사용 승인이 필요합니다.')
+
+  const state = await (await request(stateUrl)).json()
+  assert.equal(state.bookCount, 0, 'no book record created')
+  assert.deepEqual(state.files, [], 'no file record created')
+  assert.deepEqual(state.shelves, [], 'no shelf entry created')
+  assert.deepEqual(storedEpubs(), storedBefore, 'no EPUB added to storage')
   const signin = await request('/xapi/auth/sign-in', 0, {
     email: 'reader3@example.com',
     password: 'test-password-1234',

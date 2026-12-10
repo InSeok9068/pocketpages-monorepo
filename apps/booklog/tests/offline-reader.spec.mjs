@@ -213,21 +213,38 @@ offlineTest(
       await page.waitForTimeout(60)
     }
     expect(await chapterAtTop(page), 'scrolling past the first chapter flows into the next one').toBe('2장')
-    await expect
-      .poll(() =>
-        page.evaluate(
-          (key) => JSON.parse(window.localStorage.getItem('booklog-offline:position:' + key) || '{}').locator || '',
-          CACHE_KEY
-        )
-      )
-      .toMatch(/^epubcfi\(\/6\/4!/)
+    const paragraphOffset = (align = false) =>
+      page.evaluate((align) => {
+        const container = document.querySelector('#epub-reader .epub-container')
+        if (!container) return Infinity
+        for (const frame of container.querySelectorAll('iframe')) {
+          const paragraph = [...(frame.contentDocument?.querySelectorAll('p') || [])].find(
+            (node) => node.textContent === '2장 25번째 문단입니다.'
+          )
+          if (!paragraph) continue
+          const offset =
+            frame.getBoundingClientRect().top
+            + paragraph.getBoundingClientRect().top
+            - container.getBoundingClientRect().top
+          if (align) container.scrollTop += offset
+          return Math.abs(offset)
+        }
+        return Infinity
+      }, align)
+    expect(await paragraphOffset(true)).toBeLessThan(Infinity)
+    await expect.poll(paragraphOffset).toBeLessThanOrEqual(2)
 
     await expect(page.getByRole('progressbar', { name: '읽기 진행률' })).toHaveAttribute('aria-valuenow', /^[1-9]\d*$/)
     await page.getByRole('button', { name: '오프라인 서재 목록으로 돌아가기' }).click()
+    await page.reload()
     await expect(page.getByRole('heading', { name: '오프라인 서재' })).toBeVisible()
     await expect(book).toContainText('이어 읽기')
     await book.click()
     await expect(page.locator('#offline-loading')).toBeHidden({ timeout: 15_000 })
-    await expect.poll(() => chapterAtTop(page), { message: 'reopening returns to the second chapter' }).toBe('2장')
+    await expect
+      .poll(paragraphOffset, {
+        message: 'reopening offline restores the same paragraph near the top',
+      })
+      .toBeLessThanOrEqual(12)
   }
 )

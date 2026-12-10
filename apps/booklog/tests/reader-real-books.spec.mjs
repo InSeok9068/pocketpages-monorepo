@@ -310,16 +310,27 @@ for (const name of listBooks()) {
 
     await page.mouse.wheel(0, 300)
     await page.waitForTimeout(1200)
+    const { href: displayedChapter } = await readerState(page)
+    expect(displayedChapter, 'a chapter is displayed before saving').not.toBe('')
+
     const savesBefore = state.saves
     await page.evaluate(() => window.Alpine.$data(document.querySelector('section[x-data]')).saveCurrentPosition())
-    await expect.poll(() => state.saves, { timeout: 30_000 }).toBeGreaterThan(savesBefore)
-    const saved = state.serverPosition
+    await expect(page.getByText('읽던 위치를 저장했습니다.', { exact: true })).toBeVisible({ timeout: 30_000 })
+    expect(state.saves, 'the explicit save submits progress').toBeGreaterThan(savesBefore)
+    expect(
+      sameFile(state.serverPosition.href, displayedChapter),
+      `save submits the displayed chapter (${displayedChapter}), not ${state.serverPosition.href}`
+    ).toBe(true)
+
     await page.reload()
     await waitUntilReady(page)
     const restored = await readerState(page)
     expect(restored.error, 'reopens without an error').toBe('')
     // 그림이 늦게 그려지면 몇 줄 밀릴 수 있어(알려진 한계), 실제 책에서는 같은 챕터로 돌아오는지까지만 봅니다.
-    expect(sameFile(restored.href, saved.href), 'reopens in the saved chapter').toBe(true)
+    expect(
+      sameFile(restored.href, displayedChapter),
+      `reopens in the chapter displayed before saving (${displayedChapter}), not ${restored.href}`
+    ).toBe(true)
 
     if (noteFile) {
       await page.evaluate((file) => {
