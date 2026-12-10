@@ -1094,6 +1094,91 @@ test('Changing font size, line spacing and margins keeps the same paragraph at t
   expect(await readingSpot(page), 'after quick repeated changes').toBe(spot)
 })
 
+test('A font size relayout does not undo a newer reader scroll', async ({ page }) => {
+  await openReader(page)
+  const scrollTop = () => page.locator('#epub-reader .epub-container').evaluate((container) => container.scrollTop)
+  const wheel = async (pixels) => {
+    const start = await scrollTop()
+    await page.mouse.move(195, 350)
+    await page.mouse.wheel(0, pixels)
+    await expect.poll(async () => Math.round((await scrollTop()) - start)).toBe(pixels)
+  }
+  // The paragraph after the top one is fully visible even when the top paragraph is clipped.
+  const nextParagraph = (spot) => {
+    expect(spot, 'the top of the viewport is within chapter 1').toMatch(/^1장 문단 \d+입니다/)
+    const [, number] = spot.match(/^1장 문단 (\d+)입니다/)
+    return `1장 문단 ${Number(number) + 1}입니다`
+  }
+
+  await wheel(900)
+  const original = await readingSpot(page)
+  const originalMarker = nextParagraph(original)
+  expect(await isOnScreen(page, originalMarker)).toBe(true)
+  const fontBefore = await paragraphStyle(page, originalMarker)
+
+  await page.getByRole('button', { name: '메뉴 열기', exact: true }).click()
+  const increase = page.getByRole('button', { name: '글자 크기 키우기' }).first()
+  await increase.evaluate((button) => {
+    const requestFrame = window.requestAnimationFrame
+    const frame = requestFrame.bind(window)
+    const gate = (window.__fontRelayout = { pending: false, release: null })
+
+    // Hold only waitForStableReaderHeight's first frame, queued by this click.
+    button.addEventListener(
+      'click',
+      () => {
+        window.requestAnimationFrame = (callback) => {
+          if (callback.name !== 'check') return frame(callback)
+          window.requestAnimationFrame = requestFrame
+          gate.pending = true
+          gate.release = () =>
+            new Promise((resolve) => {
+              gate.pending = false
+              function runCheck(time) {
+                let queued = false
+                window.requestAnimationFrame = (next) => {
+                  if (next !== callback) return frame(next)
+                  queued = true
+                  return frame(runCheck)
+                }
+                try {
+                  callback(time)
+                } finally {
+                  window.requestAnimationFrame = requestFrame
+                }
+                // The height check has drained; its continuation can correct on the next frame.
+                if (!queued) frame(() => frame(() => resolve()))
+              }
+              frame(runCheck)
+            })
+          return 0
+        }
+      },
+      { capture: true, once: true }
+    )
+  })
+
+  await increase.click()
+  const pending = () => page.evaluate(() => window.__fontRelayout.pending)
+  expect(await pending(), 'the stale-position correction is waiting on the height check').toBe(true)
+  expect((await paragraphStyle(page, originalMarker)).fontSize).toBeGreaterThan(fontBefore.fontSize)
+  await page.getByRole('button', { name: '메뉴 닫기', exact: true }).last().click()
+  const beforeWheel = await readingSpot(page)
+  await wheel(1050)
+  const newest = await readingSpot(page)
+  const newestMarker = nextParagraph(newest)
+  expect(newest).not.toBe(beforeWheel)
+  expect(newest).not.toBe(original)
+  expect(await isOnScreen(page, newestMarker)).toBe(true)
+  expect(await isOnScreen(page, originalMarker)).toBe(false)
+  expect(await pending(), 'the newer paragraph is already visible before the correction can run').toBe(true)
+
+  await page.evaluate(() => window.__fontRelayout.release())
+  const afterCorrection = await readingSpot(page)
+  test.fail(true, 'Font relayout restores its pre-change anchor even after a newer wheel scroll in Chrome and WebKit.')
+  expect(afterCorrection, `the relayout must not return to the original top paragraph: ${original}`).toBe(newest)
+})
+
 test('Moving inside an open book says it is moving, not loading the file', async ({ page }) => {
   await openReader(page)
   await page.evaluate(() => {

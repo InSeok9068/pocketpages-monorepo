@@ -1155,15 +1155,31 @@ test.describe('Scroll stress', () => {
       window.__scrollTest.delayPattern = [1500, 0, 600]
     })
     await startScrollWatch(page)
+    const phases = [
+      { name: 'forward', direction: 1 },
+      { name: 'backward', direction: -1 },
+    ]
     const stops = []
-    for (const direction of [1, -1]) {
+    for (const { name, direction } of phases) {
       for (let round = 0; round < 3; round += 1) {
-        await stressScroll(page, direction, 50, { delta: 8000, interval: 16 }, `supplied-${direction}-${round}`)
+        await stressScroll(page, direction, 50, { delta: 8000, interval: 16 }, `supplied-${name}-${round}`)
         await page.waitForTimeout(1800)
       }
       stops.push(await settledReadingPosition(page))
     }
     const result = await saveScrollWatch(page, testInfo, { stops })
+    for (const { name, direction } of phases) {
+      const chapters = []
+      for (const frame of result.frames) {
+        if (!frame.phase.startsWith(`supplied-${name}-`) || frame.direction !== direction || !frame.first) continue
+        const section = frame.first.section
+        if (section !== chapters.at(-1)) chapters.push(section)
+      }
+      expect(
+        chapters.some((section, index) => index > 0 && (section - chapters[index - 1]) * direction > 0),
+        `${name} input must cross a visible chapter boundary (observed: ${chapters.join(' → ') || 'none'})`
+      ).toBe(true)
+    }
     assertScrollWatch(result)
     expect(result.sections.length).toBeGreaterThanOrEqual(3)
     expect(errors).toEqual([])
