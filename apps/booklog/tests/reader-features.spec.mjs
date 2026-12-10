@@ -499,7 +499,16 @@ test('Progress jump stays off until the value is changed on purpose', async ({ p
 test('A bookmark saves the current place, returns to it from elsewhere, and can be deleted', async ({ page }) => {
   const state = await openReader(page)
   await goToChapter(page, 3)
+  await expect.poll(() => isOnScreen(page, '3장 문단 1입니다')).toBe(true)
+  const chapterStart = await readingSpot(page)
+  await scrollReader(page, 1200)
+  await expect.poll(() => readingSpot(page)).toMatch(/^3장 문단 (?:1\d|2\d)입니다/)
   const spot = await readingSpot(page)
+  const paragraph = Number(spot.match(/^3장 문단 (\d+)입니다/)[1])
+  // The viewport's top paragraph can be clipped; its successor must actually be visible.
+  const passage = `3장 문단 ${paragraph + 1}입니다`
+  expect(spot).not.toBe(chapterStart)
+  await expect.poll(() => isOnScreen(page, passage)).toBe(true)
 
   await openMenuItem(page, '책갈피')
   await expect(page.getByText('아직 저장한 책갈피가 없습니다.')).toBeVisible()
@@ -510,9 +519,11 @@ test('A bookmark saves the current place, returns to it from elsewhere, and can 
   await expect(page.getByRole('button', { name: '현재 위치 저장' })).toBeHidden()
 
   await goToChapter(page, 1)
+  expect(await isOnScreen(page, passage)).toBe(false)
   await openMenuItem(page, '책갈피')
   await page.getByRole('button', { name: /3장/ }).first().click()
   await expect.poll(() => readingSpot(page), { timeout: 15_000 }).toBe(spot)
+  await expect.poll(() => isOnScreen(page, passage)).toBe(true)
 
   await openMenuItem(page, '책갈피')
   page.once('dialog', (dialog) => dialog.accept())

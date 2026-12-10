@@ -865,7 +865,9 @@ test('Streamed audio keeps a pause pressed before the first sound, then plays on
     window.__appends.hold = true
   })
   await page.getByRole('button', { name: '이어 듣기', exact: true }).click()
-  await expect.poll(() => page.evaluate(() => window.__appends.held.length), 'the stream waits for its first sound').toBe(1)
+  await expect
+    .poll(() => page.evaluate(() => window.__appends.held.length), 'the stream waits for its first sound')
+    .toBe(1)
   expect((await state()).busy).toBe(true)
 
   // 시작을 기다리는 동안 재생 → 일시 정지를 차례로 눌러, 마지막 선택인 일시 정지가 남는지 봅니다.
@@ -1002,9 +1004,10 @@ test('Listening follow pauses while the reader scrolls and resumes only near the
   // Safari는 본문 iframe의 입력 이벤트를 리더에 넘기지 않아, 입력 없이 바깥 스크롤 영역만 움직여 그 상황을 재현합니다.
   const scrollReader = (delta) =>
     page.evaluate((value) => {
-      const scroller = [document.querySelector('#epub-reader .epub-container'), document.getElementById('epub-reader')].find(
-        (element) => element && element.scrollHeight > element.clientHeight + 10
-      )
+      const scroller = [
+        document.querySelector('#epub-reader .epub-container'),
+        document.getElementById('epub-reader'),
+      ].find((element) => element && element.scrollHeight > element.clientHeight + 10)
       scroller.scrollBy({ top: value, behavior: 'instant' })
     }, delta)
 
@@ -1028,9 +1031,7 @@ test('Listening follow pauses while the reader scrolls and resumes only near the
   await expect.poll(async () => (await spoken())?.index).toBe(31)
   await page.waitForTimeout(3000)
   expect(Math.abs((await spoken()).top - nudgedTop), 'the highlight moves without pulling the screen').toBeLessThan(3)
-  await expect
-    .poll(async () => Math.abs((await spoken()).top - followTop), { timeout: 35_000 })
-    .toBeLessThan(40)
+  await expect.poll(async () => Math.abs((await spoken()).top - followTop), { timeout: 35_000 }).toBeLessThan(40)
   expect(Date.now() - nudgedAt, 'following waits until thirty seconds after the last scroll').toBeGreaterThan(29_000)
 
   await page.waitForTimeout(1700)
@@ -1051,23 +1052,29 @@ test('Listening follow pauses while the reader scrolls and resumes only near the
     .toBe(true)
   await speak(40)
   await expect
-    .poll(async () => {
-      const current = (await spoken()) || { index: -1, top: 9999 }
-      return current.index === 40 && Math.abs(current.top - followTop) < 40
-    }, {
-      message: 'returning with the button follows again without waiting',
-      timeout: 5000,
-    })
+    .poll(
+      async () => {
+        const current = (await spoken()) || { index: -1, top: 9999 }
+        return current.index === 40 && Math.abs(current.top - followTop) < 40
+      },
+      {
+        message: 'returning with the button follows again without waiting',
+        timeout: 5000,
+      }
+    )
     .toBe(true)
   await speak(48)
   await expect
-    .poll(async () => {
-      const current = (await spoken()) || { index: -1, top: 9999 }
-      return current.index === 48 && Math.abs(current.top - followTop) < 40
-    }, {
-      message: 'the follow scroll itself never counts as a reader scroll',
-      timeout: 5000,
-    })
+    .poll(
+      async () => {
+        const current = (await spoken()) || { index: -1, top: 9999 }
+        return current.index === 48 && Math.abs(current.top - followTop) < 40
+      },
+      {
+        message: 'the follow scroll itself never counts as a reader scroll',
+        timeout: 5000,
+      }
+    )
     .toBe(true)
   expect(errors).toEqual([])
 })
@@ -1167,9 +1174,10 @@ test('A paused audiobook never moves the page on its own, and catches up once pl
   // Safari는 본문 iframe의 입력 이벤트를 리더에 넘기지 않아, 입력 없이 바깥 스크롤 영역만 움직여 그 상황을 재현합니다.
   const scrollReader = (delta) =>
     page.evaluate((value) => {
-      const scroller = [document.querySelector('#epub-reader .epub-container'), document.getElementById('epub-reader')].find(
-        (element) => element && element.scrollHeight > element.clientHeight + 10
-      )
+      const scroller = [
+        document.querySelector('#epub-reader .epub-container'),
+        document.getElementById('epub-reader'),
+      ].find((element) => element && element.scrollHeight > element.clientHeight + 10)
       scroller.scrollBy({ top: value, behavior: 'instant' })
     }, delta)
 
@@ -1436,9 +1444,18 @@ test('Listen from here starts at the visible passage and Go to listening positio
     ),
   })
   const partDuration = 30
-  // 챕터의 36초는 두 번째 오디오 조각의 6초입니다.
+  // 서버의 위치 계산은 검증하지 않습니다. 고정 응답 36초를 두 번째 조각의 6초로 재생하는지만 확인합니다.
   const startOffset = 6
   const anchors = []
+  const chunkQueries = []
+  const expectedChunkQuery = 'bookId=book&chunkIndex=0&fileId=file&sectionIndex=0'
+  const fileIds = []
+  const samplesByFile = new Map([
+    ['chunk0000000000-0', 1],
+    ['chunk0000000000-1', 2],
+    ['chunk0000000000-2', 3],
+  ])
+  const selectedFileId = 'chunk0000000000-1'
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.setViewportSize({ width: 400, height: 700 })
@@ -1450,6 +1467,28 @@ test('Listen from here starts at the visible passage and Go to listening positio
       durationSeconds: partDuration,
     })),
   })
+  await page.route(
+    (url) => url.pathname === '/api/books/audio-chunk',
+    (route) => {
+      const query = new URL(route.request().url()).searchParams
+      query.sort()
+      chunkQueries.push(query.toString())
+      if (query.toString() !== expectedChunkQuery) return badRequest(route, 'Unexpected audio chunk query')
+      return route.fallback()
+    }
+  )
+  await page.route(
+    (url) => url.pathname === '/xapi/books/audio-file',
+    (route) => {
+      const ids = new URL(route.request().url()).searchParams.getAll('chunkId')
+      const sample = samplesByFile.get(ids[0])
+      fileIds.push(...ids)
+      if (ids.length !== 1 || sample === undefined) return badRequest(route, 'Unexpected audio file ID')
+      const body = Buffer.from(wav)
+      body.writeInt16LE(sample, 44)
+      return route.fulfill({ body, contentType: 'audio/wav' })
+    }
+  )
   await page.route('**/api/books/audio-position?*', (route) => {
     const url = new URL(route.request().url())
     const inputError = audioPositionInputError(url)
@@ -1498,6 +1537,13 @@ test('Listen from here starts at the visible passage and Go to listening positio
   await expect
     .poll(playingTime, 'the native audio clock advances from the passage offset')
     .toBeGreaterThan(startOffset + 0.1)
+  // 조각은 미리 내려받으므로 요청 순서가 아니라 재생 중인 WAV의 첫 샘플로 선택을 확인합니다.
+  expect(fileIds).toContain(selectedFileId)
+  const activeSample = await player.evaluate(async (audio) => {
+    const response = await fetch(audio.currentSrc)
+    return new DataView(await response.arrayBuffer()).getInt16(44, true)
+  })
+  expect(activeSample).toBe(samplesByFile.get(selectedFileId))
   await expect(readingPassage).toHaveClass(/booklog-listen-active/)
 
   await page.getByRole('button', { name: '15초 앞으로', exact: true }).click()
@@ -1522,6 +1568,8 @@ test('Listen from here starts at the visible passage and Go to listening positio
     .toBeGreaterThan(timeBeforeJump + 0.2)
   expect(await page.evaluate(() => window.listeningJumpEvents)).toEqual([])
   expect(anchors).toHaveLength(1)
+  expect(chunkQueries).toEqual([expectedChunkQuery])
+  expect(new Set(fileIds)).toEqual(new Set(samplesByFile.keys()))
   expect(errors).toEqual([])
 })
 
@@ -1639,9 +1687,7 @@ test('Leaving the reader while listening saves the place it reached', async ({ p
   await expect.poll(() => player.evaluate((audio) => audio.currentTime >= 25)).toBe(true)
   // 화면을 닫거나 다른 페이지로 갈 때 브라우저가 보내는 신호입니다. Playwright는 실제 이동 뒤의 keepalive 요청을 가로채지 못해 신호를 직접 보냅니다.
   await page.evaluate(() => window.dispatchEvent(new window.PageTransitionEvent('pagehide', { persisted: false })))
-  await expect
-    .poll(() => saves.some((seconds) => seconds >= 25), 'the place reached is sent on the way out')
-    .toBe(true)
+  await expect.poll(() => saves.some((seconds) => seconds >= 25), 'the place reached is sent on the way out').toBe(true)
   expect(await player.evaluate((audio) => audio.paused), 'no sound is left playing').toBe(true)
   expect((await audioState(page)).active).toBe(false)
 })

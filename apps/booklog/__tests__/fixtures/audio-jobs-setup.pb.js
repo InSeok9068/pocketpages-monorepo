@@ -11,7 +11,7 @@ onBootstrap(function (event) {
   user.set('admin_manager', true)
   user.set('booklog_enabled', true)
   $app.save(user)
-  for (let index = 1; index <= 7; index += 1) {
+  for (let index = 1; index <= 8; index += 1) {
     const suffix = ('00000000000' + index).slice(-11)
     const book = new Record($app.findCollectionByNameOrId('books'))
     book.set('id', 'book' + suffix)
@@ -154,13 +154,29 @@ routerAdd('POST', '/_test/audio-scenario', function (event) {
       { sectionIndex: 4, chunks: ['마 구간'] },
     ])
   }
+  if (input.name === 'position') {
+    service.planJob($app, job.id, [
+      { sectionIndex: 2, chunks: ['먼저 읽는 구간입니다.', '바람이 불었다. 나뭇잎이 흔들렸다. 새가 울었다.'] },
+    ])
+    chunks().forEach(function (chunk, index) {
+      chunk.set('status', 'ready')
+      chunk.set('audio_file', $filesystem.fileFromBytes([255, 251, 144, 0], 'test.mp3'))
+      chunk.set('duration_seconds', index === 0 ? 19 : 57)
+      $app.save(chunk)
+    })
+    service.syncJobProgress($app, $app.findRecordById('book_audio_jobs', job.id))
+  }
   if (input.name === 'browser-buffer') {
     service.planJob($app, job.id, [
       { sectionIndex: 0, chunks: ['조각으로 나뉘는 첫 번째 음성 구간입니다. '.repeat(20), '두 번째 음성 구간입니다.'] },
       { sectionIndex: 2, chunks: ['다음 챕터의 음성 구간입니다.'] },
     ])
     $app.runInTransaction(function (txApp) {
-      const parent = txApp.findFirstRecordByFilter('book_audio_chunks', 'file_id = {:fileId} && section_index = 0 && chunk_index = 0', { fileId: input.fileId })
+      const parent = txApp.findFirstRecordByFilter(
+        'book_audio_chunks',
+        'file_id = {:fileId} && section_index = 0 && chunk_index = 0',
+        { fileId: input.fileId }
+      )
       parent.set('status', 'failed')
       parent.set('attempt_count', generation.MAX_ATTEMPTS)
       parent.set('error_message', generation.BLOCKED_EXHAUSTED_MESSAGE)
@@ -179,7 +195,7 @@ routerAdd('POST', '/_test/audio-scenario', function (event) {
       if (chunk.get('status') === 'split') return
       chunk.set('status', 'ready')
       chunk.set('audio_file', $filesystem.fileFromBytes(bytes, 'browser.mp3'))
-      chunk.set('duration_seconds', frames * 1152 / 44100)
+      chunk.set('duration_seconds', (frames * 1152) / 44100)
       chunk.set('generated_at', new Date().toISOString())
       $app.save(chunk)
     })
@@ -201,17 +217,28 @@ routerAdd('POST', '/_test/audio-scenario', function (event) {
 
 // 모의 API 없이 실제 권한 검사·파일 스트림·청취 DB를 거치는 브라우저용 최소 화면입니다.
 routerAdd('GET', '/_test/buffer-player', function (event) {
-  return event.html(200, '<!doctype html><meta charset="utf-8">'
-    + '<audio id="reader-cloud-audio" preload="metadata"></audio>'
-    + '<button id="start" onclick="booklogAudio.start(state,0)">start</button>'
-    + '<script>window.booklogReaderConfig={bookId:"book00000000007",bookFileId:"file00000000007",readerCacheKey:"browser-e2e"};'
-    + 'window.state={readAloudRate:"1",cloudAudioActive:false,cloudAudioBusy:false};</script>'
-    + '<script src="/assets/booklog-audio.js"></script>')
+  return event.html(
+    200,
+    '<!doctype html><meta charset="utf-8">'
+      + '<audio id="reader-cloud-audio" preload="metadata"></audio>'
+      + '<button id="start" onclick="booklogAudio.start(state,0)">start</button>'
+      + '<script>window.booklogReaderConfig={bookId:"book00000000007",bookFileId:"file00000000007",readerCacheKey:"browser-e2e"};'
+      + 'window.state={readAloudRate:"1",cloudAudioActive:false,cloudAudioBusy:false};</script>'
+      + '<script src="/assets/booklog-audio.js"></script>'
+  )
 })
 
 routerAdd('GET', '/_test/buffer-progress', function (event) {
   const rows = $app.findRecordsByFilter('book_audio_progress', 'file_id = "file00000000007"', 'section_index', 0, 0)
-  return event.json(200, rows.map(function (row) {
-    return { section: row.get('section_index'), chunk: row.get('chunk_index'), seconds: row.get('position_seconds'), completed: row.get('is_completed') }
-  }))
+  return event.json(
+    200,
+    rows.map(function (row) {
+      return {
+        section: row.get('section_index'),
+        chunk: row.get('chunk_index'),
+        seconds: row.get('position_seconds'),
+        completed: row.get('is_completed'),
+      }
+    })
+  )
 })

@@ -131,7 +131,7 @@ test('Book-level model reservations, concurrent requests, resume, playback and r
   assert.equal($('select[name=model] option[disabled]').length, 0)
   await request(1)
   $ = await detail(2)
-  assert.ok($(`select[name=model] option[value="${lite}"]`).is("[disabled]"))
+  assert.ok($(`select[name=model] option[value="${lite}"]`).is('[disabled]'))
   assert.equal($('select[name=model] option[selected]').val(), flash)
   assert.ok($.text().includes('테스트 책 1 <제목>'))
   await request(2, 'start', lite)
@@ -151,14 +151,14 @@ test('Book-level model reservations, concurrent requests, resume, playback and r
 
   const originalHash = registered.find((job) => job.model === lite).config_hash
   await request(1, 'pause')
-  assert.ok((await detail(4))(`select[name=model] option[value="${lite}"]`).is("[disabled]"))
+  assert.ok((await detail(4))(`select[name=model] option[value="${lite}"]`).is('[disabled]'))
   await request(1, 'start', flash)
   assert.equal((await jobs()).find((job) => job.file_id === fileId(1)).status, 'paused')
   await request(1, 'start', lite)
   assert.equal((await jobs()).find((job) => job.file_id === fileId(1)).config_hash, originalHash)
   await control(1, { status: 'failed' })
   assert.ok(
-    !(await detail(4))(`select[name=model] option[value="${lite}"]`).is("[disabled]"),
+    !(await detail(4))(`select[name=model] option[value="${lite}"]`).is('[disabled]'),
     'a job that failed before registering chunks releases its model'
   )
   await request(1, 'start', lite)
@@ -269,7 +269,11 @@ test('Book-level model reservations, concurrent requests, resume, playback and r
       })
     ).text()
   )
-  assert.equal(adminList('dialog select[name=voice] option[selected]').val(), 'Sulafat', 'the admin list offers the same choices')
+  assert.equal(
+    adminList('dialog select[name=voice] option[selected]').val(),
+    'Sulafat',
+    'the admin list offers the same choices'
+  )
   assert.equal(adminList('dialog select[name=style] option[selected]').val(), 'calm')
   assert.equal(adminList('dialog input[name=action]').val(), 'audio-start')
   await request(4, 'pause')
@@ -297,6 +301,24 @@ async function scenario(index, name) {
   assert.equal(response.status, 200, JSON.stringify(result))
   return result
 }
+
+test('Audio position estimates a chunk-relative offset for a reading anchor', async () => {
+  await scenario(8, 'position')
+  const headers = { Cookie: cookie }
+  const query = new URLSearchParams({ bookId: bookId(8), fileId: fileId(8), sectionIndex: '2' })
+  const lookup = async (anchor) => {
+    query.set('anchor', anchor)
+    const response = await fetch(service.baseUrl + '/api/books/audio-position?' + query, { headers })
+    const position = await response.json()
+    assert.equal(response.status, 200, JSON.stringify(position))
+    return position
+  }
+
+  // 16 of 22 non-whitespace characters into the 57s chunk: about 41.45s, floored and backed up 1s.
+  // This is a text-length estimate, not a timestamp aligned to the spoken sentence.
+  assert.deepEqual(await lookup('새가\n울었다.'), { ok: true, chunkIndex: 1, seconds: 40 })
+  assert.deepEqual(await lookup('달이 떴다.'), { ok: true, chunkIndex: -1, seconds: 0 })
+})
 
 const hasLame = spawnSync('lame', ['--version']).status === 0
 
@@ -365,7 +387,8 @@ test('A job whose only missing parts were blocked by policy is completed and rel
     headers: { Cookie: cookie },
   })
   const admin = load(await adminResponse.text())
-  assert.equal(admin(`a[href="${failed.attr('href')}"]`).length, 1, 'the admin book list links the same part')})
+  assert.equal(admin(`a[href="${failed.attr('href')}"]`).length, 1, 'the admin book list links the same part')
+})
 
 test('Resuming after chunks were re-planned moves a stale position to the nearest remaining chunk', async () => {
   const headers = { Cookie: cookie }
@@ -412,10 +435,12 @@ test('Real Chrome buffers authenticated split MP3s, restores DB progress after r
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   const context = await browser.newContext()
   try {
-    await context.addCookies(cookie.split('; ').map((pair) => {
-      const separator = pair.indexOf('=')
-      return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: service.baseUrl }
-    }))
+    await context.addCookies(
+      cookie.split('; ').map((pair) => {
+        const separator = pair.indexOf('=')
+        return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: service.baseUrl }
+      })
+    )
     const page = await context.newPage()
     const errors = []
     const apiFailures = []
@@ -426,7 +451,8 @@ test('Real Chrome buffers authenticated split MP3s, restores DB progress after r
     })
     page.on('request', (request) => {
       const url = new URL(request.url())
-      if (url.pathname === '/api/books/audio-chunk') chunkRequests.push([url.searchParams.get('sectionIndex'), url.searchParams.get('chunkIndex')])
+      if (url.pathname === '/api/books/audio-chunk')
+        chunkRequests.push([url.searchParams.get('sectionIndex'), url.searchParams.get('chunkIndex')])
     })
     await page.goto(service.baseUrl + '/_test/buffer-player')
     await page.click('#start')
@@ -435,9 +461,13 @@ test('Real Chrome buffers authenticated split MP3s, restores DB progress after r
     await page.waitForFunction(() => !window.state.cloudAudioBusy && window.state.cloudAudioPosition >= 4.4)
     await page.evaluate(() => window.booklogAudio.toggle())
     await page.waitForFunction(() => !window.state.cloudAudioActive)
-    await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('booklog-audio-pending:browser-e2e') || '{}')).length === 0)
+    await page.waitForFunction(
+      () => Object.keys(JSON.parse(localStorage.getItem('booklog-audio-pending:browser-e2e') || '{}')).length === 0
+    )
     const query = new URLSearchParams({ bookId: bookId(7), fileId: fileId(7) })
-    const loaded = await (await fetch(service.baseUrl + '/api/books/audio-progress?' + query, { headers: { Cookie: cookie } })).json()
+    const loaded = await (
+      await fetch(service.baseUrl + '/api/books/audio-progress?' + query, { headers: { Cookie: cookie } })
+    ).json()
     assert.equal(loaded.progress.sectionIndex, 0)
     assert.equal(loaded.progress.chunkIndex, 0)
     assert.ok(loaded.progress.seconds >= 4.4 && loaded.progress.seconds < 5.5, JSON.stringify(loaded.progress))
@@ -452,9 +482,17 @@ test('Real Chrome buffers authenticated split MP3s, restores DB progress after r
     await page.waitForFunction(() => window.state.cloudAudioDetail.startsWith('1 / 1'))
     assert.equal(await page.locator('audio').getAttribute('src'), src)
     await page.waitForFunction(() => window.state.cloudAudioSession === false)
-    await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('booklog-audio-pending:browser-e2e') || '{}')).length === 0)
+    await page.waitForFunction(
+      () => Object.keys(JSON.parse(localStorage.getItem('booklog-audio-pending:browser-e2e') || '{}')).length === 0
+    )
     const rows = await (await fetch(service.baseUrl + '/_test/buffer-progress')).json()
-    assert.deepEqual(rows.map((row) => [row.section, row.completed]), [[0, true], [2, true]])
+    assert.deepEqual(
+      rows.map((row) => [row.section, row.completed]),
+      [
+        [0, true],
+        [2, true],
+      ]
+    )
     assert.deepEqual(apiFailures, [])
     assert.deepEqual(errors, [])
     assert.equal(await page.locator('audio').getAttribute('src'), null)
