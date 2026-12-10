@@ -416,6 +416,57 @@ test('Real Chrome preserves resume and paused seeking when a buffer is rebuilt',
   }
 })
 
+test('Play during the first append after a paused same-chunk seek keeps the audio active', async () => {
+  const player = await createPlayer({ segmentSeconds: 5, chapters: { 0: [[true, true]] } })
+  const { page } = player
+  const resumeSeconds = 0.25
+  try {
+    await page.click('#start')
+    await page.waitForFunction(
+      () =>
+        window.state.cloudAudioActive
+        && JSON.parse(window.booklogAudio.exportDiagnostics()).events.some(
+          (entry) => entry.event === 'buffer-append' && entry.details.audioId === 'audio-0-0-1'
+        )
+    )
+    await page.evaluate(() => window.booklogAudio.toggle())
+    await page.waitForFunction(() => !window.state.cloudAudioActive && document.querySelector('audio').paused)
+    const src = await page.locator('audio').getAttribute('src')
+
+    await page.evaluate((target) => {
+      const append = SourceBuffer.prototype.appendBuffer
+      SourceBuffer.prototype.appendBuffer = function (bytes) {
+        SourceBuffer.prototype.appendBuffer = append
+        window.testReleaseAppend = () => append.call(this, bytes)
+      }
+      window.booklogAudio.seekTo(target)
+    }, player.segmentDuration + resumeSeconds)
+    await page.waitForFunction(() => typeof window.testReleaseAppend === 'function')
+    const rebuiltSrc = await page.locator('audio').getAttribute('src')
+    assert.notEqual(rebuiltSrc, src, 'seeking to the other part should rebuild the MediaSource')
+    assert.equal(await page.evaluate(() => document.querySelector('audio').paused), true)
+
+    assert.equal(await page.evaluate(() => window.booklogAudio.toggle()), true)
+    // If toggle called native play, let its play handler run before finishing the append.
+    await page.waitForFunction(() => document.querySelector('audio').paused || window.state.cloudAudioActive)
+    await page.evaluate(() => window.testReleaseAppend())
+    await page.waitForFunction((minimumTime) => {
+      const audio = document.querySelector('audio')
+      return !audio.paused && !audio.seeking && audio.currentTime > minimumTime
+    }, resumeSeconds + 0.1)
+
+    assert.equal(await page.locator('audio').getAttribute('src'), rebuiltSrc)
+    assert.equal(
+      await page.evaluate(() => window.state.cloudAudioActive),
+      true,
+      'cloudAudioActive should be true while the rebuilt audio is actually playing'
+    )
+    assert.deepEqual(player.errors, [])
+  } finally {
+    await player.context.close()
+  }
+})
+
 test('Unsupported MSE and append errors use the existing file player', async () => {
   for (const options of [{ disabled: true }, { appendFailure: true }]) {
     const player = await createPlayer({ ...options, chapters: { 0: [[true]] } })
