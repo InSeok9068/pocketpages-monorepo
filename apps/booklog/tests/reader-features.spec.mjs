@@ -2978,3 +2978,160 @@ test('A scroll correction the browser overwrites on the next frame is detected a
   expect(recovered.details.lost).toBe(overwritten.details.written - overwritten.details.before)
   expect(await readingSpot(page), 'the reader stays in chapter 2 instead of jumping a chapter back').toMatch(/^2장/)
 })
+
+// 오래 쓰는 동안 기기에 남는 값이나 서버 기록이 망가져도 책은 열려야 합니다.
+function readerData(page) {
+  return page.evaluate(() => {
+    const data = window.Alpine.$data(document.querySelector('section[x-data]'))
+    return { loading: data.loading, errorMessage: data.errorMessage }
+  })
+}
+
+function collectPageErrors(page) {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  return errors
+}
+
+for (const [label, settings, fontSize, expectedPercent] of [
+  ['unreadable', '{"theme":"night",', '120', '120%'],
+  [
+    'outdated',
+    JSON.stringify({ theme: 'sepia-old', fontSizePercent: 999, fontFamily: { name: 'x' }, lineHeight: '9', pageMargin: null }),
+    'abc',
+    '100%',
+  ],
+]) {
+  test(`${label} reading settings left on the device open the book with safe values and are replaced on the next change`, async ({
+    page,
+  }) => {
+    const errors = collectPageErrors(page)
+    await page.addInitScript(
+      ({ settings, fontSize }) => {
+        if (window.sessionStorage.getItem('seeded-settings')) return
+        window.sessionStorage.setItem('seeded-settings', '1')
+        window.localStorage.setItem('booklog:reader-settings:feature-user', settings)
+        window.localStorage.setItem('booklog:reader-font-size-percent:feature-user', fontSize)
+      },
+      { settings, fontSize }
+    )
+    await openReader(page)
+    await expectChapter(page, 1)
+
+    await page.getByRole('button', { name: '메뉴 열기', exact: true }).click()
+    const reset = page.getByRole('button', { name: '글자 크기 기본값으로 되돌리기' }).first()
+    await expect(reset).toHaveText(expectedPercent)
+    await page.getByRole('button', { name: '글자 크기 줄이기' }).first().click()
+
+    const stored = await page.evaluate(() =>
+      JSON.parse(window.localStorage.getItem('booklog:reader-settings:feature-user'))
+    )
+    expect(stored).toEqual({
+      theme: 'paper',
+      fontSizePercent: expectedPercent === '120%' ? 110 : 90,
+      fontFamily: stored.fontFamily,
+      lineHeight: stored.lineHeight,
+      pageMargin: stored.pageMargin,
+    })
+    expect(typeof stored.fontFamily).toBe('string')
+    expect(errors).toEqual([])
+  })
+}
+
+for (const [label, script] of [
+  [
+    'refuses to open',
+    () => {
+      window.IDBFactory.prototype.open = function () {
+        const request = { result: null, error: new DOMException('denied', 'UnknownError') }
+        setTimeout(() => request.onerror && request.onerror({ target: request }))
+        return request
+      }
+    },
+  ],
+  [
+    'throws',
+    () => {
+      window.IDBFactory.prototype.open = function () {
+        throw new DOMException('denied', 'SecurityError')
+      }
+    },
+  ],
+  [
+    'never answers',
+    () => {
+      window.IDBFactory.prototype.open = function () {
+        return { result: null }
+      }
+    },
+  ],
+]) {
+  test(`When device storage ${label}, the book still downloads, opens and saves the place`, async ({ page }) => {
+    const errors = collectPageErrors(page)
+    await page.addInitScript(script)
+    const state = await mockReader(page, featureBook)
+    await page.goto('/books/book/read')
+    await expect.poll(async () => (await readerData(page)).loading, { timeout: 20_000 }).toBe(false)
+    await expectChapter(page, 1)
+    expect(state.epubDownloads).toBe(1)
+
+    await goToChapter(page, 3)
+    await page.evaluate(() => window.Alpine.$data(document.querySelector('section[x-data]')).saveCurrentPosition())
+    await expect.poll(() => lastRequest(state, '/api/books/save-progress')?.status).toBe(200)
+
+    await page.reload()
+    await expect.poll(async () => (await readerData(page)).loading, { timeout: 20_000 }).toBe(false)
+    await expectChapter(page, 3)
+    expect(state.epubDownloads, 'without storage the book is downloaded again').toBe(2)
+    expect((await readerData(page)).errorMessage).toBe('')
+    expect(errors).toEqual([])
+  })
+}
+
+for (const [label, locator, href] of [
+  ['points past the end of its chapter', 'epubcfi(/6/6!/4/999/1:0)', 'c2.xhtml'],
+  ['points to a chapter the file does not have', 'epubcfi(/6/99!/4/2/1:0)', 'c2.xhtml'],
+  ['is not a position at all', 'epubcfi(not-a-cfi)', 'c2.xhtml'],
+  ['is not a position at all and has no chapter', 'epubcfi(/6/4!)', ''],
+]) {
+  test(`A saved place that ${label} still opens the book and lets the reader save a new place`, async ({ page }) => {
+    const errors = collectPageErrors(page)
+    const state = await mockReader(page, featureBook)
+    state.serverPosition = { locator, href, chapterLabel: '2장' }
+    await page.goto('/books/book/read')
+    await expect.poll(async () => (await readerData(page)).loading, { timeout: 20_000 }).toBe(false)
+    expect(chapterOf(await readingSpot(page)), 'some chapter of the book is on screen').toBeGreaterThan(0)
+
+    await goToChapter(page, 4)
+    await page.evaluate(() => window.Alpine.$data(document.querySelector('section[x-data]')).saveCurrentPosition())
+    // 자동 저장 재시도(5초)까지 기다려도 새 위치가 저장되어야 합니다.
+    await expect.poll(() => state.serverPosition?.chapterLabel, { timeout: 30_000 }).toBe('4장')
+    expect(errors).toEqual([])
+  })
+}
+
+test('Broken saved passages do not stop the other saved passages from being drawn', async ({ page }) => {
+  const errors = collectPageErrors(page)
+  const state = await openReader(page)
+  await selectSecondParagraph(page)
+  await page.getByRole('button', { name: '저장', exact: true }).click()
+  await expect(page.locator('#epub-reader .booklog-saved-highlight')).toHaveCount(1)
+  const valid = state.highlights[0]
+
+  state.highlights = [
+    { ...valid, id: 'broken1', locator: 'epubcfi(/6/99!/4/2,/1:0,/1:5)' },
+    { ...valid, id: 'broken2', locator: 'epubcfi(/6/2!/4/999,/1:0,/1:5)' },
+    { ...valid, id: 'broken3', locator: 'epubcfi(garbage,x,y)' },
+    valid,
+  ]
+  await page.reload()
+  await waitUntilLoaded(page)
+
+  // 찾을 수 없는 위치는 빈 묶음만 남을 수 있지만, 실제로 칠해지는 것은 올바른 문구뿐입니다.
+  const drawn = page.locator('#epub-reader .booklog-saved-highlight:has(rect)')
+  await expect(drawn).toHaveCount(1)
+  await expect(drawn).toHaveAttribute('data-epubcfi', valid.locator)
+  expect((await readerData(page)).errorMessage).toBe('')
+  await goToChapter(page, 3)
+  expect(errors).toEqual([])
+})

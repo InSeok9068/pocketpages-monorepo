@@ -475,7 +475,25 @@ window.booklogOfflineReader = (function () {
    * @param {string} target 이동할 CFI 또는 href
    * @returns {Promise<any>} 보정 후 epub.js 위치
    */
+  // epub.js는 읽을 수 없는 CFI를 큐 안에서 처리하다 끝나지 않으므로, 이동 전에 걸러 냅니다.
+  function isDisplayableTarget(target) {
+    var value = String(target || '')
+
+    if (value.indexOf('epubcfi(') !== 0 || !window.ePub || !window.ePub.CFI) return true
+
+    try {
+      return new window.ePub.CFI(value).spinePos >= 0
+    } catch (exception) {
+      return false
+    }
+  }
+
   function displayAt(target) {
+    if (!isDisplayableTarget(target)) {
+      traceReader('display-invalid-target', { target: String(target || '').slice(0, 100) }, { caller: true })
+      return Promise.reject(new Error('읽을 수 없는 위치입니다.'))
+    }
+
     var rendition = renditionInstance
     var queue = rendition.manager ? rendition.manager.q : null
     // 이동은 보이지 않는 챕터를 모두 지우므로, 큐에서 챕터를 불러오던 확인이 있으면 끝난 뒤에 옮깁니다.

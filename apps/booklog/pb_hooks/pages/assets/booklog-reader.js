@@ -75,6 +75,8 @@ window.booklogReaderLogic = (function () {
   var SELECTED_HIGHLIGHT_SETTLE_MS = 220
   var READER_CACHE_DB_NAME = 'booklog-reader-cache'
   var READER_CACHE_DB_VERSION = 2
+  // 일부 Safari는 IndexedDB 열기에 끝내 응답하지 않으므로, 이 시간이 지나면 캐시 없이 진행합니다.
+  var READER_CACHE_OPEN_TIMEOUT_MS = 3000
   var READER_CACHE_STORE_NAME = 'epubBuffers'
   var READER_CACHE_LIMIT = 5
   var PROGRESS_LOCATION_BREAK = 1600
@@ -3651,7 +3653,25 @@ window.booklogReaderLogic = (function () {
    * @param {string} target 이동할 CFI 또는 href
    * @returns {Promise<any>} 보정 후 epub.js 위치
    */
+  // epub.js는 읽을 수 없는 CFI를 큐 안에서 처리하다 끝나지 않으므로, 이동 전에 걸러 냅니다.
+  function isDisplayableTarget(target) {
+    var value = String(target || '')
+
+    if (value.indexOf('epubcfi(') !== 0 || !window.ePub || !window.ePub.CFI) return true
+
+    try {
+      return new window.ePub.CFI(value).spinePos >= 0
+    } catch (exception) {
+      return false
+    }
+  }
+
   function displayAt(target) {
+    if (!isDisplayableTarget(target)) {
+      traceReader('display-invalid-target', { target: String(target || '').slice(0, 100) }, { caller: true })
+      return Promise.reject(new Error('읽을 수 없는 위치입니다.'))
+    }
+
     var rendition = renditionInstance
     var queue = rendition.manager ? rendition.manager.q : null
     // 이동은 보이지 않는 챕터를 모두 지우므로, 큐에서 챕터를 불러오던 확인이 있으면 끝난 뒤에 옮깁니다.
@@ -4919,6 +4939,7 @@ window.booklogReaderLogic = (function () {
     return new Promise(function (resolve, reject) {
       var request = null
       var abandoned = false
+      var timerId = 0
 
       if (!canUseReaderCache()) {
         resolve(null)
@@ -4926,6 +4947,10 @@ window.booklogReaderLogic = (function () {
       }
 
       request = window.indexedDB.open(READER_CACHE_DB_NAME, READER_CACHE_DB_VERSION)
+      timerId = window.setTimeout(function () {
+        abandoned = true
+        resolve(null)
+      }, READER_CACHE_OPEN_TIMEOUT_MS)
 
       request.onupgradeneeded = function (event) {
         var db = event.target.result
@@ -4945,6 +4970,7 @@ window.booklogReaderLogic = (function () {
       request.onsuccess = function () {
         var db = request.result
 
+        window.clearTimeout(timerId)
         db.onversionchange = function () {
           db.close()
         }
@@ -4958,11 +4984,13 @@ window.booklogReaderLogic = (function () {
       }
 
       request.onblocked = function () {
+        window.clearTimeout(timerId)
         abandoned = true
         resolve(null)
       }
 
       request.onerror = function () {
+        window.clearTimeout(timerId)
         reject(request.error || new Error('IndexedDB를 열지 못했습니다.'))
       }
     })
