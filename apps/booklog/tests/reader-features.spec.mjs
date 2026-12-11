@@ -417,16 +417,16 @@ test('Font size buttons resize the text, stay within limits, and are remembered 
   await expect(reset).toHaveText('110%')
   await expect.poll(fontSize).toBeGreaterThan(base)
 
-  for (let step = 0; step < 4; step += 1) {
+  for (let step = 0; step < 6; step += 1) {
     if (await larger.isEnabled()) await larger.click()
   }
-  await expect(reset).toHaveText('130%')
+  await expect(reset).toHaveText('150%')
   await expect(larger).toBeDisabled()
 
   await page.reload()
   await expect.poll(fontSize, { timeout: 20_000 }).toBeGreaterThan(base)
   await page.getByRole('button', { name: '메뉴 열기', exact: true }).click()
-  await expect(reset).toHaveText('130%')
+  await expect(reset).toHaveText('150%')
   await reset.click()
   await expect(reset).toHaveText('100%')
   await expect.poll(fontSize).toBe(base)
