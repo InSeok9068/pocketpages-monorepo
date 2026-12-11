@@ -1023,7 +1023,7 @@ test('Listening follow pauses while the reader scrolls and resumes only near the
       }
       return null
     }, index)
-  const followTop = 700 * 0.12
+  const followTop = 700 * 0.13
   // Safari는 본문 iframe의 입력 이벤트를 리더에 넘기지 않아, 입력 없이 바깥 스크롤 영역만 움직여 그 상황을 재현합니다.
   const scrollReader = (delta) =>
     page.evaluate((value) => {
@@ -1193,7 +1193,7 @@ test('A paused audiobook never moves the page on its own, and catches up once pl
       }
       return null
     }, index)
-  const followTop = 700 * 0.12
+  const followTop = 700 * 0.13
   // Safari는 본문 iframe의 입력 이벤트를 리더에 넘기지 않아, 입력 없이 바깥 스크롤 영역만 움직여 그 상황을 재현합니다.
   const scrollReader = (delta) =>
     page.evaluate((value) => {
