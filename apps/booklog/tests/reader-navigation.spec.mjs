@@ -125,6 +125,12 @@ async function mockSite(page, options) {
         }
         return fulfillReaderApiDefault(route)
       }
+      if (url.pathname === '/library') {
+        return route.fulfill({
+          contentType: 'text/html',
+          body: html('<a href="/books/book?from=%2Flibrary">책 상세</a>'),
+        })
+      }
       if (url.pathname === '/books/book') {
         requests.detail += 1
         if (options && options.cancelDetailNavigation) return route.fulfill({ status: 204 })
@@ -179,6 +185,26 @@ test('Browser back from a reader opened directly goes to the book detail page', 
   await page.goBack()
   await expect(page).toHaveURL(/\/books\/book$/)
   await expect(page.getByRole('heading', { name: '책 상세' })).toBeVisible()
+})
+
+test('The reader back arrow saves and returns to the original book detail without adding a history entry', async ({
+  page,
+}) => {
+  const requests = await mockSite(page)
+  await page.goto('/library')
+  const libraryUrl = page.url()
+  await page.getByRole('link', { name: '책 상세' }).click()
+  const detailUrl = page.url()
+  await page.getByRole('link', { name: '읽기' }).click()
+  await waitForReader(page)
+  const savesBeforeBack = requests.saveProgress
+
+  await page.getByRole('link', { name: '뒤로가기' }).click()
+  await expect(page).toHaveURL(detailUrl)
+  expect(requests.saveProgress).toBeGreaterThan(savesBeforeBack)
+
+  await page.goBack()
+  await expect(page).toHaveURL(libraryUrl)
 })
 
 test('Browser back from a reader opened from the book detail page saves and returns there', async ({ page }) => {
@@ -777,7 +803,9 @@ test('AI audio highlight comes back on a redrawn chapter without moving the page
           element.scrollHeight > element.clientHeight + 10
           && /auto|scroll/.test(window.getComputedStyle(element).overflowY)
       )
-      const active = document.querySelector('#epub-reader iframe').contentDocument.querySelector('.booklog-listen-active')
+      const active = document
+        .querySelector('#epub-reader iframe')
+        .contentDocument.querySelector('.booklog-listen-active')
       return { text: active ? active.textContent.split('.')[0] : '', scrollTop: Math.round(scroller.scrollTop) }
     })
 

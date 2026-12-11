@@ -3403,7 +3403,7 @@ window.booklogReaderLogic = (function () {
 
   function leavePageWithSavedProgress(component, options) {
     var nextLocation = options && options.nextLocation ? String(options.nextLocation) : ''
-    var historyBack = !!(options && options.historyBack)
+    var historyDelta = options && options.historyDelta
     var saveOptions =
       options && options.saveOptions
         ? options.saveOptions
@@ -3425,8 +3425,8 @@ window.booklogReaderLogic = (function () {
         final: true,
       }),
     ]).finally(function () {
-      if (historyBack) {
-        leaveByHistoryBack()
+      if (historyDelta) {
+        leaveByHistoryBack(historyDelta)
         return
       }
 
@@ -3447,7 +3447,7 @@ window.booklogReaderLogic = (function () {
     }
   }
 
-  function leaveByHistoryBack() {
+  function leaveByHistoryBack(delta) {
     var bookDetailPath = '/books/' + bookId
     var fallbackTimerId = 0
 
@@ -3456,7 +3456,7 @@ window.booklogReaderLogic = (function () {
       return
     }
 
-    // 이전 기록이 없어 history.back()이 아무 일도 하지 않으면 책 상세로 보냅니다.
+    // 이전 기록이 없어 history.go()가 아무 일도 하지 않으면 책 상세로 보냅니다.
     window.addEventListener(
       'pagehide',
       function () {
@@ -3468,7 +3468,7 @@ window.booklogReaderLogic = (function () {
       window.location.href = bookDetailPath
     }, HISTORY_BACK_FALLBACK_MS)
     skipNextPopState = true
-    window.history.back()
+    window.history.go(delta)
   }
 
   function handlePageShow(event) {
@@ -3532,7 +3532,7 @@ window.booklogReaderLogic = (function () {
     })
 
     leavePageWithSavedProgress(activeComponent, {
-      historyBack: true,
+      historyDelta: -1,
       saveOptions: {
         silent: true,
         skipIfUnchanged: false,
@@ -7032,8 +7032,13 @@ window.booklogReaderLogic = (function () {
   }
 
   function goToBookDetail(component) {
+    var detailPath = '/books/' + bookId
+    var fromDetail = hasSameOriginReferrer() && new URL(document.referrer).pathname === detailPath
+    // 화살표를 누르면 아직 뒤로가기가 시작되지 않았으므로 저장 보호 항목까지 건너뜁니다.
+    var guarded = window.history.state && window.history.state.readerSaveGuard
     leavePageWithSavedProgress(component, {
-      nextLocation: '/books/' + bookId,
+      historyDelta: fromDetail ? (guarded ? -2 : -1) : 0,
+      nextLocation: detailPath,
       saveOptions: {
         silent: true,
         skipIfUnchanged: false,
