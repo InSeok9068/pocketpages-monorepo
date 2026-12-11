@@ -338,6 +338,78 @@ test('Browser restores drafts, clears them after successful saves, updates expan
   await context.close()
 })
 
+test('Holding a highlight card opens its inline editor without treating taps or swipes as edits', async () => {
+  const highlightBrowser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const context = await highlightBrowser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    })
+    await context.route('https://**/*', (route) => route.abort())
+    await context.addCookies(
+      cookie.split('; ').map((entry) => {
+        const separator = entry.indexOf('=')
+        return { name: entry.slice(0, separator), value: entry.slice(separator + 1), url: service.baseUrl }
+      })
+    )
+    const page = await context.newPage()
+    await page.goto(service.baseUrl + bookPath + '#highlight-quote0000000055')
+    const article = page.locator('#highlight-quote0000000055')
+    const card = article.locator('[tabindex="0"]')
+    const quote = card.locator('p').first()
+    const editor = article.locator('form[action="/xapi/books/update-highlight"]')
+    await expect(card).toBeVisible()
+    await expect(article.getByRole('button', { name: '인상 깊은 문구 수정' })).toHaveCount(0)
+    const originalQuote = (await quote.textContent()).trim()
+    await quote.tap()
+    await expect(editor).toBeHidden()
+
+    const touch = await context.newCDPSession(page)
+    const point = async () => {
+      await quote.scrollIntoViewIfNeeded()
+      const box = await quote.boundingBox()
+      return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
+    }
+    const dispatch = (type, touchPoints) => touch.send('Input.dispatchTouchEvent', { type, touchPoints })
+    const start = await point()
+    await dispatch('touchStart', [start])
+    await dispatch('touchMove', [{ x: start.x, y: start.y - 60 }])
+    try {
+      // Keep the touch down past the long-press threshold after moving it.
+      await page.waitForTimeout(700)
+      await expect(editor).toBeHidden()
+    } finally {
+      await dispatch('touchEnd', [])
+    }
+
+    await dispatch('touchStart', [await point()])
+    try {
+      await expect(editor).toBeVisible()
+    } finally {
+      await dispatch('touchEnd', [])
+    }
+    const note = editor.getByRole('textbox', { name: '메모', exact: true })
+    await expect(editor.getByText(originalQuote, { exact: true })).toBeVisible()
+    await expect(editor.getByRole('textbox')).toHaveCount(1)
+    const originalNote = await note.inputValue()
+    await note.fill('취소할 메모')
+    await editor.getByRole('button', { name: '취소' }).click()
+    await expect(editor).toBeHidden()
+    await expect(card).toBeFocused()
+    await card.press('Enter')
+    await expect(note).toBeFocused()
+    await expect(note).toHaveValue(originalNote)
+    await note.fill('길게 눌러 남긴 메모')
+    await editor.getByRole('button', { name: '저장' }).click()
+    await expect(article).toContainText('길게 눌러 남긴 메모')
+    await expect(quote).toHaveText(originalQuote)
+    await expect(editor).toBeHidden()
+  } finally {
+    await highlightBrowser.close()
+  }
+})
+
 test('Only popular exposes recommendations and its mobile dialog submits safely and restores focus', async () => {
   const recommendationBrowser = await chromium.launch({ channel: 'chrome', headless: true })
   try {

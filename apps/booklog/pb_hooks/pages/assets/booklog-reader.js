@@ -264,14 +264,13 @@ window.booklogReaderLogic = (function () {
    * @param {string} fallbackCfiRange epub.js selected 이벤트의 CFI
    */
   function syncSelectedHighlight(component, contents, fallbackCfiRange) {
+    // 메모 입력으로 본문 선택이 풀려도 저장할 문구와 위치는 유지합니다.
+    if (!component || component.selectedHighlightNoteOpen) return
+
     var payload = readSelectedHighlightPayload(contents, fallbackCfiRange)
     var progress = null
     var href = payload && payload.href ? payload.href : ''
     var chapterLabel = href ? getChapterLabelForHref(href) : ''
-
-    if (!component) {
-      return
-    }
 
     if (!payload || !payload.quoteText) {
       if (!component.selectedHighlightSaving) {
@@ -374,6 +373,8 @@ window.booklogReaderLogic = (function () {
   }
 
   function pollSelectedHighlightSelection(component) {
+    if (component.selectedHighlightNoteOpen) return
+
     var entries = getRenderedContentEntries()
     var selected = null
     var index = 0
@@ -6743,6 +6744,8 @@ window.booklogReaderLogic = (function () {
 
     clearActiveReaderSelection()
     component.selectedHighlightOpen = false
+    component.selectedHighlightNoteOpen = false
+    component.selectedHighlightNoteText = ''
     component.selectedHighlightMessage = ''
     component.selectedHighlightQuoteText = ''
     component.selectedHighlightLocator = ''
@@ -6825,22 +6828,15 @@ window.booklogReaderLogic = (function () {
 
     requestSaveHighlight({
       quoteText: quoteText,
-      noteText: '',
+      noteText: component.selectedHighlightNoteText,
       locator: locator,
       href: href,
       chapterLabel: chapterLabel || getChapterLabelForHref(href),
     })
       .then(function (payload) {
         component.selectedHighlightSaving = false
-        component.selectedHighlightOpen = false
-        component.selectedHighlightMessage = ''
-        component.selectedHighlightQuoteText = ''
-        component.selectedHighlightLocator = ''
-        component.selectedHighlightHref = ''
-        component.selectedHighlightChapterLabel = ''
-        clearActiveReaderSelection()
+        clearSelectedHighlight(component)
         addSavedHighlightAnnotation(locator)
-        activeSelectionContents = null
         loadHighlights(component)
         component.showSavePositionMessage(
           String(payload && payload.message ? payload.message : '인상 깊은 문구를 저장했습니다.')

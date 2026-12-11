@@ -684,9 +684,46 @@
       <% for (let index = 0; index < highlightCards.length; index += 1) { const highlight = highlightCards[index] %>
       <article
         id="highlight-<%= highlight.id %>"
-        x-data="{ editing: false }"
+        x-data="{
+          editing: false,
+          press: null,
+          startPress(event) {
+            if (!event.isPrimary || event.button !== 0 || event.target.closest('button, a')) return
+            this.cancelPress()
+            this.press = {
+              id: event.pointerId,
+              x: event.clientX,
+              y: event.clientY,
+              timer: window.setTimeout(() => {
+                this.cancelPress()
+                this.editing = true
+              }, 550),
+            }
+          },
+          movePress(event) {
+            if (this.press && this.press.id === event.pointerId
+              && Math.hypot(event.clientX - this.press.x, event.clientY - this.press.y) > 10) this.cancelPress()
+          },
+          cancelPress(event) {
+            if (!this.press || (event && this.press.id !== event.pointerId)) return
+            window.clearTimeout(this.press.timer)
+            this.press = null
+          },
+        }"
         class="rounded-[1.4rem] bg-[#fbf7ef] px-4 py-3.5 shadow-[inset_0_0_0_1px_rgba(118,87,52,0.08)]">
-        <div x-show="!editing">
+        <div
+          x-show="!editing"
+          x-ref="quoteCard"
+          tabindex="0"
+          aria-description="길게 누르거나 Enter를 눌러 메모를 수정할 수 있어요."
+          x-on:pointerdown="startPress($event)"
+          x-on:pointermove="movePress($event)"
+          x-on:pointerup="cancelPress($event)"
+          x-on:pointercancel="cancelPress($event)"
+          x-on:pointerleave="cancelPress($event)"
+          x-on:contextmenu.prevent
+          x-on:keydown.enter.self.prevent="editing = true; $nextTick(() => $refs.editForm.elements.noteText.focus())"
+          class="rounded-lg select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-stone-500">
           <p class="text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
             <%= highlight.quoteText %>
           </p>
@@ -705,18 +742,7 @@
               <% } %>
             </div>
             <div class="flex shrink-0 items-center gap-1.5">
-              <%#
-              수정 아이콘을 임시로 숨깁니다. 다시 필요해지면 이 주석 블록을 해제하세요.
-              <button
-                type="button"
-                x-on:click="editing = true"
-                aria-label="인상 깊은 문구 수정"
-                class="inline-flex p-0 h-8 w-8 items-center justify-center rounded-full border-none bg-[#efe2d2] text-sm font-semibold text-[#8e5521] shadow-[0_6px_14px_rgba(132,90,47,0.06)] ring-0 transition outline-none hover:bg-[#ead9c4]">
-                <span
-                  class="i-lucide-pencil h-4 w-4"
-                  aria-hidden="true"></span>
-              </button>
-              %>
+
               <form
                 method="post"
                 action="/xapi/books/delete-highlight"
@@ -765,20 +791,15 @@
             type="hidden"
             name="highlightId"
             value="<%= highlight.id %>" />
-          <label class="block space-y-2">
-            <span class="text-sm font-medium text-stone-700">문구</span>
-            <textarea
-              name="quoteText"
-              rows="5"
-              class="box-border block w-full min-w-0 rounded-[1.25rem] border-0 bg-white/80 px-4 py-4 text-[15px] leading-7 text-[#2f251c] shadow-[inset_0_0_0_1px_rgba(118,87,52,0.1)] transition outline-none placeholder:text-[#b59f87]"
-              required>
-<%= highlight.quoteText %></textarea>
-          </label>
+          <p class="text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
+            <%= highlight.quoteText %>
+          </p>
           <label class="block space-y-2">
             <span class="text-sm font-medium text-stone-700">메모</span>
             <textarea
               name="noteText"
               rows="3"
+              maxlength="5000"
               class="box-border block w-full min-w-0 rounded-[1.25rem] border-0 bg-white/80 px-4 py-4 text-[15px] leading-7 text-[#2f251c] shadow-[inset_0_0_0_1px_rgba(118,87,52,0.1)] transition outline-none placeholder:text-[#b59f87]">
 <%= highlight.noteText %></textarea>
           </label>
@@ -790,7 +811,7 @@
             </button>
             <button
               type="button"
-              x-on:click="$refs.editForm.reset(); editing = false"
+              x-on:click="$refs.editForm.reset(); editing = false; $nextTick(() => $refs.quoteCard.focus())"
               class="inline-flex items-center justify-center rounded-full border-none bg-white/80 px-4 py-2.5 text-sm font-semibold text-stone-700 shadow-[inset_0_0_0_1px_rgba(118,87,52,0.1)] ring-0 outline-none">
               취소
             </button>

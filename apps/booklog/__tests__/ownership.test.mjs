@@ -285,21 +285,25 @@ test('A book with a very long chapter title still saves bookmarks, passages, the
   ]) {
     assert.equal(result.status, 200, result.route + ' ' + result.body.slice(0, 300))
   }
-  const bookmark = JSON.parse((await send('/api/books/save-bookmark', { chapterLabel: longLabel, progressPercent: '30' })).body).bookmark
+  const bookmark = JSON.parse(
+    (await send('/api/books/save-bookmark', { chapterLabel: longLabel, progressPercent: '30' })).body
+  ).bookmark
   assert.equal(bookmark.chapterLabel, longLabel.slice(0, 255), 'the chapter title is cut to what can be stored')
   assert.match(bookmark.label, / · 30%$/, 'the bookmark label keeps its percentage')
   assert.ok(bookmark.label.length <= 255)
 })
 
-
 test('The owner can edit and remove their own records, and leaving the shelf clears them all', async () => {
   const shared = { bookId, highlightId: 'ownerquote00001' }
 
+  const { quote } = (await state()).highlight
   assert.match(
     await post('/xapi/books/update-highlight', owner, { ...shared, quoteText: '고친 문구', noteText: '고친 메모' }),
-    /인상 깊은 문구를 수정했습니다/
+    /메모를 저장했습니다/
   )
-  assert.deepEqual((await state()).highlight, { quote: '고친 문구', note: '고친 메모' })
+  assert.deepEqual((await state()).highlight, { quote, note: '고친 메모' })
+  assert.match(await post('/xapi/books/update-highlight', owner, { ...shared, noteText: '' }), /메모를 저장했습니다/)
+  assert.deepEqual((await state()).highlight, { quote, note: '' })
 
   assert.match(await post('/xapi/books/reset-reading-sessions', owner, { bookId }), /독서 시간을 초기화했습니다/)
   assert.equal((await state()).ownerSessions, 0)
@@ -404,4 +408,3 @@ test('Merging old reading sessions combines each reader’s same-day sessions fo
   assert.deepEqual([again.mergedGroupCount, again.deletedCount], [0, 0], 'running again changes nothing')
   assert.equal((await state()).mergeSessions.length, 9)
 })
-

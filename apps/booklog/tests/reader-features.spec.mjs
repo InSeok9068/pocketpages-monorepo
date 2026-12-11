@@ -547,10 +547,13 @@ test('Selecting text in the book offers to save it and marks the saved passage',
   await paragraph.click({ clickCount: 3 })
 
   await expect(page.getByText('선택한 문구', { exact: true })).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText('+ 메모 추가', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('메모 (선택)', { exact: true })).toBeHidden()
   await page.getByRole('button', { name: '저장', exact: true }).click()
   await expect(page.getByText('선택한 문구', { exact: true })).toBeHidden()
 
   const saved = lastRequest(state, '/api/books/save-highlight').form
+  expect(saved.noteText).toBe('')
   expect(saved.quoteText.length).toBeGreaterThan(3)
   expect((await paragraph.textContent()).replace(/\s+/g, ' ')).toContain(saved.quoteText)
   expect(saved.locator).toMatch(/^epubcfi\(\/6\/2!.*,.*\)$/)
@@ -838,15 +841,29 @@ test('Failed saves explain the problem and keep what the reader entered until a 
   await page.getByRole('button', { name: '문구 추가 닫기' }).click()
 
   await selectSecondParagraph(page)
+  const paragraph = page.frameLocator('#epub-reader iframe').first().locator('p').nth(1)
+  await page.getByRole('button', { name: '+ 메모 추가', exact: true }).click()
+  const note = page.getByLabel('메모 (선택)', { exact: true })
+  await expect(note).toBeFocused()
+  await note.fill('선택한 문장에 대한 생각')
+  await paragraph.evaluate((node) => node.ownerDocument.getSelection().removeAllRanges())
   await page.getByRole('button', { name: '저장', exact: true }).click()
   await expect(page.locator('p:visible', { hasText: SAVE_FAILURE_MESSAGE })).toHaveCount(1)
   await expect(page.getByText('선택한 문구', { exact: true })).toBeVisible()
+  await expect(note).toHaveValue('선택한 문장에 대한 생각')
   await expect(page.locator('#epub-reader .booklog-saved-highlight')).toHaveCount(0)
 
   state.failures.clear()
   await page.getByRole('button', { name: '저장', exact: true }).click()
   await expect(page.getByText('선택한 문구', { exact: true })).toBeHidden()
   await expect(page.locator('#epub-reader .booklog-saved-highlight')).toHaveCount(1)
+  const saved = lastRequest(state, '/api/books/save-highlight').form
+  expect(saved.noteText).toBe('선택한 문장에 대한 생각')
+  expect(saved.quoteText.length).toBeGreaterThan(3)
+  expect((await paragraph.textContent()).replace(/\s+/g, ' ')).toContain(saved.quoteText)
+  expect(saved.locator).toMatch(/^epubcfi\(\/6\/2!.*,.*\)$/)
+  await openMenuItem(page, '문구')
+  await expect(page.getByRole('button', { name: /선택한 문장에 대한 생각/ })).toBeVisible()
 })
 
 test('A failed reading-position save tells the reader instead of failing silently', async ({ page }) => {

@@ -29,7 +29,6 @@
   const userId = String(request.auth.get('id') || '')
   const bookId = String(form.bookId || '').trim()
   const highlightId = String(form.highlightId || '').trim()
-  const quoteText = String(form.quoteText || '').trim()
   const noteText = String(form.noteText || '').trim()
   const fromPath = resolve('book-navigation').getBackHref(form.from)
   const bookDetailPath = '/books/' + bookId + '?from=' + encodeURIComponent(fromPath)
@@ -44,8 +43,6 @@
   try {
     if (!bookId) throw new Error('책 정보가 필요합니다.')
     if (!highlightId) throw new Error('문구 정보가 필요합니다.')
-    if (!quoteText) throw new Error('문구를 입력해 주세요.')
-    if (quoteText.length > 10000) throw new Error('문구는 10000자 이하로 저장해 주세요.')
     if (noteText.length > 5000) throw new Error('메모는 5000자 이하로 저장해 주세요.')
 
     const highlightRecord = $app.findFirstRecordByFilter(
@@ -58,19 +55,18 @@
       }
     )
 
-    highlightRecord.set('quote_text', quoteText)
     highlightRecord.set('note_text', noteText)
     $app.save(highlightRecord)
 
     dbg('xapi/books/update-highlight:redirect', {
       status: 303,
       redirectTo: bookDetailPath,
-      message: '인상 깊은 문구를 수정했습니다.',
+      message: '메모를 저장했습니다.',
       highlightId: highlightId,
     })
     redirect(bookDetailPath, {
       status: 303,
-      message: '인상 깊은 문구를 수정했습니다.',
+      message: '메모를 저장했습니다.',
     })
     return
   } catch (exception) {
@@ -86,11 +82,11 @@
   dbg('xapi/books/update-highlight:redirect', {
     status: 303,
     redirectTo: bookId ? bookDetailPath : '/',
-    error: errorMessage || '인상 깊은 문구 수정에 실패했습니다.',
+    error: errorMessage || '메모 저장에 실패했습니다.',
   })
   redirect(bookId ? bookDetailPath : '/', {
     status: 303,
-    message: errorMessage || '인상 깊은 문구 수정에 실패했습니다.',
+    message: errorMessage || '메모 저장에 실패했습니다.',
   })
   return
 </script>
