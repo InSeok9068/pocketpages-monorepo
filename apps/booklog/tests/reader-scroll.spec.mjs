@@ -629,6 +629,23 @@ test('The reader hides its scrollbars while scrolling keeps working', async ({ p
   expect(errors).toEqual([])
 })
 
+test('Space and arrow keys still scroll the reader without an audio session', async ({ page }) => {
+  await openReader(page)
+  const scroller = page.locator('#epub-reader .epub-container')
+  await scroller.evaluate((element) => {
+    element.tabIndex = 0
+    element.focus()
+  })
+  const scrollTop = () => scroller.evaluate((element) => element.scrollTop)
+  const before = await scrollTop()
+  await page.keyboard.press('Space')
+  await expect.poll(scrollTop).toBeGreaterThan(before + 100)
+  await settledReadingPosition(page)
+  const afterSpace = await scrollTop()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(scrollTop).toBeLessThan(afterSpace)
+})
+
 test('The first and last chapters remain reachable without looping', async ({ page }, testInfo) => {
   const errors = await openReader(page)
   await scrollSteps(page, 1, 38, { delta: 1500, interval: 120 })

@@ -1410,7 +1410,31 @@ window.booklogReaderLogic = (function () {
     lastUserScrollAt = Date.now()
   }
 
-  function markUserScrollKey(event) {
+  function handleReaderKeyDown(event) {
+    if (event.defaultPrevented) return
+
+    var target = event.target
+    if (
+      event.key === ' '
+      && activeComponent
+      && activeComponent.cloudAudioSession
+      && window.booklogAudio
+      && !event.isComposing
+      && !event.altKey
+      && !event.ctrlKey
+      && !event.metaKey
+      && !event.shiftKey
+      && !(
+        target
+        && (target.isContentEditable
+          || (target.closest && target.closest('input, textarea, select, button, a[href], summary, [role="button"]')))
+      )
+      && (event.repeat || window.booklogAudio.toggle())
+    ) {
+      event.preventDefault()
+      return
+    }
+
     if (SCROLL_KEYS.indexOf(event.key) >= 0) markUserScroll()
   }
 
@@ -1439,7 +1463,7 @@ window.booklogReaderLogic = (function () {
     target.addEventListener('touchmove', markUserScroll, { passive: true })
     target.addEventListener('wheel', markUserScroll, { passive: true })
     if (target !== document) target.addEventListener('wheel', handleEdgeWheel, { passive: true })
-    target.addEventListener('keydown', markUserScrollKey)
+    target.addEventListener('keydown', handleReaderKeyDown)
     if (target === document) target.addEventListener('scroll', handleReaderScroll, { capture: true, passive: true })
   }
 
