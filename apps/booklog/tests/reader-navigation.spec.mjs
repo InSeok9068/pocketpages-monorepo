@@ -21,7 +21,7 @@ import {
 
 const require = createRequire(new URL('../package.json', import.meta.url))
 const { render } = require('pocketbase-ejs')
-const { zipSync, strToU8 } = require('fflate')
+const { zipSync, unzipSync, strToU8 } = require('fflate')
 const pagesRoot = new URL('../pb_hooks/pages/', import.meta.url)
 
 const epub = zipSync({
@@ -160,6 +160,100 @@ async function waitForReader(page) {
     )
     .toBeTruthy()
 }
+
+async function openReturnBook(page) {
+  await page.setViewportSize({ width: 320, height: 640 })
+  const files = unzipSync(epub)
+  files['chapter.xhtml'] = strToU8(
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>'
+      + Array.from({ length: 200 }, (_, i) => '<p>읽던 문단 ' + (i + 1) + '입니다.</p>').join('')
+      + '</body></html>'
+  )
+  await mockSite(page, { epub: zipSync(files), savedLocator: 'epubcfi(/6/2!/4/100/1:0)' })
+  await page.goto('/books/book/read')
+  await waitForReader(page)
+  const topParagraph = () =>
+    page.evaluate(() => {
+      const frame = document.querySelector('#epub-reader iframe')
+      const top = frame.getBoundingClientRect().top - document.querySelector('#epub-reader').getBoundingClientRect().top
+      return [...frame.contentDocument.querySelectorAll('p')].find((p) => top + p.getBoundingClientRect().bottom > 1)
+        ?.textContent
+    })
+  return topParagraph
+}
+
+test('Manual jumps return to the first passage, or dismiss without moving it', async ({ page }) => {
+  const topParagraph = await openReturnBook(page)
+  const back = page.getByRole('button', { name: /로 돌아가기$/ })
+  const dismiss = page.getByRole('button', { name: '읽던 곳으로 돌아가기 닫기' })
+  await expect.poll(topParagraph).toBe('읽던 문단 50입니다.')
+  await expect(back).toBeHidden()
+  await page.evaluate(() =>
+    window.Alpine.$data(document.querySelector('section[x-data]')).goToTocItem({ href: 'missing.xhtml' })
+  )
+  await waitForReader(page)
+  await expect(back).toBeHidden()
+  await page.evaluate(() =>
+    window.Alpine.$data(document.querySelector('section[x-data]')).goToSearchResult({ cfi: 'epubcfi(/6/2!/4/20/1:0)' })
+  )
+  await expect(back).toBeVisible()
+  await expect.poll(topParagraph).toBe('읽던 문단 10입니다.')
+  await page.evaluate(() => {
+    const reader = window.Alpine.$data(document.querySelector('section[x-data]'))
+    reader.cloudAudioSession = true
+    reader.goToBookmark({ locator: 'epubcfi(/6/2!/4/160/1:0)' })
+  })
+  await waitForReader(page)
+  await expect.poll(topParagraph).toBe('읽던 문단 80입니다.')
+  const player = await page.getByRole('button', { name: 'AI 음성 조작 열기' }).boundingBox()
+  const button = await back.boundingBox()
+  expect(button.y + button.height).toBeLessThan(player.y)
+  await back.click()
+  await waitForReader(page)
+  await expect.poll(topParagraph).toBe('읽던 문단 50입니다.')
+  await expect(back).toBeHidden()
+  await page.evaluate(() =>
+    window.Alpine.$data(document.querySelector('section[x-data]')).goToTocItem({ href: 'chapter.xhtml' })
+  )
+  await dismiss.click()
+  await expect(back).toBeHidden()
+  await expect.poll(topParagraph).toBe('읽던 문단 1입니다.')
+})
+
+test('Progress and highlight jumps allow retrying a failed return', async ({ page }) => {
+  const topParagraph = await openReturnBook(page)
+  await page.waitForFunction(
+    () => window.Alpine.$data(document.querySelector('section[x-data]')).progressLocationsStatus === 'ready'
+  )
+  const back = page.getByRole('button', { name: /%로 돌아가기$/ })
+  await page.evaluate(() => {
+    const reader = window.Alpine.$data(document.querySelector('section[x-data]'))
+    reader.progressJumpValue = '80'
+    reader.goToProgress()
+  })
+  await back.click()
+  await waitForReader(page)
+  await expect.poll(topParagraph).toBe('읽던 문단 50입니다.')
+  await page.evaluate(() =>
+    window.Alpine.$data(document.querySelector('section[x-data]')).goToHighlight({ locator: 'epubcfi(/6/2!/4/20/1:0)' })
+  )
+  await expect(back).toBeVisible()
+  const original = await page.evaluate(() => {
+    const position = window.Alpine.$data(document.querySelector('section[x-data]')).returnPosition
+    const locator = position.locator
+    position.locator = 'missing.xhtml'
+    return locator
+  })
+  await back.click()
+  await expect(page.getByText('읽던 곳으로 돌아가지 못했습니다.')).toBeVisible()
+  await expect.poll(topParagraph).toBe('읽던 문단 10입니다.')
+  await page.evaluate((locator) => {
+    window.Alpine.$data(document.querySelector('section[x-data]')).returnPosition.locator = locator
+  }, original)
+  await back.click()
+  await waitForReader(page)
+  await expect.poll(topParagraph).toBe('읽던 문단 50입니다.')
+})
 
 test('A reader restored after leaving can save and leave again', async ({ page }) => {
   const requests = await mockSite(page, { cancelDetailNavigation: true })

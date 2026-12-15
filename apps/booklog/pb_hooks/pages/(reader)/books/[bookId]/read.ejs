@@ -155,6 +155,7 @@
     searching: false,
     searchMessage: '',
     currentProgressPercent: '',
+    returnPosition: null,
     progressLocationsStatus: 'pending',
     readingSettingsOpen: false,
     readerTheme: 'paper',
@@ -392,6 +393,9 @@
     toggleControls: function () {
       this.controlsVisible = !this.controlsVisible
     },
+    returnToReadingPosition: function () {
+      window.booklogReaderLogic.returnToReadingPosition(this)
+    },
     goToSearchResult: function (result) {
       window.booklogReaderLogic.goToSearchResult(this, result)
     },
@@ -478,6 +482,29 @@
   x-init="window.booklogReaderLogic.init($data)"
   x-bind:class="readerTheme === 'sepia' ? 'bg-[#f7f2e6]' : readerTheme === 'night' ? 'dark bg-[#161616]' : 'bg-white'"
   class="ios-safe-screen relative min-h-screen bg-white">
+  <div
+    x-cloak
+    x-show="returnPosition && !controlsVisible && !readAloudOpen && !loading && !jumpingProgress && !loadingSavedPosition"
+    x-bind:class="readerTheme === 'night' ? 'bg-[#2b2621] text-stone-100 shadow-[0_8px_24px_rgba(0,0,0,0.36)]' : 'bg-white/95 text-stone-900 shadow-[0_8px_24px_rgba(24,19,16,0.14)]'"
+    x-bind:style="{ bottom: cloudAudioSession || cloudAudioMessage ? 'calc(env(safe-area-inset-bottom) + 4.5rem)' : 'calc(env(safe-area-inset-bottom) + 1rem)' }"
+    class="fixed left-4 z-30 inline-flex h-11 max-w-[calc(100vw-7.75rem)] items-center rounded-full">
+    <button
+      type="button"
+      x-on:click="returnToReadingPosition()"
+      class="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-full border-none bg-transparent pr-0 pl-3 text-sm font-semibold text-inherit">
+      <span class="i-lucide-undo-2 h-4 w-4 shrink-0" aria-hidden="true"></span>
+      <span
+        class="truncate"
+        x-text="returnPosition && returnPosition.percent !== '' ? returnPosition.percent + '%로 돌아가기' : '읽던 곳으로 돌아가기'"></span>
+    </button>
+    <button
+      type="button"
+      aria-label="읽던 곳으로 돌아가기 닫기"
+      x-on:click="returnPosition = null"
+      class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-none bg-transparent p-0 text-inherit">
+      <span class="i-lucide-x h-4 w-4" aria-hidden="true"></span>
+    </button>
+  </div>
   <div
     x-cloak
     x-show="!readAloudOpen && (cloudAudioSession || cloudAudioMessage)"

@@ -6640,6 +6640,46 @@ window.booklogReaderLogic = (function () {
       })
   }
 
+  // 여러 곳을 연달아 확인해도 처음 읽던 위치만 남깁니다. 자동 이동과 복귀는 이 경로를 거치지 않습니다.
+  function displayReaderJump(component, target, fallbackHref) {
+    var locator = component.returnPosition ? '' : readTopLocator()
+    var movement = displayAt(target)
+    if (fallbackHref) {
+      movement = movement.catch(function () {
+        return displayAt(fallbackHref)
+      })
+    }
+    return movement.then(function (location) {
+      if (locator && !component.returnPosition) {
+        component.returnPosition = { locator: locator, percent: getProgressPercentFromLocator(locator) }
+      }
+      return location
+    })
+  }
+
+  function returnToReadingPosition(component) {
+    if (!component.returnPosition || component.loading || component.jumpingProgress || component.loadingSavedPosition)
+      return
+
+    component.loading = true
+    stopLocalReadAloud(component)
+    prepareManualNavigation()
+    displayAt(component.returnPosition.locator)
+      .then(function (location) {
+        updateCurrentLocation(component, location || renditionInstance.currentLocation())
+        component.returnPosition = null
+      })
+      .catch(function (exception) {
+        component.showSavePositionMessage('읽던 곳으로 돌아가지 못했습니다.')
+        console.error('page/books/[bookId]/read:return-position:failed', {
+          message: String(exception && exception.message ? exception.message : exception),
+        })
+      })
+      .finally(function () {
+        component.loading = false
+      })
+  }
+
   function goToSearchResult(component, result) {
     var target = result && result.cfi ? String(result.cfi) : ''
 
@@ -6652,7 +6692,7 @@ window.booklogReaderLogic = (function () {
     stopLocalReadAloud(component)
     prepareManualNavigation()
 
-    displayAt(target)
+    displayReaderJump(component, target)
       .then(function () {
         component.loading = false
       })
@@ -6681,7 +6721,7 @@ window.booklogReaderLogic = (function () {
     stopLocalReadAloud(component)
     prepareManualNavigation()
 
-    displayAt(target)
+    displayReaderJump(component, target)
       .then(function (location) {
         updateCurrentLocation(component, location || renditionInstance.currentLocation())
         component.loading = false
@@ -6959,14 +6999,7 @@ window.booklogReaderLogic = (function () {
     stopLocalReadAloud(component)
     prepareManualNavigation()
 
-    Promise.resolve(displayAt(target))
-      .catch(function () {
-        if (locator && href) {
-          return displayAt(href)
-        }
-
-        throw new Error('책갈피 위치로 이동하지 못했습니다.')
-      })
+    displayReaderJump(component, target, locator && href)
       .then(function (location) {
         updateCurrentLocation(component, location || renditionInstance.currentLocation())
         component.showSavePositionMessage('책갈피 위치로 이동했습니다.')
@@ -7001,14 +7034,7 @@ window.booklogReaderLogic = (function () {
     stopLocalReadAloud(component)
     prepareManualNavigation()
 
-    Promise.resolve(displayAt(target))
-      .catch(function () {
-        if (locator && href) {
-          return displayAt(href)
-        }
-
-        throw new Error('문구 위치로 이동하지 못했습니다.')
-      })
+    displayReaderJump(component, target, locator && href)
       .then(function (location) {
         updateCurrentLocation(component, location || renditionInstance.currentLocation())
         addSavedHighlightAnnotation(locator)
@@ -7214,7 +7240,7 @@ window.booklogReaderLogic = (function () {
     prepareManualNavigation()
     stopLocalReadAloud(component)
 
-    Promise.resolve(displayAt(locator))
+    displayReaderJump(component, locator)
       .then(function (location) {
         updateCurrentLocation(component, location || renditionInstance.currentLocation())
         component.showSavePositionMessage(progressValue + '% 지점으로 이동했습니다.')
@@ -7238,6 +7264,7 @@ window.booklogReaderLogic = (function () {
     prepareToc: prepareToc,
     prepareReadAloud: prepareReadAloud,
     performSearch: performSearch,
+    returnToReadingPosition: returnToReadingPosition,
     goToSearchResult: goToSearchResult,
     goToTocItem: goToTocItem,
     isActiveTocItem: isActiveTocItem,
