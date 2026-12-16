@@ -687,7 +687,7 @@
       <details
         class="w-full"
         <%= filterUserId ? 'open' : '' %>>
-        <summary class="w-fit cursor-pointer py-1 text-xs font-medium text-stone-600">
+        <summary class="w-fit py-1 text-xs font-medium text-stone-600">
           필터 더보기<%= filterUserId ? ' · 사용자 필터 적용 중' : '' %>
         </summary>
         <div class="mt-2 rounded-md border border-solid border-stone-200 bg-white/60 p-3">
@@ -829,7 +829,7 @@
                   <% } %>
                   <% if (file.hasFailure) { %>
                   <details class="rounded-md bg-rose-50 px-2 py-1 text-xs text-rose-800">
-                    <summary class="cursor-pointer font-medium focus-visible:outline-stone-500">실패 사유</summary>
+                    <summary class="font-medium focus-visible:outline-stone-500">실패 사유</summary>
                     <p class="mt-1 mb-0 max-h-40 overflow-y-auto break-all whitespace-pre-wrap">
                       <%= file.errorMessage || '저장된 오류 내용이 없습니다.' %>
                     </p>

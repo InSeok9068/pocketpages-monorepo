@@ -144,3 +144,7 @@ summary.list-none::-webkit-details-marker {
   outline: 2px solid #9e6125;
   outline-offset: 4px;
 }
+
+:where(button:not(:disabled), [role='button'], summary) {
+  cursor: pointer;
+}

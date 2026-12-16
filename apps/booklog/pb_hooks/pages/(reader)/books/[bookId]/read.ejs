@@ -608,16 +608,16 @@
     x-show="controlsVisible"
     x-cloak
     x-on:click="controlsVisible = false"
-    class="fixed inset-0 z-20 border-none bg-stone-950/10 ring-0 outline-none"
+    class="fixed inset-0 z-20 cursor-default border-none bg-stone-950/10 ring-0 outline-none"
     aria-label="메뉴 닫기"></button>
 
   <div
     x-show="controlsVisible"
     x-cloak
-    class="fixed inset-x-0 bottom-0 z-30 px-3"
+    class="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3"
     style="padding-bottom: calc(env(safe-area-inset-bottom) + 0.75rem)">
     <div
-      class="mx-auto flex max-h-[calc(100dvh-5rem)] max-w-xl flex-col gap-3 overflow-y-auto rounded-[1.55rem] border border-stone-200/80 bg-[rgba(255,255,255,0.95)] p-3 shadow-[0_18px_44px_rgba(24,19,16,0.2)] backdrop-blur-md dark:border-white/10 dark:bg-[rgba(34,30,26,0.96)]">
+      class="pointer-events-auto mx-auto flex max-h-[calc(100dvh-5rem)] max-w-xl flex-col gap-3 overflow-y-auto rounded-[1.55rem] border border-stone-200/80 bg-[rgba(255,255,255,0.95)] p-3 shadow-[0_18px_44px_rgba(24,19,16,0.2)] backdrop-blur-md dark:border-white/10 dark:bg-[rgba(34,30,26,0.96)]">
       <div class="flex items-center justify-between gap-3 px-1">
         <h2 class="text-base font-semibold text-stone-950 dark:text-stone-100">메뉴</h2>
         <div class="flex shrink-0 items-center gap-1">
@@ -626,7 +626,7 @@
             <summary
               title="스크롤 진단"
               aria-label="스크롤 진단"
-              class="inline-flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-white/15">
+              class="inline-flex h-9 w-9 list-none items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-white/15">
               <span
                 class="i-lucide-bug h-4 w-4"
                 aria-hidden="true"></span>
@@ -1477,7 +1477,7 @@
               <summary
                 title="오디오 진단"
                 aria-label="오디오 진단"
-                class="inline-flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-white/15">
+                class="inline-flex h-9 w-9 list-none items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-white/15">
                 <span
                   class="i-lucide-bug h-4 w-4"
                   aria-hidden="true"></span>
@@ -1619,7 +1619,7 @@
               </button>
               <details class="group">
                 <summary
-                  class="flex cursor-pointer list-none items-center gap-1 px-1 py-2 text-sm font-medium text-stone-600 dark:text-stone-300">
+                  class="flex list-none items-center gap-1 px-1 py-2 text-sm font-medium text-stone-600 dark:text-stone-300">
                   다른 위치에서 시작
                   <span
                     class="i-lucide-chevron-down h-4 w-4 transition group-open:rotate-180"
