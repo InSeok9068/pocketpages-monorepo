@@ -58,6 +58,7 @@ declare namespace types {
     /** Gemini 목소리 이름 */
     voice: string
     description: string
+    recommendedGenre: string
     isDefault: boolean
   }
 
