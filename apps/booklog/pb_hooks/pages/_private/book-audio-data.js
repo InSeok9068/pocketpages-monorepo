@@ -13,14 +13,14 @@ const DEFAULT_MODEL = MODELS.filter(function (entry) {
 })[0].model
 /** @type {types.BookAudioVoiceEntry[]} */
 const VOICES = [
-  { voice: 'Sulafat', description: '따뜻한 여성', recommendedGenre: '가족 소설', isDefault: true },
+  { voice: 'Sulafat', description: '따뜻한 여성', recommendedGenre: '가족소설', isDefault: true },
   { voice: 'Achernar', description: '부드러운 여성', recommendedGenre: '에세이', isDefault: false },
   { voice: 'Zephyr', description: '밝은 여성', recommendedGenre: '로맨스', isDefault: false },
-  { voice: 'Gacrux', description: '성숙한 여성', recommendedGenre: '고전 문학', isDefault: false },
-  { voice: 'Leda', description: '앳된 여성', recommendedGenre: '청소년 소설', isDefault: false },
-  { voice: 'Charon', description: '해설자풍 남성', recommendedGenre: '인문 교양', isDefault: false },
-  { voice: 'Algieba', description: '부드러운 남성', recommendedGenre: '문학 소설', isDefault: false },
-  { voice: 'Puck', description: '경쾌한 남성', recommendedGenre: '모험 소설', isDefault: false },
+  { voice: 'Gacrux', description: '성숙한 여성', recommendedGenre: '고전문학', isDefault: false },
+  { voice: 'Leda', description: '앳된 여성', recommendedGenre: '청소년', isDefault: false },
+  { voice: 'Charon', description: '해설자풍 남성', recommendedGenre: '인문교양', isDefault: false },
+  { voice: 'Algieba', description: '부드러운 남성', recommendedGenre: '문학', isDefault: false },
+  { voice: 'Puck', description: '경쾌한 남성', recommendedGenre: '모험소설', isDefault: false },
   { voice: 'Algenib', description: '허스키한 남성', recommendedGenre: '스릴러', isDefault: false },
   { voice: 'Schedar', description: '안정적인 남성', recommendedGenre: '역사', isDefault: false },
 ]
