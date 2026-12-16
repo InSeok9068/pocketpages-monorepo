@@ -16,8 +16,10 @@ const VOICES = [
   { voice: 'Sulafat', description: '따뜻한 여성', isDefault: true },
   { voice: 'Achernar', description: '부드러운 여성', isDefault: false },
   { voice: 'Zephyr', description: '밝은 여성', isDefault: false },
-  { voice: 'Gacrux', description: '성숙한 남성', isDefault: false },
-  { voice: 'Charon', description: '또렷한 남성', isDefault: false },
+  { voice: 'Gacrux', description: '성숙한 여성', isDefault: false },
+  { voice: 'Charon', description: '해설자풍 남성', isDefault: false },
+  { voice: 'Algieba', description: '부드러운 남성', isDefault: false },
+  { voice: 'Puck', description: '경쾌한 남성', isDefault: false },
 ]
 // 작업에는 문구를 저장하므로, 이미 쓰인 문구를 바꾸면 그 책들은 화면에서 이름 대신 문구로 보입니다.
 /** @type {types.BookAudioStyleEntry[]} */
@@ -25,31 +27,31 @@ const STYLES = [
   {
     key: 'calm',
     label: '차분한 낭독',
-    text: '차분하고 따뜻한 한국어 오디오북 낭독. 일정한 속도와 자연스러운 문장 사이 호흡.',
+    text: '차분하고 따뜻한 오디오북 낭독. 일정한 속도와 자연스러운 호흡.',
     isDefault: true,
   },
   {
     key: 'literary',
     label: '담담한 문학 낭독',
-    text: '문학 작품을 읽는 오디오북 낭독가. 담담하고 절제된 톤으로, 조금 느리게 읽고 문장 끝에서 여운을 남김.',
+    text: '담담하고 절제된 낭독. 조금 느린 속도로 문장 끝에 여운을 남김.',
     isDefault: false,
   },
   {
     key: 'dialogue',
     label: '대사를 살리는 낭독',
-    text: '오디오북 낭독가. 지문은 차분하게 읽고, 대사는 인물의 감정을 자연스럽게 살리되 과장하지 않음. 일정한 속도 유지.',
+    text: '지문은 차분하게, 대사는 인물의 감정을 자연스럽게 살리되 과장하지 않음.',
     isDefault: false,
   },
   {
     key: 'nonfiction',
     label: '설명형 낭독 (비소설)',
-    text: '논픽션 오디오북 낭독가. 또렷하고 신뢰감 있는 톤으로, 핵심 개념과 예시를 구분해 읽음. 일정한 속도, 문단 사이 짧은 쉼.',
+    text: '또렷하고 신뢰감 있는 해설조. 일정한 속도로 읽고 문단 사이에 짧은 쉼을 둠.',
     isDefault: false,
   },
   {
     key: 'essay',
     label: '에세이 낭독',
-    text: '에세이를 읽는 오디오북 낭독가. 편안하고 담백하게, 말을 건네듯 자연스러운 속도로 읽음.',
+    text: '편안하고 담백하게, 독자에게 말을 건네듯 자연스럽게 읽음.',
     isDefault: false,
   },
 ]
