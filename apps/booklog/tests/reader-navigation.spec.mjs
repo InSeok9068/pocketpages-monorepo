@@ -255,6 +255,45 @@ test('Progress and highlight jumps allow retrying a failed return', async ({ pag
   await expect.poll(topParagraph).toBe('읽던 문단 50입니다.')
 })
 
+for (const returnFirst of [false, true]) {
+  test(`After a jump auto-saves, reopening keeps the ${returnFirst ? 'returned' : 'jumped-to'} passage`, async ({
+    page,
+  }) => {
+    const topParagraph = await openReturnBook(page)
+    const back = page.getByRole('button', { name: /로 돌아가기$/ })
+    await expect.poll(topParagraph).toBe('읽던 문단 50입니다.')
+    await page.waitForFunction(() => {
+      const reader = window.Alpine.$data(document.querySelector('section[x-data]'))
+      return reader.progressLocationsStatus === 'ready' && !reader.savingPosition
+    })
+    const autoSave = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/books/save-progress')
+        && response.request().postData()?.includes('epubcfi(/6/2!/4/20/'),
+      { timeout: 12_000 }
+    )
+    await page.evaluate(() =>
+      window.Alpine.$data(document.querySelector('section[x-data]')).goToSearchResult({
+        cfi: 'epubcfi(/6/2!/4/20/1:0)',
+      })
+    )
+    await expect.poll(topParagraph).toBe('읽던 문단 10입니다.')
+    expect((await autoSave).status()).toBe(200)
+    await expect(back).toBeVisible()
+    if (returnFirst) {
+      await back.click()
+      await waitForReader(page)
+      await expect.poll(topParagraph).toBe('읽던 문단 50입니다.')
+    }
+    await page.getByRole('link', { name: '뒤로가기' }).click()
+    await expect(page).toHaveURL(/\/books\/book$/)
+    await page.getByRole('link', { name: '읽기' }).click()
+    await waitForReader(page)
+    await expect.poll(topParagraph).toBe(returnFirst ? '읽던 문단 50입니다.' : '읽던 문단 10입니다.')
+    await expect(back).toBeHidden()
+  })
+}
+
 test('A reader restored after leaving can save and leave again', async ({ page }) => {
   const requests = await mockSite(page, { cancelDetailNavigation: true })
   await page.goto('/books/book/read')

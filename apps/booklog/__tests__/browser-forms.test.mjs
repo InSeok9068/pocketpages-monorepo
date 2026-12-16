@@ -172,7 +172,7 @@ test('Uploading an EPUB shows the loading screen and then the saved message on t
   await page.close()
 })
 
-async function openReadingBook(page, title) {
+async function openReadingBook(page, title, repetitions = 5) {
   const content = Array.from(
     { length: 80 },
     (_, index) =>
@@ -181,7 +181,7 @@ async function openReadingBook(page, title) {
       + '">'
       + (index + 1)
       + '번째 독서 문단입니다. '
-      + '읽던 문단이 서버에 저장되고 다시 열었을 때 복원되는지 확인합니다. '.repeat(5)
+      + '읽던 문단이 서버에 저장되고 다시 열었을 때 복원되는지 확인합니다. '.repeat(repetitions)
       + '</p>'
   ).join('')
   const upload = await page.request.post(service.baseUrl + '/xapi/epub/upload', {
@@ -287,6 +287,91 @@ test('A new browser context restores the reading paragraph saved through the rea
   } finally {
     await first.context().close()
     if (second) await second.context().close()
+  }
+})
+
+// 줄바꿈이 달라져도 같은 글자가 화면 상단에서 몇 줄 떨어져 있는지 비교합니다.
+function passageDistance(page, number, savedOffset) {
+  return page.locator('#epub-reader .epub-container').evaluate(
+    (container, { number, savedOffset }) => {
+      const frame = container.querySelector('iframe')
+      const paragraph = frame.contentDocument.getElementById('reading-' + number)
+      const text = paragraph.firstChild
+      const offset = savedOffset ?? Math.floor(text.length / 2)
+      const range = frame.contentDocument.createRange()
+      range.selectNodeContents(text)
+      const lines = range.getClientRects()
+      const lineHeight = lines[1].top - lines[0].top
+      range.setStart(text, offset)
+      range.setEnd(text, offset + 1)
+      const distance = () =>
+        frame.getBoundingClientRect().top + range.getBoundingClientRect().top - container.getBoundingClientRect().top
+      if (savedOffset === undefined) container.scrollTop += distance() - 2
+      return Math.abs(distance()) / lineHeight
+    },
+    { number, savedOffset }
+  )
+}
+
+test('A passage saved in PocketBase follows the reader from phone to tablet to desktop and back', async () => {
+  const devices = [
+    { width: 390, height: 844, font: 110, next: 18 },
+    { width: 820, height: 1180, font: 130, next: 35 },
+    { width: 1440, height: 900, font: 100, next: 52 },
+    { width: 390, height: 844, font: 110 },
+  ]
+  let bookPath
+  let previous
+  for (const { width, height, font, next } of devices) {
+    const page = await signedInPage()
+
+    const conflicts = []
+    page.on('response', (response) => {
+      if (response.url().endsWith('/api/books/save-progress') && response.status() === 409)
+        conflicts.push(response.url())
+    })
+    try {
+      await page.setViewportSize({ width, height })
+      await page.evaluate((fontSizePercent) => {
+        window.localStorage.setItem('booklog:reader-settings:formsuser000001', JSON.stringify({ fontSizePercent }))
+      }, font)
+      if (!bookPath) bookPath = await openReadingBook(page, '기기별 이어 읽기', 40)
+      else await openReader(page, bookPath)
+      assert.equal(
+        await page.evaluate(() => window.Alpine.$data(document.querySelector('section[x-data]')).readerFontSizePercent),
+        String(font)
+      )
+      if (previous) {
+        await expect.poll(() => readingParagraph(page)).toBe('reading-' + previous.number)
+        await expect.poll(() => passageDistance(page, previous.number, previous.offset)).toBeLessThanOrEqual(1.5)
+      }
+      if (next) {
+        const saved = page.waitForResponse(
+          (response) =>
+            response.url().endsWith('/api/books/save-progress')
+            && response
+              .request()
+              .postData()
+              ?.includes('[reading-' + next + ']'),
+          { timeout: 12_000 }
+        )
+        await passageDistance(page, next)
+        assert.equal((await saved).status(), 200)
+        const progress = await page.request.post(service.baseUrl + '/api/books/load-progress', {
+          form: { bookId: bookPath.split('/')[2] },
+        })
+        const { locator } = await progress.json()
+        // PC 한 줄이 휴대폰에서는 여러 줄이므로, 줄 중간의 임의 단어가 아니라 저장된 글자를 비교합니다.
+        const match = locator.match(/\[reading-(\d+)\]\/1:(\d+)\)$/)
+        assert.equal(Number(match?.[1]), next, locator)
+        previous = { number: next, offset: Number(match[2]) }
+        assert.ok(previous.offset > 0)
+        assert.ok((await passageDistance(page, next, previous.offset)) <= 1.5, locator)
+      }
+      assert.deepEqual(conflicts, [])
+    } finally {
+      await page.context().close()
+    }
   }
 })
 
