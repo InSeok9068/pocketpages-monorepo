@@ -109,6 +109,7 @@ window.booklogReaderLogic = (function () {
   var restorePendingLocationKey = ''
   var lastPersistedProgressKey = ''
   var serverPositionKey = ''
+  var resumePositionToken = 0
   var pendingConflictPosition = null
   var settingsRelayoutAnchor = ''
   var settingsRelayoutToken = 0
@@ -2946,6 +2947,7 @@ window.booklogReaderLogic = (function () {
       if (isDocumentVisible()) {
         readingSessionBeaconSent = false
         markReadingSessionActivity(component)
+        checkPositionOnResume(component)
         return
       }
 
@@ -3333,6 +3335,44 @@ window.booklogReaderLogic = (function () {
       })
 
     return activePersistRequest
+  }
+
+  function checkPositionOnResume(component) {
+    var token = ++resumePositionToken
+    var baseLocator = ''
+
+    function canCheck() {
+      return (
+        token === resumePositionToken
+        && isDocumentVisible()
+        && hasResolvedSavedPosition
+        && !saveRequestInFlight
+        && !shouldSkipAutoSave(component)
+      )
+    }
+
+    // 화면을 숨길 때 보낸 저장이 끝나야 내 위치를 다른 기기의 변경으로 오인하지 않습니다.
+    Promise.resolve(queuedPersistRequest || activePersistRequest)
+      .then(function () {
+        if (!canCheck()) return
+        baseLocator = serverPositionKey
+        return requestSavedProgress()
+      })
+      .then(function (payload) {
+        if (!payload || !canCheck() || serverPositionKey !== baseLocator) return
+        var target = String(payload.locator || payload.href || '').trim()
+        if (!target || target === baseLocator) return
+
+        var current = getCurrentProgressPayload(component)
+        if (target === (current.locator || current.href)) {
+          serverPositionKey = target
+          return
+        }
+        openPositionConflict(component, payload)
+      })
+      .catch(function () {
+        // 조회에 실패해도 현재 위치를 유지하고 다음 저장 때 다시 충돌을 확인합니다.
+      })
   }
 
   function openPositionConflict(component, payload) {

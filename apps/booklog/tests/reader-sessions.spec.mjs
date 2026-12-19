@@ -266,9 +266,9 @@ test('Two tabs on the same book ask about the other place once each instead of f
   expect(state.serverPosition.locator, 'leaving an untouched tab keeps the other tab’s place').toBe(placeB)
   await setScreen(page, 'visible')
 
-  // 그 탭에서 다시 읽기 시작하면 한 번만 묻고, 고르면 그 위치로 맞춰집니다.
-  await scrollReader(page, 400)
-  await expect(page.getByText(CONFLICT_PROMPT)).toBeVisible({ timeout: 12_000 })
+  // 스크롤이나 저장 없이 복귀만 해도 묻고, 고르기 전에는 이전 위치를 유지합니다.
+  await expect(page.getByText(CONFLICT_PROMPT)).toBeVisible()
+  expect(saves(state, 'A')).toHaveLength(quietA)
   const askedA = saves(state, 'A').length
   await page.waitForTimeout(7_000)
   expect(saves(state, 'A').length).toBe(askedA)
@@ -280,6 +280,84 @@ test('Two tabs on the same book ask about the other place once each instead of f
   expect(saves(state, 'A').filter((save) => save.status === 409).length).toBeLessThanOrEqual(1)
   expect(saves(state, 'B').filter((save) => save.status === 409).length).toBeLessThanOrEqual(1)
   expect(errors).toEqual([])
+})
+
+test('Returning to the reader checks once and only offers a changed place without moving', async ({ page }) => {
+  const state = await mockServer(page.context(), { A: page })
+  const loads = () => state.requests.filter((request) => request.path === '/api/books/load-progress').length
+  const prompt = page.getByText(CONFLICT_PROMPT)
+  const scrollTop = () => page.locator('#epub-reader .epub-container').evaluate((node) => node.scrollTop)
+  await openReader(page)
+  await expect.poll(() => state.serverPosition?.locator).toBeTruthy()
+  const initialLoads = loads()
+  const initialTop = await scrollTop()
+  const initialSaves = saves(state, 'A').length
+
+  await setScreen(page, 'hidden')
+  const unchanged = page.waitForResponse('**/api/books/load-progress', { timeout: 5000 })
+  await setScreen(page, 'visible')
+  await (await unchanged).finished()
+  await expect(prompt).toBeHidden()
+  expect(loads()).toBe(initialLoads + 1)
+
+  await setScreen(page, 'hidden')
+  state.serverPosition = { href: 'c4.xhtml', chapterLabel: '4장' }
+  await setScreen(page, 'visible')
+  await expect(prompt).toBeVisible()
+  await expect(page.getByText('4장 위치로 이동할까요?')).toBeVisible()
+  expect(await scrollTop()).toBe(initialTop)
+  await setScreen(page, 'hidden')
+  await setScreen(page, 'visible')
+  await page.getByRole('button', { name: '여기서 계속 읽기' }).click()
+  await expect.poll(() => saves(state, 'A').at(-1).form.force).toBe('true')
+  expect(loads()).toBe(initialLoads + 2)
+  expect(saves(state, 'A')).toHaveLength(initialSaves + 1)
+})
+
+test('Returning to the reader waits for the save sent when hiding', async ({ page }) => {
+  const state = await mockServer(page.context(), { A: page })
+  await openReader(page)
+  await expect.poll(() => state.serverPosition?.locator).toBeTruthy()
+  const gate = Promise.withResolvers()
+  state.saveGate = gate.promise
+  const before = state.requests.length
+  await scrollReader(page, 400)
+  await setScreen(page, 'hidden')
+  const check = page.waitForResponse('**/api/books/load-progress', { timeout: 5000 })
+  await setScreen(page, 'visible')
+  await expect.poll(() => state.requests.slice(before).some((r) => r.path === '/api/books/save-progress')).toBe(true)
+  expect(state.requests.slice(before).some((r) => r.path === '/api/books/load-progress')).toBe(false)
+  gate.resolve()
+  const response = await check
+  expect((await response.json()).locator).toBe(saves(state, 'A').at(-1).form.locator)
+  await expect(page.getByText(CONFLICT_PROMPT)).toBeHidden()
+})
+
+test('Returning to the reader ignores outdated and failed position checks', async ({ page }) => {
+  const state = await mockServer(page.context(), { A: page })
+  await openReader(page)
+  await expect.poll(() => state.serverPosition?.locator).toBeTruthy()
+  const stale = Promise.withResolvers()
+  await page.route('**/api/books/load-progress', (route) => stale.resolve(route), { times: 1 })
+  await setScreen(page, 'hidden')
+  await setScreen(page, 'visible')
+  const request = await stale.promise
+  await setScreen(page, 'hidden')
+  state.loggedOut = true
+  const failed = page.waitForResponse('**/api/books/load-progress')
+  await setScreen(page, 'visible')
+  expect((await failed).status()).toBe(401)
+  state.loggedOut = false
+  const late = page.waitForResponse('**/api/books/load-progress')
+  await request.fulfill({ json: loadProgressPayload({ href: 'c4.xhtml', chapterLabel: '4장' }) })
+  await (await late).finished()
+  await page.waitForTimeout(200)
+  await expect(page.getByText(CONFLICT_PROMPT)).toBeHidden()
+  await expect(page.getByText(LOGIN_REQUIRED)).toBeHidden()
+  await setScreen(page, 'hidden')
+  state.serverPosition = { href: 'c3.xhtml', chapterLabel: '3장' }
+  await setScreen(page, 'visible')
+  await expect(page.getByText('3장 위치로 이동할까요?')).toBeVisible()
 })
 
 test('After the login expires, saving a place, a bookmark or a passage tells the reader to sign in', async ({
