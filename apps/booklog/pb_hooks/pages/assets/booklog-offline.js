@@ -1039,11 +1039,13 @@ window.booklogOfflineReader = (function () {
       return
     }
 
-    // 본문은 이미 바뀌었는데 epub.js가 아직 챕터 높이를 다시 재지 않았다면, 바뀌기 전 기준을 그대로 둡니다.
+    // 바깥 스크롤만으로는 iframe 안의 문단 좌표가 바뀌지 않습니다.
+    // 문단이 움직였을 때만 epub.js가 아직 높이를 반영하지 않았는지 확인합니다.
     if (
       previous
       && previous.view === view
       && Date.now() - previous.at < 1000
+      && previous.node.getBoundingClientRect().top !== previous.top
       && Math.abs(view.contents.textHeight() - view.height()) > 1
     ) {
       readingAnchor = previous

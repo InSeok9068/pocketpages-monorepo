@@ -4217,11 +4217,13 @@ window.booklogReaderLogic = (function () {
       return
     }
 
-    // 본문은 이미 바뀌었는데 epub.js가 아직 챕터 높이를 다시 재지 않았다면, 바뀌기 전 기준을 그대로 둡니다.
+    // 바깥 스크롤만으로는 iframe 안의 문단 좌표가 바뀌지 않습니다.
+    // 문단이 움직였을 때만 epub.js가 아직 높이를 반영하지 않았는지 확인합니다.
     if (
       previous
       && previous.view === view
       && Date.now() - previous.at < 1000
+      && previous.node.getBoundingClientRect().top !== previous.top
       && Math.abs(view.contents.textHeight() - view.height()) > 1
     ) {
       readingAnchor = previous
@@ -6406,15 +6408,32 @@ window.booklogReaderLogic = (function () {
   }
 
   function findListeningNode(doc, key) {
-    var nodes = collectReadableTextNodes(doc && doc.body ? doc.body : doc)
+    if (!doc || doc.__booklogMissingSentence === key) return null
+
+    var nodes = collectReadableTextNodes(doc.body || doc)
     var previous = listeningFollow.node ? nodes.indexOf(listeningFollow.node) : -1
     // 같은 문장이 여러 번 나오는 책도 있어, 직전에 강조한 문단부터 뒤쪽으로 먼저 찾습니다.
     var ordered = previous >= 0 ? nodes.slice(previous).concat(nodes.slice(0, previous)) : nodes
-    return (
-      ordered.find(function (node) {
-        return getReadableText(node).replace(/\s+/g, '').indexOf(key) >= 0
-      }) || null
-    )
+    var match = ordered.find(function (node) {
+      return getReadableText(node).replace(/\s+/g, '').indexOf(key) >= 0
+    })
+    if (match || !doc.body) return match || null
+
+    // 같은 문장을 매초 다시 찾지 않되, 본문이나 각주가 바뀌면 일시정지 중에도 다시 찾습니다.
+    if (!doc.__booklogMissingSentence) {
+      var observer = new MutationObserver(function () {
+        observer.disconnect()
+        doc.__booklogMissingSentence = ''
+      })
+      observer.observe(doc, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributeFilter: ['href', 'data-booklog-note-href'],
+      })
+    }
+    doc.__booklogMissingSentence = key
+    return null
   }
 
   // AI 오디오북이 읽는 문단을 강조하고, 로컬 읽어주기와 같은 규칙으로 보고 있던 사용자만 화면을 따라 옮깁니다.

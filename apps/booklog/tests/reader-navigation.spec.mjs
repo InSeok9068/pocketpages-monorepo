@@ -900,6 +900,38 @@ test('AI audio highlights the paragraph being read and follows it only while the
   expect(await followTimers()).toEqual([1000])
 })
 
+test('AI audio skips repeated misses even when paused and retries when the same document changes', async ({ page }) => {
+  await mockSite(page, { aiAudio: true })
+  await page.goto('/books/book/read')
+  await waitForReader(page)
+  await page.evaluate(() => {
+    const paragraph = document.querySelector('#epub-reader iframe').contentDocument.querySelector('p')
+    const clone = paragraph.cloneNode.bind(paragraph)
+    window.probe = { lookups: 0, ticks: 0, paragraph }
+    paragraph.cloneNode = (deep) => {
+      window.probe.lookups++
+      return clone(deep)
+    }
+    window.booklogAudio.currentAnchor = () => {
+      window.probe.ticks++
+      return { sectionIndex: 0, text: '나중에 도착한 문장입니다.' }
+    }
+    const component = window.Alpine.$data(document.querySelector('section[x-data]'))
+    component.cloudAudioSession = true
+    component.cloudAudioActive = true
+  })
+  await page.waitForFunction(() => window.probe.ticks >= 2)
+  await page.evaluate(() => {
+    window.Alpine.$data(document.querySelector('section[x-data]')).cloudAudioActive = false
+  })
+  await page.waitForFunction(() => window.probe.ticks >= 4)
+  expect(await page.evaluate(() => window.probe.lookups)).toBe(1)
+  await page.evaluate(() => {
+    window.probe.paragraph.firstChild.data = '나중에 도착한 문장입니다.'
+  })
+  await page.waitForFunction(() => window.probe.paragraph.classList.contains('booklog-listen-active'))
+})
+
 // 멀리 스크롤하면 챕터 화면이 내려졌다가 돌아올 때 새로 그려져, 같은 문장을 듣는 동안 강조가 비어 있었습니다.
 test('AI audio highlight comes back on a redrawn chapter without moving the page', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

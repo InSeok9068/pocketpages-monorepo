@@ -605,6 +605,43 @@ for (const fontDelay of [180, 1600]) {
   })
 }
 
+test('Stable scrolling skips full chapter measurements but late growth keeps the same paragraph', async ({ page }) => {
+  await openReader(page)
+  const result = await page.evaluate(async () => {
+    const manager = window.__scrollTest.rendition.manager
+    const view = manager.views.all().find((v) => v.section.index === 5)
+    const { container } = manager
+    const frame = () => new Promise((resolve) => window.requestAnimationFrame(resolve))
+    const top = (node) => view.iframe.getBoundingClientRect().top + node.getBoundingClientRect().top
+    const paragraphs = view.contents.document.querySelectorAll('p')
+    container.scrollTop += top(paragraphs[10]) - container.getBoundingClientRect().top + 10
+    await frame()
+    await frame()
+    let measurements = 0
+    const measure = view.contents.textHeight.bind(view.contents)
+    view.contents.textHeight = () => {
+      measurements++
+      return measure()
+    }
+    for (let i = 0; i < 5; i++) {
+      container.scrollTop += 4
+      await frame()
+    }
+    const stable = measurements
+    const before = top(paragraphs[10])
+    // 본문이 먼저 커지고 epub.js가 아직 높이를 반영하지 않은 프레임에 스크롤이 겹칩니다.
+    paragraphs[0].style.paddingTop = '180px'
+    container.dispatchEvent(new window.Event('scroll'))
+    await frame()
+    view.expand()
+    await frame()
+    return { stable, growth: measurements - stable, shift: top(paragraphs[10]) - before }
+  })
+  expect(result.stable).toBe(0)
+  expect(result.growth).toBeGreaterThan(0)
+  expect(Math.abs(result.shift)).toBeLessThanOrEqual(1)
+})
+
 test('The reader hides its scrollbars while scrolling keeps working', async ({ page }) => {
   const errors = await openReader(page)
   const before = await screen(page)
