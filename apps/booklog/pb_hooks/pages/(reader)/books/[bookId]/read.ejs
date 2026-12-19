@@ -151,6 +151,7 @@
     backdropPressed: false,
     searchQuery: '',
     searchResults: [],
+    searchResultLimit: 100,
     searchOpen: false,
     searching: false,
     searchMessage: '',
@@ -400,6 +401,7 @@
       window.booklogReaderLogic.goToSearchResult(this, result)
     },
     performSearch: function () {
+      this.searchResultLimit = 100
       window.booklogReaderLogic.performSearch(this)
     },
     goToTocItem: function (item) {
@@ -1934,7 +1936,7 @@
             x-cloak
             class="space-y-2">
             <template
-              x-for="result in searchResults"
+              x-for="result in searchResults.slice(0, searchResultLimit)"
               :key="result.cfi">
               <button
                 type="button"
@@ -1948,6 +1950,13 @@
                   x-html="result.excerptHtml || result.excerpt"
                   class="block leading-6"></span>
               </button>
+            </template>
+            <template x-if="searchResultLimit < searchResults.length">
+              <button
+                type="button"
+                x-on:click="searchResultLimit += 100"
+                class="block w-full rounded-full border-none bg-[#fbf7ef] px-4 py-3 text-sm font-semibold text-stone-700 hover:bg-[#f7f0e3] dark:bg-[#2d2823] dark:text-stone-300 dark:hover:bg-white/15"
+                x-text="Math.min(100, searchResults.length - searchResultLimit) + '개 더 보기 (' + searchResultLimit + ' / ' + searchResults.length + ')'"></button>
             </template>
           </div>
         </div>

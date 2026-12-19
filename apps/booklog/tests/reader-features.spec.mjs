@@ -392,6 +392,40 @@ test('Searching the whole book lists matches and opens the chosen one', async ({
   await expect.poll(() => isOnScreen(page, SEARCH_WORD)).toBe(true)
 })
 
+test('Large search results expand in batches and reset only on a new search', async ({ page }) => {
+  await openReader(page, buildBook(6))
+  await openMenuItem(page, '검색')
+  const input = page.locator('#reader-search-input')
+  const rows = page.locator('button[x-on\\:click="goToSearchResult(result)"]')
+  const more = page.getByRole('button', { name: /개 더 보기/ })
+  await input.fill('문단')
+  await input.press('Enter')
+  await expect(page.getByText('240개의 결과를 찾았습니다.')).toBeVisible()
+  await expect(rows).toHaveCount(100)
+  await expect(more).toContainText('100개 더 보기')
+  await more.click()
+  await expect(rows).toHaveCount(200)
+  await expect(rows.nth(100)).toBeInViewport()
+  await expect(more).toContainText('40개 더 보기')
+  await rows.nth(139).click()
+  await expectChapter(page, 4)
+  await expect.poll(() => isOnScreen(page, '4장 문단 20입니다.')).toBe(true)
+
+  await openMenuItem(page, '검색')
+  await expect(rows).toHaveCount(200)
+  await more.click()
+  await expect(rows).toHaveCount(240)
+  await expect(rows.nth(200)).toBeInViewport()
+  await expect(more).toBeHidden()
+  await input.fill('시험용')
+  await input.press('Enter')
+  await expect(rows).toHaveCount(100)
+  await input.fill(SEARCH_WORD)
+  await input.press('Enter')
+  await expect(rows).toHaveCount(1)
+  await expect(more).toBeHidden()
+})
+
 test('Opening the device voice panel puts the keyboard focus on the voice choice', async ({ page }) => {
   await openReader(page)
   await openMenuItem(page, '책 듣기')
@@ -737,6 +771,53 @@ test('A book opened once is read from the device cache next time instead of down
 
   await expectChapter(page, 1)
   expect(state.epubDownloads, 'the second opening uses the stored copy').toBe(1)
+})
+
+test('Reopening the latest book skips the buffer rewrite but an older book moves to the front', async ({ page }) => {
+  await page.addInitScript(() => {
+    const store = window.IDBObjectStore.prototype
+    window.bufferOps = []
+    for (const method of ['get', 'put']) {
+      const original = store[method]
+      store[method] = function (...args) {
+        const request = original.apply(this, args)
+        if (this.name === 'epubBuffers') {
+          this.transaction.addEventListener('complete', () => window.bufferOps.push(method))
+        }
+        return request
+      }
+    }
+  })
+  const state = await openReader(page)
+  const ops = () => page.evaluate(() => window.bufferOps)
+  // 최초 파일 저장과 진행률 위치 저장까지 끝난 뒤 재열기 비용만 비교합니다.
+  await expect.poll(ops).toEqual(['get', 'put', 'get', 'put'])
+  await page.reload()
+  await waitUntilLoaded(page)
+  expect(await ops()).toEqual(['get'])
+
+  await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open('booklog-reader-cache')
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          const db = request.result
+          const tx = db.transaction('epubBuffers', 'readwrite')
+          tx.objectStore('epubBuffers').put({ cacheKey: 'other', buffer: new ArrayBuffer(8), lastOpenedAt: Date.now() })
+          tx.oncomplete = () => resolve()
+          tx.onabort = () => reject(tx.error)
+          db.close()
+        }
+      })
+  )
+  await page.reload()
+  await waitUntilLoaded(page)
+  expect(await ops()).toEqual(['get', 'get', 'put'])
+  await page.reload()
+  await waitUntilLoaded(page)
+  expect(await ops()).toEqual(['get'])
+  expect(state.epubDownloads).toBe(1)
 })
 
 test('Search highlights matches that contain quotes or ampersands without breaking the text', async ({ page }) => {

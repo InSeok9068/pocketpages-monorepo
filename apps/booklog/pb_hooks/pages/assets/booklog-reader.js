@@ -5112,31 +5112,27 @@ window.booklogReaderLogic = (function () {
 
         transaction = db.transaction(READER_CACHE_STORE_NAME, 'readwrite')
         store = transaction.objectStore(READER_CACHE_STORE_NAME)
-        request = store.get(readerCacheKey)
-
-        request.onsuccess = function () {
-          var cacheEntry = request.result || null
-          var putRequest = null
-
-          if (!cacheEntry || !cacheEntry.buffer) {
-            resolve()
-            return
-          }
-
-          cacheEntry.lastOpenedAt = Date.now()
-          putRequest = store.put(cacheEntry)
-
-          putRequest.onsuccess = function () {
-            resolve()
-          }
-
-          putRequest.onerror = function () {
-            reject(putRequest.error || new Error('EPUB 캐시 사용 시각을 갱신하지 못했습니다.'))
-          }
+        transaction.oncomplete = function () {
+          resolve()
+        }
+        transaction.onabort = function () {
+          reject(transaction.error || new Error('EPUB 캐시 갱신에 실패했습니다.'))
         }
 
-        request.onerror = function () {
-          reject(request.error || new Error('EPUB 캐시 갱신에 실패했습니다.'))
+        // 최근 순서가 그대로면 시각만 바꾸려고 EPUB 전체를 다시 읽고 쓰지 않습니다.
+        request = store.index('lastOpenedAt').openKeyCursor(null, 'prev')
+        request.onsuccess = function () {
+          var cursor = request.result
+          if (cursor && cursor.primaryKey === readerCacheKey) return
+
+          var entryRequest = store.get(readerCacheKey)
+          entryRequest.onsuccess = function () {
+            var cacheEntry = entryRequest.result
+            if (!cacheEntry || !cacheEntry.buffer) return
+
+            cacheEntry.lastOpenedAt = Date.now()
+            store.put(cacheEntry)
+          }
         }
       }).finally(function () {
         if (db) {
