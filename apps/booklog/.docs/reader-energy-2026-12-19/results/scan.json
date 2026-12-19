@@ -1,0 +1,552 @@
+[
+  {
+    "id": 0,
+    "MiB": 13,
+    "docs": 23,
+    "chars": 74649,
+    "maxChars": 5820,
+    "maxP": 136,
+    "maxImg": 1,
+    "imgs": 2
+  },
+  {
+    "id": 1,
+    "MiB": 11.3,
+    "docs": 36,
+    "chars": 170662,
+    "maxChars": 15957,
+    "maxP": 145,
+    "maxImg": 5,
+    "imgs": 34
+  },
+  {
+    "id": 2,
+    "MiB": 24.6,
+    "docs": 58,
+    "chars": 77352,
+    "maxChars": 6227,
+    "maxP": 225,
+    "maxImg": 10,
+    "imgs": 93
+  },
+  {
+    "id": 3,
+    "MiB": 25.1,
+    "docs": 15,
+    "chars": 126068,
+    "maxChars": 21592,
+    "maxP": 380,
+    "maxImg": 5,
+    "imgs": 16
+  },
+  {
+    "id": 4,
+    "MiB": 23.6,
+    "docs": 40,
+    "chars": 160797,
+    "maxChars": 11295,
+    "maxP": 113,
+    "maxImg": 10,
+    "imgs": 121
+  },
+  {
+    "id": 5,
+    "MiB": 16.8,
+    "docs": 15,
+    "chars": 149913,
+    "maxChars": 24806,
+    "maxP": 403,
+    "maxImg": 5,
+    "imgs": 17
+  },
+  {
+    "id": 6,
+    "MiB": 45.6,
+    "docs": 55,
+    "chars": 115083,
+    "maxChars": 6133,
+    "maxP": 72,
+    "maxImg": 16,
+    "imgs": 212
+  },
+  {
+    "id": 7,
+    "MiB": 2.8,
+    "docs": 12,
+    "chars": 167491,
+    "maxChars": 34248,
+    "maxP": 871,
+    "maxImg": 1,
+    "imgs": 10
+  },
+  {
+    "id": 8,
+    "MiB": 36.9,
+    "docs": 53,
+    "chars": 105275,
+    "maxChars": 6626,
+    "maxP": 129,
+    "maxImg": 11,
+    "imgs": 158
+  },
+  {
+    "id": 9,
+    "MiB": 22.7,
+    "docs": 44,
+    "chars": 285161,
+    "maxChars": 45946,
+    "maxP": 736,
+    "maxImg": 10,
+    "imgs": 105
+  },
+  {
+    "id": 10,
+    "MiB": 33.8,
+    "docs": 92,
+    "chars": 76799,
+    "maxChars": 2149,
+    "maxP": 98,
+    "maxImg": 40,
+    "imgs": 348
+  },
+  {
+    "id": 11,
+    "MiB": 14.2,
+    "docs": 35,
+    "chars": 289833,
+    "maxChars": 24321,
+    "maxP": 402,
+    "maxImg": 7,
+    "imgs": 26
+  },
+  {
+    "id": 12,
+    "MiB": 13.9,
+    "docs": 51,
+    "chars": 75730,
+    "maxChars": 4975,
+    "maxP": 89,
+    "maxImg": 1,
+    "imgs": 11
+  },
+  {
+    "id": 13,
+    "MiB": 19.6,
+    "docs": 48,
+    "chars": 203450,
+    "maxChars": 9396,
+    "maxP": 204,
+    "maxImg": 1,
+    "imgs": 42
+  },
+  {
+    "id": 14,
+    "MiB": 8,
+    "docs": 21,
+    "chars": 157766,
+    "maxChars": 61742,
+    "maxP": 1216,
+    "maxImg": 35,
+    "imgs": 111
+  },
+  {
+    "id": 15,
+    "MiB": 25.7,
+    "docs": 94,
+    "chars": 133798,
+    "maxChars": 9855,
+    "maxP": 82,
+    "maxImg": 6,
+    "imgs": 81
+  },
+  {
+    "id": 16,
+    "MiB": 41,
+    "docs": 57,
+    "chars": 54277,
+    "maxChars": 1399,
+    "maxP": 59,
+    "maxImg": 2,
+    "imgs": 103
+  },
+  {
+    "id": 17,
+    "MiB": 13.1,
+    "docs": 67,
+    "chars": 52582,
+    "maxChars": 2882,
+    "maxP": 41,
+    "maxImg": 11,
+    "imgs": 123
+  },
+  {
+    "id": 18,
+    "MiB": 33,
+    "docs": 47,
+    "chars": 161399,
+    "maxChars": 20491,
+    "maxP": 428,
+    "maxImg": 4,
+    "imgs": 19
+  },
+  {
+    "id": 19,
+    "MiB": 21.8,
+    "docs": 73,
+    "chars": 54620,
+    "maxChars": 2939,
+    "maxP": 81,
+    "maxImg": 1,
+    "imgs": 16
+  },
+  {
+    "id": 20,
+    "MiB": 9.4,
+    "docs": 20,
+    "chars": 120595,
+    "maxChars": 36324,
+    "maxP": 1148,
+    "maxImg": 1,
+    "imgs": 19
+  },
+  {
+    "id": 21,
+    "MiB": 57.7,
+    "docs": 108,
+    "chars": 134376,
+    "maxChars": 8333,
+    "maxP": 150,
+    "maxImg": 7,
+    "imgs": 136
+  },
+  {
+    "id": 22,
+    "MiB": 31.9,
+    "docs": 44,
+    "chars": 239854,
+    "maxChars": 24469,
+    "maxP": 265,
+    "maxImg": 23,
+    "imgs": 51
+  },
+  {
+    "id": 23,
+    "MiB": 10.9,
+    "docs": 19,
+    "chars": 128016,
+    "maxChars": 19056,
+    "maxP": 398,
+    "maxImg": 2,
+    "imgs": 16
+  },
+  {
+    "id": 24,
+    "MiB": 29.9,
+    "docs": 17,
+    "chars": 138644,
+    "maxChars": 22274,
+    "maxP": 269,
+    "maxImg": 23,
+    "imgs": 99
+  },
+  {
+    "id": 25,
+    "MiB": 49.4,
+    "docs": 29,
+    "chars": 132937,
+    "maxChars": 21755,
+    "maxP": 420,
+    "maxImg": 5,
+    "imgs": 48
+  },
+  {
+    "id": 26,
+    "MiB": 26.1,
+    "docs": 59,
+    "chars": 48848,
+    "maxChars": 2568,
+    "maxP": 64,
+    "maxImg": 5,
+    "imgs": 103
+  },
+  {
+    "id": 27,
+    "MiB": 3.2,
+    "docs": 57,
+    "chars": 107821,
+    "maxChars": 14709,
+    "maxP": 385,
+    "maxImg": 1,
+    "imgs": 41
+  },
+  {
+    "id": 28,
+    "MiB": 9.9,
+    "docs": 47,
+    "chars": 100494,
+    "maxChars": 3168,
+    "maxP": 70,
+    "maxImg": 1,
+    "imgs": 43
+  },
+  {
+    "id": 29,
+    "MiB": 26.3,
+    "docs": 57,
+    "chars": 166303,
+    "maxChars": 6122,
+    "maxP": 128,
+    "maxImg": 1,
+    "imgs": 1
+  },
+  {
+    "id": 30,
+    "MiB": 25,
+    "docs": 69,
+    "chars": 108039,
+    "maxChars": 6852,
+    "maxP": 57,
+    "maxImg": 2,
+    "imgs": 18
+  },
+  {
+    "id": 31,
+    "MiB": 30.1,
+    "docs": 10,
+    "chars": 162095,
+    "maxChars": 153333,
+    "maxP": 2073,
+    "maxImg": 4,
+    "imgs": 8
+  },
+  {
+    "id": 32,
+    "MiB": 7.9,
+    "docs": 9,
+    "chars": 180931,
+    "maxChars": 64693,
+    "maxP": 1889,
+    "maxImg": 2,
+    "imgs": 6
+  },
+  {
+    "id": 33,
+    "MiB": 11.1,
+    "docs": 45,
+    "chars": 126525,
+    "maxChars": 9358,
+    "maxP": 130,
+    "maxImg": 6,
+    "imgs": 79
+  },
+  {
+    "id": 34,
+    "MiB": 45.7,
+    "docs": 62,
+    "chars": 113201,
+    "maxChars": 18523,
+    "maxP": 235,
+    "maxImg": 4,
+    "imgs": 33
+  },
+  {
+    "id": 35,
+    "MiB": 25.9,
+    "docs": 47,
+    "chars": 96242,
+    "maxChars": 5060,
+    "maxP": 43,
+    "maxImg": 3,
+    "imgs": 65
+  },
+  {
+    "id": 36,
+    "MiB": 15.3,
+    "docs": 19,
+    "chars": 139491,
+    "maxChars": 31732,
+    "maxP": 691,
+    "maxImg": 1,
+    "imgs": 16
+  },
+  {
+    "id": 37,
+    "MiB": 6.4,
+    "docs": 29,
+    "chars": 415106,
+    "maxChars": 34136,
+    "maxP": 229,
+    "maxImg": 11,
+    "imgs": 47
+  },
+  {
+    "id": 38,
+    "MiB": 11.2,
+    "docs": 25,
+    "chars": 115514,
+    "maxChars": 13066,
+    "maxP": 139,
+    "maxImg": 1,
+    "imgs": 4
+  },
+  {
+    "id": 39,
+    "MiB": 29.4,
+    "docs": 58,
+    "chars": 182327,
+    "maxChars": 11117,
+    "maxP": 131,
+    "maxImg": 2,
+    "imgs": 48
+  },
+  {
+    "id": 40,
+    "MiB": 21.2,
+    "docs": 80,
+    "chars": 149119,
+    "maxChars": 12760,
+    "maxP": 201,
+    "maxImg": 2,
+    "imgs": 93
+  },
+  {
+    "id": 41,
+    "MiB": 15,
+    "docs": 22,
+    "chars": 218029,
+    "maxChars": 38489,
+    "maxP": 343,
+    "maxImg": 1,
+    "imgs": 18
+  },
+  {
+    "id": 42,
+    "MiB": 71.6,
+    "docs": 38,
+    "chars": 372836,
+    "maxChars": 21632,
+    "maxP": 344,
+    "maxImg": 3,
+    "imgs": 42
+  },
+  {
+    "id": 43,
+    "MiB": 1.3,
+    "docs": 59,
+    "chars": 742238,
+    "maxChars": 26097,
+    "maxP": 297,
+    "maxImg": 1,
+    "imgs": 3
+  },
+  {
+    "id": 44,
+    "MiB": 0.2,
+    "docs": 76,
+    "chars": 55475,
+    "maxChars": 1552,
+    "maxP": 34,
+    "maxImg": 1,
+    "imgs": 1
+  },
+  {
+    "id": 45,
+    "MiB": 25.3,
+    "docs": 25,
+    "chars": 70388,
+    "maxChars": 20949,
+    "maxP": 413,
+    "maxImg": 4,
+    "imgs": 34
+  },
+  {
+    "id": 46,
+    "MiB": 1.1,
+    "docs": 24,
+    "chars": 259761,
+    "maxChars": 129312,
+    "maxP": 1602,
+    "maxImg": 1,
+    "imgs": 1
+  },
+  {
+    "id": 47,
+    "MiB": 11.3,
+    "docs": 13,
+    "chars": 98058,
+    "maxChars": 18646,
+    "maxP": 396,
+    "maxImg": 1,
+    "imgs": 4
+  },
+  {
+    "id": 48,
+    "MiB": 22.2,
+    "docs": 29,
+    "chars": 212425,
+    "maxChars": 16685,
+    "maxP": 160,
+    "maxImg": 1,
+    "imgs": 4
+  },
+  {
+    "id": 49,
+    "MiB": 23.9,
+    "docs": 71,
+    "chars": 94268,
+    "maxChars": 4615,
+    "maxP": 183,
+    "maxImg": 2,
+    "imgs": 70
+  },
+  {
+    "id": 50,
+    "MiB": 3,
+    "docs": 85,
+    "chars": 110986,
+    "maxChars": 12150,
+    "maxP": 98,
+    "maxImg": 1,
+    "imgs": 5
+  },
+  {
+    "id": 51,
+    "MiB": 13.2,
+    "docs": 24,
+    "chars": 168826,
+    "maxChars": 21560,
+    "maxP": 206,
+    "maxImg": 1,
+    "imgs": 2
+  },
+  {
+    "id": 52,
+    "MiB": 9.8,
+    "docs": 60,
+    "chars": 462008,
+    "maxChars": 76293,
+    "maxP": 579,
+    "maxImg": 3,
+    "imgs": 74
+  },
+  {
+    "id": 53,
+    "MiB": 53.4,
+    "docs": 24,
+    "chars": 134464,
+    "maxChars": 21832,
+    "maxP": 404,
+    "maxImg": 1,
+    "imgs": 11
+  },
+  {
+    "id": 54,
+    "MiB": 24.4,
+    "docs": 36,
+    "chars": 62024,
+    "maxChars": 8034,
+    "maxP": 242,
+    "maxImg": 57,
+    "imgs": 272
+  }
+]
