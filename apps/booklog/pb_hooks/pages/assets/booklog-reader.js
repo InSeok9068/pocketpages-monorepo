@@ -36,6 +36,7 @@ window.booklogReaderLogic = (function () {
   var AUTO_PAGE_SETTLE_MS = 520
   var EDGE_RETRY_INTERVAL_MS = 700
   var AUTO_SAVE_INTERVAL_MS = 5000
+  var RESUME_POSITION_MIN_HIDDEN_MS = 30000
   var POSITION_RESTORE_PENDING_MESSAGE = '읽던 위치를 확인하지 못해 위치 저장을 보류합니다. 자동으로 다시 시도합니다.'
   var READING_SESSION_SAVE_INTERVAL_MS = 60000
   var READING_SESSION_IDLE_MS = 180000
@@ -2933,6 +2934,7 @@ window.booklogReaderLogic = (function () {
     }
 
     readingSessionActivityBound = true
+    var hiddenAt = isDocumentVisible() ? null : Date.now()
 
     window.addEventListener('click', markActivity, { passive: true })
     window.addEventListener('keydown', markActivity)
@@ -2947,10 +2949,16 @@ window.booklogReaderLogic = (function () {
       if (isDocumentVisible()) {
         readingSessionBeaconSent = false
         markReadingSessionActivity(component)
-        checkPositionOnResume(component)
+        if (hiddenAt !== null && Date.now() - hiddenAt >= RESUME_POSITION_MIN_HIDDEN_MS) {
+          checkPositionOnResume(component)
+        }
+        hiddenAt = null
         return
       }
 
+      hiddenAt = Date.now()
+      // 짧게 나갔다 와서 새로 조회하지 않아도 이전 응답은 무시합니다.
+      resumePositionToken += 1
       syncReadingSessionActiveSeconds()
       persistProgressOnHide(component)
 
@@ -3338,7 +3346,7 @@ window.booklogReaderLogic = (function () {
   }
 
   function checkPositionOnResume(component) {
-    var token = ++resumePositionToken
+    var token = resumePositionToken
     var baseLocator = ''
 
     function canCheck() {
