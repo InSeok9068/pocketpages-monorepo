@@ -12,7 +12,6 @@
   let notice = ''
   let explanationAvailable = true
 
-
   if (request.method !== 'POST') {
     response.html(405, '잘못된 요청입니다.')
     return
@@ -27,7 +26,13 @@
   const shownBooks = history ? history.books : []
   const requestLock = storeCache.get('booklog:recommendation-requests', userId)
   const recommendationService = resolve('book-recommendation-service')
-  dbg('xapi/books/recommend:start', { userId, preferenceLength: preference.length, shownCount: shownBooks.length, suggestionModel, textModel })
+  dbg('xapi/books/recommend:start', {
+    userId,
+    preferenceLength: preference.length,
+    shownCount: shownBooks.length,
+    suggestionModel,
+    textModel,
+  })
   if (continuation && !history) {
     message = '이전 추천이 만료됐어요. 위에서 책을 다시 골라 주세요.'
   } else if (!preference || preference.length > 500) {
@@ -76,7 +81,11 @@
             warn('xapi/books/recommend:search-unavailable', { userId, error: String(exception) })
             break
           }
-          if (book && (!book.description || !book.coverUrl) && Date.now() + dataConfig.timeout * 1000 <= lookupDeadline) {
+          if (
+            book
+            && (!book.description || !book.coverUrl)
+            && Date.now() + dataConfig.timeout * 1000 <= lookupDeadline
+          ) {
             try {
               const detail = data4library.getBookDetail(dataConfig, { isbn13: book.isbn13, loaninfoYN: 'N' }).book
               if (detail && String(detail.isbn13 || '').replace(/[\s-]/g, '') === book.isbn13) {
@@ -128,11 +137,18 @@
         })
       }
       if (recommendations.length) {
-        const books = shownBooks.concat(recommendations.map(function (book) {
-          return { title: book.title, author: book.author, isbn13: book.isbn13 }
-        }))
+        const books = shownBooks.concat(
+          recommendations.map(function (book) {
+            return { title: book.title, author: book.author, isbn13: book.isbn13 }
+          })
+        )
         nextToken = $security.randomString(24)
-        storeCache.set(historyCache, userId + ':' + nextToken, { preference, books }, { ttlMs: 30 * 60 * 1000, maxEntries: 300 })
+        storeCache.set(
+          historyCache,
+          userId + ':' + nextToken,
+          { preference, books },
+          { ttlMs: 30 * 60 * 1000, maxEntries: 300 }
+        )
       } else if (history && lookupInterrupted) {
         nextToken = continuation
       } else if (history) {
@@ -145,7 +161,10 @@
       error('xapi/books/recommend:failed', { userId, error: String(exception) })
     } finally {
       // 직전에 발급한 추가 추천만 바로 허용하고 새 검색과 실패 재시도에는 대기 시간을 유지합니다.
-      storeCache.set('booklog:recommendation-requests', userId, message ? true : nextToken, { ttlMs: 10000, maxEntries: 1000 })
+      storeCache.set('booklog:recommendation-requests', userId, message ? true : nextToken, {
+        ttlMs: 10000,
+        maxEntries: 1000,
+      })
     }
   }
 </script>
@@ -229,8 +248,14 @@
   @htmx:after-request="busy = false; requestFailed = !$event.detail.successful"
   :aria-busy="busy"
   class="space-y-2">
-  <input type="hidden" name="continuation" value="<%= nextToken %>" />
-  <input type="hidden" name="from" value="<%= fromPath %>" />
+  <input
+    type="hidden"
+    name="continuation"
+    value="<%= nextToken %>" />
+  <input
+    type="hidden"
+    name="from"
+    value="<%= fromPath %>" />
   <% if (message) { %>
   <p class="m-0 text-sm leading-6 text-stone-600"><%= message %></p>
   <% } %>
@@ -240,7 +265,11 @@
     class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border-none bg-[#e9e4d9] px-4 py-3 text-sm font-medium text-stone-800 disabled:cursor-wait disabled:opacity-60">
     <span x-text="busy ? '다른 책을 찾고 있어요…' : '다른 책 더 추천받기'">다른 책 더 추천받기</span>
   </button>
-  <p x-show="requestFailed" x-cloak role="alert" class="m-0 text-sm leading-6 text-rose-700">
+  <p
+    x-show="requestFailed"
+    x-cloak
+    role="alert"
+    class="m-0 text-sm leading-6 text-rose-700">
     연결이 원활하지 않아요. 잠시 후 다시 시도해 주세요.
   </p>
 </form>
