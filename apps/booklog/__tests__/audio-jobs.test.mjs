@@ -333,16 +333,18 @@ test('Book-level model reservations, concurrent requests, resume, playback and r
   await request(1, 'delete')
   $ = await detail(4)
   assert.equal($('select[name=model] option[selected]').val(), lite)
-  assert.equal($('select[name=voice] option').length, 5)
+  assert.equal($('select[name=voice] option').length, 12)
+  assert.equal($('select[name=style] option').length, 6)
+  assert.match($('select[name=voice] option[value=Fenrir]').text(), /활기찬 남성/)
   assert.equal($('select[name=voice] option[selected]').val(), 'Sulafat')
   assert.equal($('select[name=style] option[selected]').val(), 'calm')
   await request(4, 'start', lite, { voice: 'Unknown', style: 'calm' })
   assert.equal((await jobs()).filter((job) => job.file_id === fileId(4)).length, 0, 'unknown voices are rejected')
-  await request(4, 'start', lite, { voice: 'Gacrux', style: 'nonfiction' })
+  await request(4, 'start', lite, { voice: 'Kore', style: 'suspense' })
   const chosen = (await jobs()).find((job) => job.file_id === fileId(4))
   assert.equal(chosen.model, lite)
-  assert.equal(chosen.voice, 'Gacrux')
-  assert.match(chosen.style, /^논픽션 오디오북 낭독가/)
+  assert.equal(chosen.voice, 'Kore')
+  assert.match(chosen.style, /^낮고 절제된 어조로 긴장감을 유지하며/)
   const adminList = load(
     await (
       await fetch(service.baseUrl + '/admin/books?scope=all&q=' + encodeURIComponent('테스트 책 6'), {
@@ -367,8 +369,8 @@ test('Book-level model reservations, concurrent requests, resume, playback and r
     .toArray()
     .map((element) => [$(element).text().trim(), $(element).next('dd').text().trim()])
   assert.deepEqual(fixed.slice(-2), [
-    ['목소리', 'Gacrux · 성숙한 남성'],
-    ['스타일', '설명형 낭독 (비소설)'],
+    ['목소리', 'Kore · 단호한 여성'],
+    ['스타일', '긴장감 있는 낭독'],
   ])
 })
 

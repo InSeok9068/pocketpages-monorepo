@@ -18,11 +18,13 @@ const VOICES = [
   { voice: 'Zephyr', description: '밝은 여성', recommendedGenre: '로맨스', isDefault: false },
   { voice: 'Gacrux', description: '성숙한 여성', recommendedGenre: '고전문학', isDefault: false },
   { voice: 'Leda', description: '앳된 여성', recommendedGenre: '청소년', isDefault: false },
+  { voice: 'Kore', description: '단호한 여성', recommendedGenre: '스릴러', isDefault: false },
   { voice: 'Charon', description: '해설자풍 남성', recommendedGenre: '인문교양', isDefault: false },
   { voice: 'Algieba', description: '부드러운 남성', recommendedGenre: '문학', isDefault: false },
   { voice: 'Puck', description: '경쾌한 남성', recommendedGenre: '모험소설', isDefault: false },
   { voice: 'Algenib', description: '허스키한 남성', recommendedGenre: '스릴러', isDefault: false },
   { voice: 'Schedar', description: '안정적인 남성', recommendedGenre: '역사', isDefault: false },
+  { voice: 'Fenrir', description: '활기찬 남성', recommendedGenre: '성장소설', isDefault: false },
 ]
 // 작업에는 문구를 저장하므로, 이미 쓰인 문구를 바꾸면 그 책들은 화면에서 이름 대신 문구로 보입니다.
 /** @type {types.BookAudioStyleEntry[]} */
@@ -43,6 +45,12 @@ const STYLES = [
     key: 'dialogue',
     label: '대사를 살리는 낭독',
     text: '지문은 차분하게, 대사는 인물의 감정을 자연스럽게 살리되 과장하지 않음.',
+    isDefault: false,
+  },
+  {
+    key: 'suspense',
+    label: '긴장감 있는 낭독',
+    text: '낮고 절제된 어조로 긴장감을 유지하며, 문장 사이에 짧은 쉼을 두고 중요한 대목은 과장 없이 또렷하게 읽음.',
     isDefault: false,
   },
   {

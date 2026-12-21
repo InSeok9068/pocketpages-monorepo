@@ -90,6 +90,18 @@ test('Audio recommendations use only catalog fields and current options, with ca
   assert.equal(recommend({ updated: '2' }).response.status, 429)
 })
 
+test('Audio recommendations accept Kore with suspense and Fenrir with dialogue', () => {
+  for (const selection of [
+    { voice: 'Kore', style: 'suspense', mood: '서늘한 긴장감' },
+    { voice: 'Fenrir', style: 'dialogue', mood: '빠른 전개' },
+  ]) {
+    store.clear()
+    const { response } = recommend({}, { ok: true, json: selection })
+    assert.equal(response.voice, selection.voice)
+    assert.equal(response.style, selection.style)
+  }
+})
+
 test('Search failures fall back once to a sufficient description, never to the title alone', () => {
   const offline = { ok: false, statusCode: 503 }
   const fallback = recommend({}, offline)
