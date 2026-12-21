@@ -14,11 +14,10 @@ const source = readFileSync(new URL('../pb_hooks/pages/api/books/audio-recommend
 const script = new vm.Script('(function () {' + source.match(/<script server>([\s\S]*?)<\/script>/)[1] + '})()')
 const description = '차분한 문체와 절제된 감정 표현이 돋보이는 가족소설입니다. '.repeat(4).trim()
 const book = { title: '테스트 책', author: '저자 지음', isbn13: '9788972754190', description, updated: '1' }
-const choice = { voice: 'Algieba', style: 'literary', why: '부드러운 목소리와 절제된 낭독이 어울립니다.' }
+const choice = { voice: 'Algieba', style: 'literary', mood: '잔잔한 여운' }
 
-function recommend(fields = {}, result = { ok: true, json: choice }, detail = null) {
+function recommend(fields = {}, ...results) {
   const calls = []
-  const lookups = []
   const record = { ...book, ...fields }
   let response
   script.runInNewContext({
@@ -30,21 +29,13 @@ function recommend(fields = {}, result = { ok: true, json: choice }, detail = nu
         response = { status, ...data }
       },
     },
-    env: (name) => ({ DATA4LIBRARY_APIKEY: 'test', VERCEL_AI_GATEWAY_API_KEY: 'test' })[name],
+    env: (name) => ({ VERCEL_AI_GATEWAY_API_KEY: 'test' })[name],
     $app: {
       findFirstRecordByFilter() {},
       findRecordById: () => ({ get: (name) => record[name] }),
       findRecordsByFilter: () => [],
     },
     resolve(name) {
-      if (name === 'data4library-service')
-        return {
-          getBookDetail(_config, input) {
-            lookups.push(input.isbn13)
-            if (!detail) throw new Error('offline')
-            return { book: detail }
-          },
-        }
       return require('../pb_hooks/pages/_private/' + name + '.js')
     },
     require(name) {
@@ -53,7 +44,7 @@ function recommend(fields = {}, result = { ok: true, json: choice }, detail = nu
         createAiClient: () => ({
           vercelAiGateway(input) {
             calls.push(input)
-            return result
+            return results.shift() || { ok: true, json: choice }
           },
         }),
       }
@@ -62,18 +53,27 @@ function recommend(fields = {}, result = { ok: true, json: choice }, detail = nu
     warn() {},
     error() {},
   })
-  return { response, calls, lookups }
+  return { response, calls }
 }
 
 test('Audio recommendations use only catalog fields and current options, with cache and cooldown', () => {
-  const { calls, response, lookups } = recommend({
+  const { calls, response } = recommend({
     description: '<p>' + description + '</p>',
     metadata_json: '개인 자료',
   })
-  assert.deepEqual(response, { status: 200, ok: true, voice: choice.voice, style: choice.style, reason: choice.why })
-  assert.deepEqual(lookups, [])
-  assert.equal(calls[0].tools, undefined)
-  const { voices, styles, ...input } = JSON.parse(calls[0].input)
+  assert.deepEqual(response, {
+    status: 200,
+    ok: true,
+    voice: choice.voice,
+    style: choice.style,
+    reason: '잔잔한 여운에 어울리는 부드러운 남성 음색과 ‘담담한 문학 낭독’을 추천해요.',
+  })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].tools[0].type, 'vercel:perplexity_search')
+  assert.match(calls[0].tools[0].config.query, /^테스트 책 저자 /)
+  assert.equal(calls[0].tool_choice, 'required')
+  const { voices, styles, moods, ...input } = JSON.parse(calls[0].input)
+  assert.ok(moods.includes(choice.mood))
   assert.deepEqual(input, { title: book.title, author: '저자', publisher: '', classification: '', description })
   const options = require('../pb_hooks/pages/_private/book-audio-data.js').getVoiceStyleOptions()
   assert.deepEqual(
@@ -90,20 +90,32 @@ test('Audio recommendations use only catalog fields and current options, with ca
   assert.equal(recommend({ updated: '2' }).response.status, 429)
 })
 
-test('A matching library description avoids web search; mismatched ISBN or outage uses title and author search', () => {
-  const short = { description: '' }
-  const enriched = recommend(short, undefined, book)
-  assert.deepEqual(enriched.lookups, [book.isbn13])
-  assert.equal(enriched.calls[0].tools, undefined)
-  assert.equal(JSON.parse(enriched.calls[0].input).description, description)
-  for (const detail of [null, { ...book, isbn13: '0000000000000' }]) {
-    store.clear()
-    const { calls } = recommend(short, undefined, detail)
-    assert.equal(calls[0].tools[0].type, 'vercel:perplexity_search')
-    assert.match(calls[0].tools[0].config.query, /^테스트 책 저자 /)
-    assert.equal(calls[0].tool_choice, 'required')
-    assert.equal(JSON.parse(calls[0].input).description, '')
-  }
+test('Search failures fall back once to a sufficient description, never to the title alone', () => {
+  const offline = { ok: false, statusCode: 503 }
+  const fallback = recommend({}, offline)
+  assert.equal(fallback.response.ok, true)
+  assert.equal(fallback.calls.length, 2)
+  assert.equal(fallback.calls[0].tool_choice, 'required')
+  assert.equal(fallback.calls[1].tools, undefined)
+  assert.equal(fallback.calls[1].tool_choice, undefined)
+  assert.equal(fallback.calls[1].input, fallback.calls[0].input)
+  store.clear()
+  const short = recommend({ description: '' }, offline)
+  assert.equal(short.calls.length, 1)
+  assert.equal(short.calls[0].tool_choice, 'required')
+  assert.equal(short.response.ok, false)
+  store.clear()
+  const anonymous = recommend({ author: '' })
+  assert.equal(anonymous.response.ok, true)
+  assert.equal(anonymous.calls[0].tools, undefined)
+})
+
+test('A reason revealing the narrator is hidden without losing the recommended settings', () => {
+  const { response } = recommend({}, { ok: true, json: { ...choice, why: '1인칭 화자의 감정을 살립니다.' } })
+  assert.equal(response.voice, choice.voice)
+  assert.equal(response.style, choice.style)
+  assert.doesNotMatch(response.reason, /1인칭|화자/)
+  assert.match(response.reason, /부드러운 남성.*담담한 문학 낭독/)
 })
 
 test('Unidentified books, unsupported settings, invalid reasons and Gateway failures never return a selection', () => {
@@ -112,17 +124,20 @@ test('Unidentified books, unsupported settings, invalid reasons and Gateway fail
     { voice: 'unknown' },
     { style: 'null' },
     { voice: null, style: null },
-    { why: 1 },
-    { why: '가'.repeat(121) },
+    { mood: null },
+    { mood: '1인칭 화자와 사건의 결말' },
   ]) {
     store.clear()
-    const { response } = recommend({}, { ok: true, json: { ...choice, ...invalid } })
+    const { response, calls } = recommend({}, { ok: true, json: { ...choice, ...invalid } })
+    assert.equal(calls.length, 1)
     assert.equal(response.ok, false)
     assert.equal(response.voice, undefined)
     assert.equal(response.style, undefined)
   }
-  store.clear()
-  const failed = recommend({}, { ok: false, statusCode: 429 })
-  assert.equal(failed.response.status, 502)
-  assert.equal(failed.calls.length, 1)
+  for (const statusCode of [401, 402, 403, 429]) {
+    store.clear()
+    const failed = recommend({}, { ok: false, statusCode })
+    assert.equal(failed.response.status, 502)
+    assert.equal(failed.calls.length, 1)
+  }
 })

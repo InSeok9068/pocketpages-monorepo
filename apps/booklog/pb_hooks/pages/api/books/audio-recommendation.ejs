@@ -28,7 +28,7 @@
 
   const { storeCache } = require('@pocketpages/utils')
   const model = String(env('BOOKLOG_RECOMMENDATION_TEXT_MODEL') || 'alibaba/qwen3.5-flash').trim()
-  const cacheKey = JSON.stringify([bookId, book.get('updated'), model])
+  const cacheKey = JSON.stringify(['search', bookId, book.get('updated'), model])
   const cached = storeCache.get('booklog:audio-recommendations', cacheKey)
   if (cached !== undefined) {
     response.json(200, cached)
@@ -47,24 +47,7 @@
   storeCache.set(requests, userId, true, { ttlMs: 45000, maxEntries: 100 })
   try {
     const service = resolve('book-audio-recommendation-service')
-    const data = resolve('book-recommendation-data')
-    let description = data.cleanDescription(book.get('description'))
-    const isbn13 = String(book.get('isbn13') || '').replace(/[\s-]/g, '')
-    const libraryKey = String(env('DATA4LIBRARY_APIKEY') || '').trim()
-    if (description.length < service.MIN_DESCRIPTION_LENGTH && libraryKey && /^\d{13}$/.test(isbn13)) {
-      try {
-        const detail = resolve('data4library-service').getBookDetail(
-          { apiKey: libraryKey, timeout: 4 },
-          { isbn13, loaninfoYN: 'N' }
-        ).book
-        if (detail && String(detail.isbn13 || '').replace(/[\s-]/g, '') === isbn13) {
-          const summary = data.cleanDescription(detail.description)
-          if (summary.length > description.length) description = summary
-        }
-      } catch (_exception) {
-        warn('api/books/audio-recommendation:detail-unavailable', { bookId })
-      }
-    }
+    const description = resolve('book-recommendation-data').cleanDescription(book.get('description'))
     const ai = require('@pocketpages/ai').createAiClient({
       vercelAiGatewayApiKey: apiKey,
       timeoutSeconds: 30,
