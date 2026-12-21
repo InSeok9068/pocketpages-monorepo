@@ -27,7 +27,9 @@
   }
 
   const { storeCache } = require('@pocketpages/utils')
-  const model = String(env('BOOKLOG_RECOMMENDATION_TEXT_MODEL') || 'alibaba/qwen3.5-flash').trim()
+  const model = String(
+    env('BOOKLOG_AUDIO_RECOMMENDATION_MODEL') || env('BOOKLOG_RECOMMENDATION_TEXT_MODEL') || 'alibaba/qwen3.7-flash'
+  ).trim()
   const cacheKey = JSON.stringify(['search', bookId, book.get('updated'), model])
   const cached = storeCache.get('booklog:audio-recommendations', cacheKey)
   if (cached !== undefined) {

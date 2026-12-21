@@ -17,8 +17,9 @@ const book = { title: '테스트 책', author: '저자 지음', isbn13: '9788972
 const choice = { voice: 'Algieba', style: 'literary', mood: '잔잔한 여운' }
 
 function recommend(fields = {}, ...results) {
+  const { env = {}, ...bookFields } = fields
   const calls = []
-  const record = { ...book, ...fields }
+  const record = { ...book, ...bookFields }
   let response
   script.runInNewContext({
     request: { method: 'POST', auth: { get: (name) => ({ id: 'admin', admin_manager: true })[name] } },
@@ -29,7 +30,7 @@ function recommend(fields = {}, ...results) {
         response = { status, ...data }
       },
     },
-    env: (name) => ({ VERCEL_AI_GATEWAY_API_KEY: 'test' })[name],
+    env: (name) => ({ VERCEL_AI_GATEWAY_API_KEY: 'test', ...env })[name],
     $app: {
       findFirstRecordByFilter() {},
       findRecordById: () => ({ get: (name) => record[name] }),
@@ -69,6 +70,8 @@ test('Audio recommendations use only catalog fields and current options, with ca
     reason: '잔잔한 여운에 어울리는 부드러운 남성 음색과 ‘담담한 문학 낭독’을 추천해요.',
   })
   assert.equal(calls.length, 1)
+  assert.equal(calls[0].model, 'alibaba/qwen3.7-flash')
+  assert.equal(calls[0].reasoning_effort, 'none')
   assert.equal(calls[0].tools[0].type, 'vercel:perplexity_search')
   assert.match(calls[0].tools[0].config.query, /^테스트 책 저자 /)
   assert.equal(calls[0].tool_choice, 'required')
@@ -88,6 +91,16 @@ test('Audio recommendations use only catalog fields and current options, with ca
   assert.deepEqual(cached.response, response)
   assert.equal(cached.calls.length, 0)
   assert.equal(recommend({ updated: '2' }).response.status, 429)
+})
+
+test('낭독 추천 전용 모델을 우선하고 미지정 시 기존 공통 모델 설정을 유지한다', () => {
+  const env = { BOOKLOG_RECOMMENDATION_TEXT_MODEL: 'alibaba/qwen3.5-flash' }
+  const legacy = recommend({ env })
+  assert.equal(legacy.calls[0].model, env.BOOKLOG_RECOMMENDATION_TEXT_MODEL)
+  assert.equal(legacy.calls[0].reasoning_effort, 'none')
+  store.clear()
+  const dedicated = recommend({ env: { ...env, BOOKLOG_AUDIO_RECOMMENDATION_MODEL: 'alibaba/qwen3.7-flash' } })
+  assert.equal(dedicated.calls[0].model, 'alibaba/qwen3.7-flash')
 })
 
 test('Audio recommendations accept Kore with suspense and Fenrir with dialogue', () => {

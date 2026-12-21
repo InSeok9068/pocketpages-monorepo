@@ -18,7 +18,7 @@ function load(name) {
 const data = load('book-recommendation-data')
 const service = load('book-recommendation-service')
 const suggestionModel = 'openai/gpt-5-mini'
-const model = 'alibaba/qwen3.5-flash'
+const model = 'google/gemini-2.5-flash'
 const record = (fields) => ({ get: (key) => fields[key] })
 function candidate(id, extra = {}) {
   return {
@@ -287,13 +287,15 @@ test('Shelf metadata only excludes finished books and connects owned books witho
   assert.equal(result[1].source, 'discovery')
 })
 
-test('Qwen chooses and explains only verified IDs while canonical titles, ISBNs and URLs stay server-owned', () => {
+test('Gemini chooses and explains only verified IDs while canonical titles, ISBNs and URLs stay server-owned', () => {
   const candidates = [candidate('book0'), candidate('book1')]
   const result = service.recommendBooks(
     {
       vercelAiGatewayDecision: () => assert.fail('No decision call'),
       vercelAiGateway(request) {
         assert.equal(request.model, model)
+        assert.equal(request.reasoning_effort, 'none')
+        assert.equal(request.tools, undefined)
         assert.deepEqual(
           JSON.parse(request.input).verifiedBooks.map((book) => book.id),
           ['book0', 'book1']

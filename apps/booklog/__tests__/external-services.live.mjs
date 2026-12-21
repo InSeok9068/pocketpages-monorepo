@@ -128,6 +128,11 @@ test('Vercel AI Gateway: 키가 유효하고 추천 모델이 모두 남아 있�
     return envValue(name) || fallback
   })
 
+  const audioSource = readSource('pb_hooks/pages/api/books/audio-recommendation.ejs')
+  const audioDefault = audioSource.match(/env\('BOOKLOG_RECOMMENDATION_TEXT_MODEL'\)\s*\|\|\s*'([^']+)'/)?.[1]
+  assert.ok(audioDefault, 'audio-recommendation.ejs에서 낭독 추천 기본 모델을 찾지 못했습니다.')
+  expected.push(envValue('BOOKLOG_AUDIO_RECOMMENDATION_MODEL', 'BOOKLOG_RECOMMENDATION_TEXT_MODEL') || audioDefault)
+
   const credits = await getJson('https://ai-gateway.vercel.sh/v1/credits', { authorization: 'Bearer ' + apiKey }, [apiKey])
   assert.equal(credits.status, 200, 'AI Gateway 키 확인 status ' + credits.status + ': ' + credits.text)
   assert.ok(Number(credits.json && credits.json.balance) > 0, 'AI Gateway 잔액이 없습니다: ' + credits.text)
