@@ -22,13 +22,41 @@ function normalizeName(value) {
     .replace(/[\s.,;:：·ㆍ'"()[\]{}!?\-]/g, '')
 }
 
+function workTitle(title) {
+  const main = bookTitleService.getMainTitle(title)
+  return (
+    main.replace(/\s*[(\[](?:(?:[^()[\]]*\d+주년\s*)?(?:기념\s*특별판|특별판|기념판)|개정(?:증보)?판)[)\]]$/, '').trim()
+    || main
+  )
+}
+
+function displayAuthor(value) {
+  const author = bookAuthorView.formatDisplayAuthor(String(value || ''))
+  return author
+    .split(', ')
+    .filter(function (name) {
+      return !/^(?:그린이|일러스트레이션)\s*[:：]/.test(name)
+    })
+    .join(', ')
+}
+
+function authorKeys(author) {
+  return author
+    .split(',')
+    .map(function (name) {
+      return normalizeName(name.trim().replace(/\s+[a-z]\.?\s+(?=\S)/gi, ' '))
+    })
+    .filter(Boolean)
+    .sort()
+}
+
 /**
  * 중복·완독 여부를 비교할 키를 만듭니다.
  * @param {types.BookRecommendationCandidate} book 도서 정보
  * @returns {string[]} ISBN과 제목·저자 키
  */
 function bookKeys(book) {
-  const keys = ['title:' + normalizeName(book.title) + '|' + normalizeName(book.author)]
+  const keys = ['title:' + normalizeName(workTitle(book.title)) + '|' + authorKeys(book.author).join(',')]
   if (book.isbn13) keys.push('isbn:' + book.isbn13)
   return keys
 }
@@ -64,7 +92,7 @@ function loadShelfData(app, userId) {
       bookId,
       isbn13: String(record.get('isbn13') || '').trim(),
       title: bookTitleService.getMainTitle(String(record.get('title') || '')),
-      author: bookAuthorView.formatDisplayAuthor(String(record.get('author') || '')),
+      author: displayAuthor(record.get('author')),
       description: cleanDescription(record.get('description')),
       className: String(record.get('class_no') || ''),
       publicationYear: String(record.get('publication_year') || ''),
@@ -88,19 +116,46 @@ function loadShelfData(app, userId) {
  * @param {any} data4library 도서 검색 클라이언트
  * @param {{ apiKey: string, timeout: number }} config 검색 설정
  * @param {types.BookRecommendationSuggestion} suggestion 모델이 제안한 제목·저자
+ * @param {number} [deadline] 추가 조회 마감 시각(ms)
  * @returns {types.BookRecommendationCandidate | null} 확인된 도서 또는 null
  */
-function findSuggestedBook(data4library, config, suggestion) {
-  const result = data4library.searchBooks(config, { title: suggestion.title, pageSize: 10 })
-  const titleKey = normalizeName(bookTitleService.getMainTitle(suggestion.title))
-  const authorKey = normalizeName(bookAuthorView.formatDisplayAuthor(suggestion.author))
-  if (!titleKey || authorKey.length < 2) return null
-  const docs = Array.isArray(result.docs) ? result.docs : []
+function findSuggestedBook(data4library, config, suggestion, deadline) {
+  const title = workTitle(suggestion.title)
+  const author = displayAuthor(suggestion.author)
+  const titleKey = normalizeName(title)
+  const names = authorKeys(author)
+  if (
+    !titleKey
+    || !names.length
+    || names.some(function (name) {
+      return name.length < 2
+    })
+  )
+    return null
+  const result = data4library.searchBooks(config, { title, pageSize: 10 })
+  const book = matchBook(result.docs, titleKey, names)
+  if (book || !(result.numFound > 10)) return book
+  // 동명 도서가 많은 경우에만 대출 순위 밖의 작품을 한 번 더 찾습니다.
+  if (deadline && Date.now() + config.timeout * 1000 > deadline) throw new Error('Book lookup deadline reached')
+  const narrowed = data4library.searchBooks(config, { title, author: author.split(',')[0], pageSize: 10 })
+  return matchBook(narrowed.docs, titleKey, names)
+}
+
+/** @returns {types.BookRecommendationCandidate | null} 서지 정보가 일치하는 도서 */
+function matchBook(docs, titleKey, names) {
+  if (!Array.isArray(docs)) return null
   for (let index = 0; index < docs.length; index += 1) {
     const doc = docs[index]
-    const title = bookTitleService.getMainTitle(String(doc.bookname || ''))
-    const author = bookAuthorView.formatDisplayAuthor(String(doc.authors || ''))
-    if (normalizeName(title) !== titleKey || normalizeName(author).indexOf(authorKey) === -1) continue
+    const bookname = String(doc.bookname || '')
+    if (normalizeName(workTitle(bookname)) !== titleKey) continue
+    const author = displayAuthor(doc.authors)
+    const authors = authorKeys(author)
+    if (
+      !names.every(function (name) {
+        return authors.indexOf(name) !== -1
+      })
+    )
+      continue
     const isbn13 = String(doc.isbn13 || '').replace(/[\s-]/g, '')
     if (!/^97[89]\d{10}$/.test(isbn13)) continue
     let sum = 0
@@ -110,7 +165,8 @@ function findSuggestedBook(data4library, config, suggestion) {
       id: '',
       bookId: '',
       isbn13,
-      title,
+      title: bookTitleService.getMainTitle(bookname),
+      subtitle: bookTitleService.getSubtitle(bookname),
       author,
       description: cleanDescription(doc.description),
       className: String(doc.class_nm || doc.class_no || ''),

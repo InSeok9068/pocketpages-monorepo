@@ -20,8 +20,11 @@
     response.html(request.auth ? 403 : 401, '로그인과 사용 승인이 필요합니다.')
     return
   }
+  const recommendationService = resolve('book-recommendation-service')
   if (!preference || preference.length > 500) {
     message = '읽고 싶은 책의 조건을 500자 이내로 적어 주세요.'
+  } else if (recommendationService.requiresExactPages(preference)) {
+    message = '도서관 정보로는 정확한 쪽수를 확인할 수 없어요. 쪽수 대신 ‘짧은 책’처럼 원하는 분량을 적어 주세요.'
   } else if (
     !String(env('VERCEL_AI_GATEWAY_API_KEY') || '').trim()
     || !String(env('DATA4LIBRARY_APIKEY') || '').trim()
@@ -34,7 +37,6 @@
     storeCache.set('booklog:recommendation-requests', userId, true, { ttlMs: 120000, maxEntries: 1000 })
     try {
       const data = resolve('book-recommendation-data')
-      const recommendationService = resolve('book-recommendation-service')
       const data4library = resolve('data4library-service')
       const dataConfig = { apiKey: String(env('DATA4LIBRARY_APIKEY')), timeout: 4 }
       const ai = require('@pocketpages/ai').createAiClient({
@@ -53,22 +55,22 @@
         const cacheKey = JSON.stringify([suggestion.title, suggestion.author])
         let book = storeCache.get('booklog:recommendation-discovery', cacheKey)
         if (book === undefined) {
-          if (Date.now() >= lookupDeadline) {
+          if (Date.now() + dataConfig.timeout * 1000 > lookupDeadline) {
             lookupInterrupted = true
             break
           }
           try {
-            book = data.findSuggestedBook(data4library, dataConfig, suggestion)
+            book = data.findSuggestedBook(data4library, dataConfig, suggestion, lookupDeadline)
           } catch (exception) {
             lookupInterrupted = true
             warn('xapi/books/recommend:search-unavailable', { userId, error: String(exception) })
             break
           }
-          if (book && (!book.description || !book.coverUrl)) {
+          if (book && (!book.description || !book.coverUrl) && Date.now() + dataConfig.timeout * 1000 <= lookupDeadline) {
             try {
               const detail = data4library.getBookDetail(dataConfig, { isbn13: book.isbn13, loaninfoYN: 'N' }).book
               if (detail && String(detail.isbn13 || '').replace(/[\s-]/g, '') === book.isbn13) {
-                book.description = data.cleanDescription(detail.description)
+                book.description = data.cleanDescription(detail.description) || book.description
                 book.className = String(detail.class_nm || detail.class_no || book.className)
                 if (!book.coverUrl && /^https?:\/\//.test(String(detail.bookImageURL || ''))) {
                   book.coverUrl = String(detail.bookImageURL)
@@ -104,7 +106,7 @@
           if (book.bookId) book.href = '/books/' + book.bookId + '?from=' + encodeURIComponent(fromPath)
         })
         explanationAvailable = result.explanationAvailable
-        if (lookupInterrupted) notice = '일부 도서 정보를 확인하지 못해 확인된 책 중에서 골랐어요.'
+        if (lookupInterrupted) notice = '일부 도서 정보를 확인하지 못했어요.'
         if (!recommendations.length)
           message = '지금 조건에 잘 맞는 책을 찾지 못했어요. 조건을 조금 넓혀 다시 골라 보세요.'
         info('xapi/books/recommend:completed', {
@@ -133,14 +135,18 @@
 <% } else { %>
 <div class="flex flex-col gap-4">
   <p class="m-0 text-sm font-semibold text-stone-800">
+    <% if (explanationAvailable) { %>
     지금 읽어볼 만한 책 <%= recommendations.length %>권을 골랐어요.
+    <% } else { %>
+    참고 후보 <%= recommendations.length %>권
+    <% } %>
   </p>
   <% if (notice) { %>
   <p class="m-0 text-xs leading-5 text-stone-500"><%= notice %></p>
   <% } %>
   <% if (!explanationAvailable) { %>
   <p class="m-0 text-xs leading-5 text-stone-500">
-    최종 추천 설명을 작성하지 못해 출간 정보가 확인된 후보와 책 소개를 보여 드려요.
+    최종 추천을 완료하지 못해 출간 정보만 확인한 책을 보여 드려요. 요청하신 조건과 다를 수 있어요.
   </p>
   <% } %>
   <% for (let index = 0; index < recommendations.length; index += 1) { const book = recommendations[index] %>

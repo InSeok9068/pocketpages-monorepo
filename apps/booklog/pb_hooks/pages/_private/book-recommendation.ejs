@@ -61,17 +61,25 @@
             type="hidden"
             name="from"
             value="<%= fromPath %>" />
-          <label class="block space-y-2">
+          <label
+            for="book-recommendation-preference"
+            class="block space-y-2">
             <span class="block text-sm font-medium text-stone-700">읽고 싶은 책</span>
             <textarea
+              id="book-recommendation-preference"
               name="preference"
+              aria-describedby="book-recommendation-hint"
               required
               maxlength="500"
               rows="3"
               placeholder="예: 짧고 몰입감 있는 추리소설을 읽고 싶어요."
               class="box-border block w-full resize-y rounded-2xl border border-stone-200 bg-[#fbf7ef] px-4 py-3 [font-family:inherit] text-base leading-6 text-stone-900 outline-none focus:border-stone-500"></textarea>
           </label>
-          <p class="m-0 text-xs leading-5 break-keep text-stone-500">조건에 맞는 책을 최대 3권 추천해요.</p>
+          <p
+            id="book-recommendation-hint"
+            class="m-0 text-xs leading-5 break-keep text-stone-600">
+            입력한 내용을 외부 AI와 웹 검색에 보내 최대 5권을 추천해요. 개인정보는 적지 마세요.
+          </p>
           <button
             type="submit"
             :disabled="busy"

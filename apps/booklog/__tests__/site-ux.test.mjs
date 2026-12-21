@@ -435,7 +435,13 @@ test('Only popular exposes recommendations and its mobile dialog submits safely 
     assert.equal(await dialog.locator('form').getAttribute('hx-post'), '/xapi/books/recommend')
     assert.equal(await dialog.locator('input[name=from]').inputValue(), '/popular?tab=steady')
     assert.equal(await page.locator('#book-recommendation-dialog').count(), 1)
-    await dialog.locator('textarea[name=preference]').fill('짧고 몰입감 있는 소설')
+    const preference = dialog.getByLabel('읽고 싶은 책')
+    await expect(preference).toHaveAccessibleDescription(/외부 AI와 웹 검색/)
+    await preference.fill('2023년 이후 국내 출간된 250쪽 이하의 한국 장편소설만 추천해 줘.')
+    await dialog.getByRole('button', { name: '책 골라보기', exact: true }).click()
+    await dialog.getByText(/정확한 쪽수를 확인할 수 없어요/).waitFor()
+    assert.equal(await page.locator('[data-recommended-book]').count(), 0)
+    await preference.fill('짧고 몰입감 있는 소설')
     assert.equal(await dialog.locator('select[name=source]').count(), 0)
     await dialog.getByRole('button', { name: '책 골라보기', exact: true }).click()
     await page.locator('[data-recommended-book]').first().waitFor()
@@ -504,6 +510,24 @@ test('Popular header and first card align with the library at mobile and desktop
   } finally {
     await headerBrowser.close()
   }
+})
+
+test('Recommendation endpoint labels unranked books as candidates and preserves the catalog description', async () => {
+  const signIn = await fetch(service.baseUrl + '/xapi/auth/sign-in', {
+    method: 'POST',
+    redirect: 'manual',
+    body: new URLSearchParams({ email: 'tied@example.com', password: 'test-password-1234' }),
+  })
+  const response = await fetch(service.baseUrl + '/xapi/books/recommend', {
+    method: 'POST',
+    headers: { 'Cookie': readCookieHeader(signIn.headers), 'HX-Request': 'true' },
+    body: new URLSearchParams({ preference: '최종 선정 실패' }),
+  })
+  assert.equal(response.status, 200)
+  const page = load(await response.text())
+  assert.match(page.root().text(), /참고 후보 3권/)
+  assert.doesNotMatch(page.root().text(), /지금 읽어볼 만한 책/)
+  assert.match(page('[data-recommended-book]').first().text(), /책 소개: 새로 발견한 책의 출간 소개/)
 })
 
 test('Recommendation endpoint rejects unauthenticated requests, wrong methods and invalid preference lengths', async () => {

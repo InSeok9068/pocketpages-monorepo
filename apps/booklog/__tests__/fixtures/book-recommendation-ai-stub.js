@@ -19,6 +19,7 @@ module.exports = {
           }
         }
         if (request.model !== 'alibaba/qwen3.5-flash') throw new Error('Unexpected explanation model')
+        if (input.readerPreference === '최종 선정 실패') return { ok: false, statusCode: 503 }
         return {
           ok: true,
           json: {

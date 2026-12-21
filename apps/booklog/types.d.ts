@@ -7,6 +7,7 @@ declare namespace types {
     bookId: string
     isbn13: string
     title: string
+    subtitle?: string
     author: string
     description: string
     className: string

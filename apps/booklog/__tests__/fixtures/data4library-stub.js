@@ -32,7 +32,8 @@ module.exports = {
     }
     return { numFound: 0, docs: [], raw: {} }
   },
-  getBookDetail: function () {
+  getBookDetail: function (_config, input) {
+    if (input.isbn13 === '9788965707608') return { book: { isbn13: input.isbn13, description: '' } }
     return { book: null }
   },
   getPopularLoanBooks: function (_config, input) {
