@@ -47,7 +47,7 @@
     warn('xapi/books/recommend:not-configured', { userId })
   } else if (requestLock !== undefined && requestLock !== continuation) {
     nextToken = continuation
-    message = '조금 전에 책을 고르고 있어요. 잠시 후 다시 시도해 주세요.'
+    message = '이미 책을 고르고 있어요. 잠시 후 다시 시도해 주세요.'
   } else {
     storeCache.set('booklog:recommendation-requests', userId, true, { ttlMs: 120000, maxEntries: 1000 })
     try {
@@ -125,7 +125,7 @@
           if (book.bookId) book.href = '/books/' + book.bookId + '?from=' + encodeURIComponent(fromPath)
         })
         explanationAvailable = result.explanationAvailable
-        if (lookupInterrupted) notice = '일부 도서 정보를 확인하지 못했어요.'
+        if (lookupInterrupted) notice = '일부 책은 정보를 확인하지 못해 제외했어요.'
         if (!recommendations.length)
           message = '지금 조건에 잘 맞는 책을 찾지 못했어요. 조건을 조금 넓혀 다시 골라 보세요.'
         info('xapi/books/recommend:completed', {
@@ -179,9 +179,9 @@
 <div class="flex flex-col gap-4">
   <p class="m-0 text-sm font-semibold text-stone-800">
     <% if (explanationAvailable) { %>
-    <%= continuation ? '같은 조건으로 추가로 고른 책' : '지금 읽어볼 만한 책' %> <%= recommendations.length %>권
+    <%= continuation ? '같은 조건으로 더 고른 책' : '지금 읽어볼 만한 책' %> <%= recommendations.length %>권
     <% } else { %>
-    참고 후보 <%= recommendations.length %>권
+    참고할 만한 책 <%= recommendations.length %>권
     <% } %>
   </p>
   <% if (notice) { %>
@@ -189,7 +189,7 @@
   <% } %>
   <% if (!explanationAvailable) { %>
   <p class="m-0 text-xs leading-5 text-stone-500">
-    최종 추천을 완료하지 못해 출간 정보만 확인한 책을 보여 드려요. 요청하신 조건과 다를 수 있어요.
+    추천 이유를 정리하지 못해 책 소개로 대신 보여 드려요. 요청과 다를 수 있어요.
   </p>
   <% } %>
   <% for (let index = 0; index < recommendations.length; index += 1) { const book = recommendations[index] %>
@@ -263,7 +263,7 @@
     type="submit"
     :disabled="busy"
     class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border-none bg-[#e9e4d9] px-4 py-3 text-sm font-medium text-stone-800 disabled:cursor-wait disabled:opacity-60">
-    <span x-text="busy ? '다른 책을 찾고 있어요…' : '다른 책 더 추천받기'">다른 책 더 추천받기</span>
+    <span x-text="busy ? '다른 책을 찾고 있어요…' : '다른 책 더 골라보기'">다른 책 더 골라보기</span>
   </button>
   <p
     x-show="requestFailed"
