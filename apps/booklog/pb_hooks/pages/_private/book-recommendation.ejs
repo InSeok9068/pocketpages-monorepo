@@ -51,7 +51,8 @@
           hx-target="#book-recommendation-results"
           hx-swap="innerHTML"
           hx-request='{"timeout":120000}'
-          hx-disabled-elt="find button[type='submit']"
+          hx-sync="#book-recommendation-dialog:drop"
+          hx-disabled-elt="#book-recommendation-dialog button[type='submit']"
           x-data="{ busy: false, requestFailed: false }"
           @htmx:before-request="busy = true; requestFailed = false"
           @htmx:after-request="busy = false; requestFailed = !$event.detail.successful"
@@ -78,7 +79,7 @@
           <p
             id="book-recommendation-hint"
             class="m-0 text-xs leading-5 break-keep text-stone-600">
-            입력한 내용을 외부 AI와 웹 검색에 보내 최대 5권을 추천해요. 개인정보는 적지 마세요.
+            입력한 내용을 외부 AI와 웹 검색에 보내 한 번에 최대 5권씩 추천해요. 개인정보는 적지 마세요.
           </p>
           <button
             type="submit"
@@ -102,8 +103,7 @@
         <div
           id="book-recommendation-results"
           aria-live="polite"
-          aria-atomic="true"
-          class="mt-5 empty:mt-0"></div>
+          class="mt-5 space-y-5 empty:mt-0"></div>
       </div>
     </div>
   </dialog>

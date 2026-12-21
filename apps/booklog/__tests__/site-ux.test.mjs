@@ -455,6 +455,31 @@ test('Only popular exposes recommendations and its mobile dialog submits safely 
       )
     )
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false)
+    const more = dialog.getByRole('button', { name: '다른 책 더 추천받기' })
+    const token = await dialog.locator('input[name=continuation]').inputValue()
+    const signIn = await fetch(service.baseUrl + '/xapi/auth/sign-in', {
+      method: 'POST',
+      redirect: 'manual',
+      body: new URLSearchParams({ email: 'tied@example.com', password: 'test-password-1234' }),
+    })
+    const continueWith = (session) =>
+      fetch(service.baseUrl + '/xapi/books/recommend', {
+        method: 'POST',
+        headers: { 'Cookie': session, 'HX-Request': 'true' },
+        body: new URLSearchParams({ continuation: token }),
+      })
+    assert.match(await (await continueWith(readCookieHeader(signIn.headers))).text(), /이전 추천이 만료/)
+    await preference.fill('새로운 조건')
+    await more.click()
+    const titles = dialog.locator('[data-recommended-book] h3')
+    await expect(titles).toHaveCount(8)
+    assert.match(await (await continueWith(cookie)).text(), /이전 추천이 만료/)
+    await more.click()
+    await expect(titles).toHaveCount(9)
+    await more.click()
+    await dialog.getByText(/같은 조건에 맞는 다른 책을 더 찾지 못했어요/).waitFor()
+    await expect(more).toHaveCount(0)
+    await expect(titles).toHaveText(Array.from({ length: 9 }, (_, index) => '발견한 책 ' + (index + 1)))
     await dialog.getByRole('button', { name: '책 골라보기', exact: true }).click()
     await dialog.getByText('조금 전에 책을 고르고 있어요. 잠시 후 다시 시도해 주세요.').waitFor()
     await page.keyboard.press('Escape')

@@ -52,7 +52,7 @@ function authorKeys(author) {
 
 /**
  * 중복·완독 여부를 비교할 키를 만듭니다.
- * @param {types.BookRecommendationCandidate} book 도서 정보
+ * @param {types.BookRecommendationShownBook} book 도서 정보
  * @returns {string[]} ISBN과 제목·저자 키
  */
 function bookKeys(book) {
@@ -187,10 +187,16 @@ function matchBook(docs, titleKey, names) {
  * 확인된 후보에서 중복·완독 도서를 제거하고 본인 도서함 링크를 연결합니다.
  * @param {types.BookRecommendationShelfData} shelfData 사용자 도서함
  * @param {types.BookRecommendationCandidate[]} verifiedBooks 확인된 도서
+ * @param {types.BookRecommendationShownBook[]} [shownBooks] 앞서 표시한 책
  * @returns {types.BookRecommendationCandidate[]} 최종 추천 후보
  */
-function buildCandidates(shelfData, verifiedBooks) {
+function buildCandidates(shelfData, verifiedBooks, shownBooks = []) {
   const seen = {}
+  shownBooks.forEach(function (book) {
+    bookKeys(book).forEach(function (key) {
+      seen[key] = true
+    })
+  })
   shelfData.excludedKeys.forEach(function (key) {
     seen[key] = true
   })

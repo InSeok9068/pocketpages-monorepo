@@ -9,10 +9,13 @@ module.exports = {
         const input = JSON.parse(request.input)
         if (!input.verifiedBooks) {
           if (request.model !== 'openai/gpt-5-mini') throw new Error('Unexpected suggestion model')
+          const shown = input.excludedBooks || []
+          if (shown.length && input.readerPreference !== '짧고 몰입감 있는 소설') throw new Error('Changed preference')
+          const indexes = shown.length === 0 ? [1, 2, 3] : shown.length === 3 ? [2, 4, 5, 6, 7, 8] : [1, 4, 9]
           return {
             ok: true,
             json: {
-              suggestions: [1, 2, 3].map(function (index) {
+              suggestions: indexes.map(function (index) {
                 return { title: '발견한 책 ' + index, author: '추천 저자 ' + index }
               }),
             },

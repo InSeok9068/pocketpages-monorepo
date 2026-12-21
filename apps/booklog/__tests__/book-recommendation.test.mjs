@@ -47,7 +47,8 @@ test('GPT-5 mini proposes titles through Gateway, discarding invented ISBNs, dup
       assert.equal(request.tools.length, 1)
       assert.equal(request.tools[0].type, 'vercel:perplexity_search')
       assert.equal(request.tools[0].config.query, '추리소설 한국어판 도서 추천 제목 저자 출판사')
-      assert.equal(request.tools[0].config.max_results, 6)
+      assert.equal(request.tools[0].config.max_results, 8)
+      assert.match(request.instructions, /10~12권/)
       assert.deepEqual(JSON.parse(request.input), { readerPreference: '추리소설' })
       return {
         ok: true,
@@ -58,14 +59,15 @@ test('GPT-5 mini proposes titles through Gateway, discarding invented ISBNs, dup
             { title: '', author: '저자' },
             { title: '악의', author: '히가시노 게이고', isbn13: 'invented', href: 'javascript:alert(1)' },
             { title: '악의 ', author: '히가시노 게이고' },
-            ...Array.from({ length: 10 }, (_, index) => ({ title: '책 ' + index, author: '저자' })),
+            ...Array.from({ length: 12 }, (_, index) => ({ title: '책 ' + index, author: '저자' })),
           ],
         },
       }
     },
   }
   const suggestions = service.suggestBooks(ai, suggestionModel, '추리소설')
-  assert.equal(suggestions.length, 8)
+  assert.equal(suggestions.length, 12)
+  assert.equal(suggestions[11].title, '책 10')
   assert.deepEqual({ ...suggestions[0] }, { title: '악의', author: '히가시노 게이고' })
   assert.throws(
     () => service.suggestBooks({ vercelAiGateway: () => ({ ok: false }) }, suggestionModel, 'test'),
@@ -92,7 +94,7 @@ test('최종 추천 권수는 검색 후보를 제한하지 않고 원작 권수
 })
 
 test('최종 추천과 장애 시 참고 후보 모두 최대 5권이며 더 적게 요청하면 그 권수를 지킨다', () => {
-  const candidates = Array.from({ length: 8 }, (_, i) => candidate('book' + i))
+  const candidates = Array.from({ length: 12 }, (_, i) => candidate('book' + i))
   const recommendations = candidates.slice(0, 5).map(({ id }) => ({ id, reason: '추천 이유' }))
   const ai = { vercelAiGateway: () => ({ ok: true, json: { recommendations } }) }
   const failed = { vercelAiGateway: () => ({ ok: false }) }
@@ -107,6 +109,31 @@ test('최종 추천과 장애 시 참고 후보 모두 최대 5권이며 더 적
     assert.equal(result.books.length, limit)
     assert.equal(service.recommendBooks(failed, model, preference, candidates).books.length, limit)
   }
+})
+
+test('추가 추천은 제목·저자만 AI에 알리고 앞서 표시한 ISBN과 다른 판본까지 제외한다', () => {
+  const shown = [{ title: '고래', author: '천명관', isbn13: 'shown-isbn' }]
+  const ai = {
+    vercelAiGateway(request) {
+      assert.deepEqual(JSON.parse(request.input).excludedBooks, [{ title: '고래', author: '천명관' }])
+      assert.ok(!request.tools[0].config.query.includes('고래'))
+      return { ok: true, json: { suggestions: [] } }
+    },
+  }
+  service.suggestBooks(ai, suggestionModel, '한국 소설', shown)
+  const books = data.buildCandidates(
+    { books: [], excludedKeys: [] },
+    [
+      candidate('same', { isbn13: 'shown-isbn' }),
+      candidate('edition', { title: '고래 (기념판)', author: '천명관' }),
+      candidate('new', { title: '새 책', isbn13: 'new-isbn' }),
+    ],
+    shown
+  )
+  assert.deepEqual(
+    Array.from(books, (book) => book.title),
+    ['새 책']
+  )
 })
 
 test('검색 장애만 도구 없이 한 번 대체하고 인증·잔액·호출 한도 오류는 재시도하지 않는다', () => {

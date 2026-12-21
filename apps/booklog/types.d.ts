@@ -33,6 +33,10 @@ declare namespace types {
     author: string
   }
 
+  interface BookRecommendationShownBook extends BookRecommendationSuggestion {
+    isbn13: string
+  }
+
   interface BookAudioSettings {
     provider: string
     model: string
