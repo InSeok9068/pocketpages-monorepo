@@ -1,5 +1,4 @@
 {
-  "hidden_files": ["**/.agents", "**/.claude", "**/.codex"],
   "file_scan_exclusions": ["**/.cache", "**/.backup", "**/.githooks", "..."],
   "lsp": {
     "tailwindcss-language-server": {
