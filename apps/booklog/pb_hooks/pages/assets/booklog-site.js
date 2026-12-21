@@ -29,6 +29,59 @@
 
   initSiteMenuFallback()
 
+  document.querySelectorAll('[data-audio-recommendation]').forEach(function (button) {
+    var form = button.form
+    var voice = form.elements.voice
+    var style = form.elements.style
+    var status = form.querySelector('[role="status"]')
+    var pending = null
+    var fallback = '추천을 받지 못했습니다. 직접 선택해 주세요.'
+
+    function clearRecommendation() {
+      if (pending) pending.abort()
+      status.textContent = ''
+    }
+
+    voice.addEventListener('input', clearRecommendation)
+    style.addEventListener('input', clearRecommendation)
+    form.closest('dialog').addEventListener('close', clearRecommendation)
+    button.addEventListener('click', async function () {
+      if (pending) return
+      pending = new AbortController()
+      button.disabled = true
+      status.textContent = '책 소개와 분위기에 맞는 낭독을 고르고 있어요.'
+      try {
+        var response = await fetch('/api/books/audio-recommendation', {
+          method: 'POST',
+          body: new URLSearchParams({ bookId: form.elements.bookId.value, fileId: form.elements.fileId.value }),
+          signal: pending.signal,
+        })
+        var result = await response.json()
+        if (pending.signal.aborted) return
+        if (!response.ok || !result.ok) {
+          status.textContent = result.message || fallback
+          return
+        }
+        if (
+          !Array.from(voice.options).some((option) => option.value === result.voice)
+          || !Array.from(style.options).some((option) => option.value === result.style)
+        ) {
+          status.textContent = fallback
+          return
+        }
+        voice.value = result.voice
+        style.value = result.style
+        style.dispatchEvent(new Event('change'))
+        status.textContent = result.reason
+      } catch (_exception) {
+        if (!pending.signal.aborted) status.textContent = fallback
+      } finally {
+        pending = null
+        button.disabled = false
+      }
+    })
+  })
+
   function syncBookLinks() {
     if (!['/library', '/reviews', '/highlights'].includes(window.location.pathname)) return
 

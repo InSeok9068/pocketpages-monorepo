@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { load } from 'cheerio'
 import { startService } from '@pocketpages/test-support/service-harness'
 import { readCookieHeader } from '@pocketpages/test-support/auth-cookie'
-import { chromium } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 
 const serviceDir = fileURLToPath(new URL('../', import.meta.url))
 const appsDir = path.dirname(path.resolve(serviceDir))
@@ -62,6 +62,8 @@ before(async () => {
     [
       'APP_ENV=production',
       'BOOKLOG_TTS_MODEL=' + lite,
+      'VERCEL_AI_GATEWAY_API_KEY=',
+      'DATA4LIBRARY_APIKEY=',
       'GEMINI_API_KEY=',
       'GEMINI_APIKEY=',
       'GEMINI_AI_KEY=',
@@ -124,6 +126,85 @@ async function control(index, options) {
   assert.equal(response.status, 200, JSON.stringify(result))
   return result
 }
+
+function signInBrowser(context) {
+  return context.addCookies(
+    cookie.split('; ').map((pair) => {
+      const separator = pair.indexOf('=')
+      return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: service.baseUrl }
+    })
+  )
+}
+
+test('Audio recommendations only change the open dialog and never submit a job', async () => {
+  const endpoint = '/api/books/audio-recommendation'
+  const post = (index) =>
+    fetch(service.baseUrl + endpoint, {
+      method: 'POST',
+      headers: { Cookie: cookie },
+      body: new URLSearchParams({ bookId: bookId(1), fileId: fileId(index) }),
+    })
+  assert.equal((await post(2)).status, 404)
+  assert.equal((await post(1)).status, 503, 'missing Gateway key')
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const page = await browser.newPage({ serviceWorkers: 'block' })
+    await signInBrowser(page.context())
+    const result = {
+      ok: true,
+      voice: 'Puck',
+      style: 'dialogue',
+      reason: '경쾌한 목소리가 생동감 있는 대화에 어울려요.',
+    }
+    const requests = []
+    await page.route('**' + endpoint, (route) => {
+      requests.push(Object.fromEntries(new URLSearchParams(route.request().postData())))
+      return route.fulfill({ json: result })
+    })
+    for (const [index, path] of [
+      [1, '/books/' + bookId(1)],
+      [2, '/admin/books?scope=all'],
+    ]) {
+      await page.goto(service.baseUrl + path, { waitUntil: 'domcontentloaded' })
+      const id = 'audio-request-dialog-' + fileId(index)
+      await page.locator('[aria-controls="' + id + '"]').click()
+      const dialog = page.locator('#' + id)
+      const button = dialog.getByRole('button', { name: 'AI로 목소리와 스타일 추천받기' })
+      assert.equal(requests.length, index - 1)
+      await button.click()
+      await expect(dialog.getByRole('status')).toHaveText(result.reason)
+      assert.deepEqual(requests[index - 1], { bookId: bookId(index), fileId: fileId(index) })
+      await expect(dialog.locator('[name=model]')).toHaveValue(lite)
+      await expect(dialog.locator('[name=voice]')).toHaveValue('Puck')
+      await expect(dialog.locator('[name=style]')).toHaveValue('dialogue')
+      await expect(dialog.locator('[x-text=styleText]')).toContainText('지문은 차분하게')
+      await dialog.locator('[name=voice]').selectOption('Zephyr')
+      await expect(dialog.getByRole('status')).toBeEmpty()
+      await expect(dialog.getByRole('button', { name: '생성 요청' })).toBeEnabled()
+    }
+    const active = page.locator('dialog[open]')
+    const recommend = active.locator('[data-audio-recommendation]')
+    await page.unroute('**' + endpoint)
+    await recommend.click()
+    await expect(active.getByRole('status')).toContainText('직접 선택')
+    await expect(active.locator('[name=voice]')).toHaveValue('Zephyr')
+
+    const delayed = Promise.withResolvers()
+    await page.route('**' + endpoint, (route) => delayed.resolve(route))
+    await recommend.click()
+    const route = await delayed.promise
+    await expect(recommend).toBeDisabled()
+    await active.locator('[name=style]').selectOption('calm')
+    await route.fulfill({ json: result })
+    await expect(recommend).toBeEnabled()
+    await expect(active.locator('[name=voice]')).toHaveValue('Zephyr')
+    await expect(active.locator('[name=style]')).toHaveValue('calm')
+    await expect(active.getByRole('button', { name: '생성 요청' })).toBeEnabled()
+    assert.equal((await jobs()).length, 0)
+  } finally {
+    await browser.close()
+  }
+})
 
 test('Book-level model reservations, concurrent requests, resume, playback and release work through HTTP', async () => {
   let $ = await detail(1)
@@ -435,12 +516,7 @@ test('Real Chrome buffers authenticated split MP3s, restores DB progress after r
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   const context = await browser.newContext()
   try {
-    await context.addCookies(
-      cookie.split('; ').map((pair) => {
-        const separator = pair.indexOf('=')
-        return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: service.baseUrl }
-      })
-    )
+    await signInBrowser(context)
     const page = await context.newPage()
     const errors = []
     const apiFailures = []

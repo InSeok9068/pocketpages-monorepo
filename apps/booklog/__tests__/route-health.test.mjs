@@ -158,6 +158,7 @@ const FRAGMENTS = [
   '/xapi/popular-hot?tab=month',
 ]
 const POST_ONLY = [
+  '/api/books/audio-recommendation',
   '/api/books/delete-bookmark',
   '/api/books/list-bookmarks',
   '/api/books/list-highlights',
@@ -297,6 +298,13 @@ test('A reader with full and nearly empty records opens every page, and their te
   const file = await fetch(service.baseUrl + '/xapi/books/fullbook0000001/read-file', { headers: sessions.rich })
   assert.equal(file.status, 200)
   assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [80, 75, 3, 4])
+})
+
+test('Only approved managers can ask for audiobook recommendations', async () => {
+  const route = '/api/books/audio-recommendation'
+  await expectPage(route, null, { method: 'POST', status: 401 })
+  await expectPage(route, 'pending', { method: 'POST', status: 403 })
+  await expectPage(route, 'rich', { method: 'POST', status: 403 })
 })
 
 test('Routes that need a form or parameters answer a plain visit without crashing', async () => {

@@ -1,0 +1,89 @@
+<script server>
+  response.header('Cache-Control', 'no-store')
+  if (request.method !== 'POST') {
+    response.json(405, { ok: false, message: 'POST 요청만 가능합니다.' })
+    return
+  }
+  if (!request.auth || request.auth.get('admin_manager') !== true) {
+    response.json(request.auth ? 403 : 401, { ok: false, message: '관리자만 추천을 받을 수 있습니다.' })
+    return
+  }
+  const userId = String(request.auth.get('id'))
+  const form = body()
+  const bookId = String(form.bookId || '').trim()
+  const fileId = String(form.fileId || '').trim()
+  dbg('api/books/audio-recommendation:start', { userId, bookId, fileId })
+  let book
+  try {
+    $app.findFirstRecordByFilter('book_files', 'id = {:fileId} && book_id = {:bookId}', { fileId, bookId })
+    book = $app.findRecordById('books', bookId)
+  } catch (_exception) {
+    response.json(404, { ok: false, message: '책과 EPUB 파일을 확인해 주세요.' })
+    return
+  }
+  if (resolve('book-audio-data').findFileJob($app, fileId)) {
+    response.json(409, { ok: false, message: '이미 낭독 설정이 고정된 책입니다.' })
+    return
+  }
+
+  const { storeCache } = require('@pocketpages/utils')
+  const model = String(env('BOOKLOG_RECOMMENDATION_TEXT_MODEL') || 'alibaba/qwen3.5-flash').trim()
+  const cacheKey = JSON.stringify([bookId, book.get('updated'), model])
+  const cached = storeCache.get('booklog:audio-recommendations', cacheKey)
+  if (cached !== undefined) {
+    response.json(200, cached)
+    return
+  }
+  const apiKey = String(env('VERCEL_AI_GATEWAY_API_KEY') || '').trim()
+  if (!apiKey) {
+    response.json(503, { ok: false, message: '지금은 AI 추천을 사용할 수 없습니다. 직접 선택해 주세요.' })
+    return
+  }
+  const requests = 'booklog:audio-recommendation-requests'
+  if (storeCache.get(requests, userId) !== undefined) {
+    response.json(429, { ok: false, message: '잠시 후 다시 추천을 요청해 주세요.' })
+    return
+  }
+  storeCache.set(requests, userId, true, { ttlMs: 45000, maxEntries: 100 })
+  try {
+    const service = resolve('book-audio-recommendation-service')
+    const data = resolve('book-recommendation-data')
+    let description = data.cleanDescription(book.get('description'))
+    const isbn13 = String(book.get('isbn13') || '').replace(/[\s-]/g, '')
+    const libraryKey = String(env('DATA4LIBRARY_APIKEY') || '').trim()
+    if (description.length < service.MIN_DESCRIPTION_LENGTH && libraryKey && /^\d{13}$/.test(isbn13)) {
+      try {
+        const detail = resolve('data4library-service').getBookDetail(
+          { apiKey: libraryKey, timeout: 4 },
+          { isbn13, loaninfoYN: 'N' }
+        ).book
+        if (detail && String(detail.isbn13 || '').replace(/[\s-]/g, '') === isbn13) {
+          const summary = data.cleanDescription(detail.description)
+          if (summary.length > description.length) description = summary
+        }
+      } catch (_exception) {
+        warn('api/books/audio-recommendation:detail-unavailable', { bookId })
+      }
+    }
+    const ai = require('@pocketpages/ai').createAiClient({
+      vercelAiGatewayApiKey: apiKey,
+      timeoutSeconds: 30,
+      maxAttempts: 1,
+    })
+    const choice = service.recommendVoiceStyle(ai, model, book, description)
+    const result = choice
+      ? { ok: true, voice: choice.voice, style: choice.style, reason: choice.reason }
+      : { ok: false, message: '책 정보가 부족해 추천하기 어렵습니다. 직접 선택해 주세요.' }
+    storeCache.set('booklog:audio-recommendations', cacheKey, result, {
+      ttlMs: choice ? 24 * 60 * 60 * 1000 : 10 * 60 * 1000,
+      maxEntries: 300,
+    })
+    dbg('api/books/audio-recommendation:completed', { userId, bookId, model, recommended: !!choice })
+    response.json(200, result)
+  } catch (exception) {
+    error('api/books/audio-recommendation:failed', { userId, bookId, error: String(exception) })
+    response.json(502, { ok: false, message: '추천을 받지 못했습니다. 직접 선택하거나 잠시 후 다시 시도해 주세요.' })
+  } finally {
+    storeCache.set(requests, userId, true, { ttlMs: 12000, maxEntries: 100 })
+  }
+</script>
