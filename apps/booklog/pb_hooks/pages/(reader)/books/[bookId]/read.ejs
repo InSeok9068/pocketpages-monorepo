@@ -1433,8 +1433,11 @@
         <div class="min-w-0">
           <p class="text-sm font-semibold text-stone-950 dark:text-stone-100">다른 기기에서 읽은 위치가 있어요.</p>
           <p
-            class="mt-1 text-[13px] leading-5 text-stone-500 dark:text-stone-400"
-            x-text="positionConflictLabel ? positionConflictLabel + ' 위치로 이동할까요?' : '그 위치로 이동할까요?'"></p>
+            class="mt-1 truncate text-sm font-medium text-stone-800 tabular-nums dark:text-stone-200"
+            x-text="positionConflictOpen ? '현재 ' + (currentProgressPercent !== '' ? currentProgressPercent + '%' : '—') + ' · 다른 기기 ' + positionConflictLabel : ''"></p>
+          <p class="mt-1 text-[13px] leading-5 text-stone-500 dark:text-stone-400">
+            선택하기 전까지 자동 저장이 일시 중지됩니다.
+          </p>
         </div>
         <div class="flex shrink-0 gap-2">
           <button

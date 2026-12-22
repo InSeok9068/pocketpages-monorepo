@@ -73,7 +73,7 @@ export function loadProgressPayload(position) {
 
 /**
  * save-progress의 충돌 판정을 따라, 충돌이면 409 응답 본문을 돌려줍니다.
- * @param {{ locator?: string, href?: string, chapterLabel?: string } | null} stored 서버에 저장된 위치
+ * @param {{ locator?: string, href?: string, chapterLabel?: string, progressPercent?: string } | null} stored 서버에 저장된 위치
  * @param {FormData} form 요청 본문
  * @returns {object | null} 충돌 응답 본문
  */
@@ -89,6 +89,7 @@ export function progressConflict(stored, form) {
     locator: String(stored.locator || ''),
     href: String(stored.href || ''),
     chapterLabel: String(stored.chapterLabel || ''),
+    progressPercent: storedNumberText(stored.progressPercent),
   }
 }
 

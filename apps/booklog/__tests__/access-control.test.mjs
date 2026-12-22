@@ -158,13 +158,18 @@ test('A device saving from an older position cannot overwrite a newer position s
   const newer = 'epubcfi(/6/4!/4/2/1:0)'
 
   assert.equal((await save({ locator: first, baseLocator: '', force: 'true' })).status, 200)
-  assert.equal((await save({ locator: newer, baseLocator: first })).status, 200, 'device B continues from device A')
+  assert.equal(
+    (await save({ locator: newer, baseLocator: first, progressPercent: '38' })).status,
+    200,
+    'device B continues from device A'
+  )
 
   const stale = await save({ locator: 'epubcfi(/6/2!/4/8/1:0)', baseLocator: first })
   assert.equal(stale.status, 409)
   const conflict = await stale.json()
   assert.equal(conflict.conflict, true)
   assert.equal(conflict.locator, newer)
+  assert.equal(conflict.progressPercent, '38')
   assert.equal((await (await request('/api/books/load-progress', 1, { bookId })).json()).locator, newer)
 
   const forced = 'epubcfi(/6/2!/4/10/1:0)'

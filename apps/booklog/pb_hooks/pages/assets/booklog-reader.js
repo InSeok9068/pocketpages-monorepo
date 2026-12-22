@@ -3393,7 +3393,10 @@ window.booklogReaderLogic = (function () {
 
     pendingConflictPosition = { locator: locator, href: href }
     traceReader('position-conflict-open', { href: href, cfi: locator.slice(0, 80) }, { caller: true })
-    component.positionConflictLabel = String(payload && payload.chapterLabel ? payload.chapterLabel : '').trim()
+    var chapter = String(payload.chapterLabel || '').trim()
+    var percent = parseOptionalInteger(payload.progressPercent)
+    component.positionConflictLabel =
+      percent === null ? chapter || '—' : percent + '%' + (chapter ? ' (' + chapter + ')' : '')
     component.positionConflictOpen = true
   }
 

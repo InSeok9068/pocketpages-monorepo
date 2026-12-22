@@ -442,7 +442,7 @@ test('A save rejected because another device moved on asks before overwriting', 
 
   await page.evaluate(() => window.Alpine.$data(document.querySelector('section[x-data]')).saveCurrentPosition())
   await expect(page.getByText('다른 기기에서 읽은 위치가 있어요.')).toBeVisible()
-  await expect(page.getByText('다른 기기 챕터 위치로 이동할까요?')).toBeVisible()
+  await expect(page.getByText(/다른 기기 0% \(다른 기기 챕터\)$/)).toBeVisible()
   expect(requests.saveForms.at(-1)).toEqual({ baseLocator: 'chapter.xhtml', force: null })
 
   await page.getByRole('button', { name: '여기서 계속 읽기' }).click()

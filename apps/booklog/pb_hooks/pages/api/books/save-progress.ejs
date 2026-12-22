@@ -73,6 +73,7 @@
         bookId: bookId,
         hasBaseLocator: !!baseLocator,
       })
+      const storedPercent = existingShelfRecord.get('progress_percent')
       response.json(409, {
         ok: false,
         conflict: true,
@@ -80,6 +81,7 @@
         locator: storedLocator,
         href: storedHref,
         chapterLabel: String(existingShelfRecord.get('current_label') || '').trim(),
+        progressPercent: storedPercent === null || storedPercent === undefined ? '' : String(storedPercent),
       })
       return
     }

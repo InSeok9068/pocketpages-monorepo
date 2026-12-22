@@ -881,10 +881,10 @@ test('Choosing the other device’s place moves there and is not asked again', a
   const state = await openReader(page)
   const saves = () => state.requests.filter((request) => request.path === '/api/books/save-progress')
   const prompt = page.getByText('다른 기기에서 읽은 위치가 있어요.')
-  state.serverPosition = { locator: '', href: 'c4.xhtml', chapterLabel: '4장' }
+  state.serverPosition = { locator: '', href: 'c4.xhtml', chapterLabel: '4장', progressPercent: '75' }
 
   await page.evaluate(() => window.Alpine.$data(document.querySelector('section[x-data]')).saveCurrentPosition())
-  await expect(page.getByText('4장 위치로 이동할까요?')).toBeVisible()
+  await expect(page.getByText(/^현재 \d+% · 다른 기기 75% \(4장\)$/)).toBeVisible()
   await page.getByRole('button', { name: '그 위치로 이동' }).click()
 
   await expectChapter(page, 4)
@@ -1197,7 +1197,7 @@ test('When the saved place arrives late, a reader who already moved on is asked 
   await goToChapter(page, 2)
 
   state.failures.clear()
-  await expect(page.getByText('4장 위치로 이동할까요?')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/다른 기기 0% \(4장\)$/)).toBeVisible({ timeout: 15_000 })
   await expectChapter(page, 2)
   expect(progressSaves(state), 'nothing overwrites the saved place while the reader decides').toEqual([])
 

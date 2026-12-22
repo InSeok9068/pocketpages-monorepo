@@ -311,10 +311,11 @@ test('Returning to the reader checks once and only offers a changed place withou
   expect(loads()).toBe(initialLoads + 1)
 
   await setScreen(page, 'hidden')
-  state.serverPosition = { href: 'c4.xhtml', chapterLabel: '4장' }
+  state.serverPosition = { href: 'c4.xhtml', chapterLabel: '4장', progressPercent: '38' }
   await setScreen(page, 'visible', 30_000)
   await expect(prompt).toBeVisible()
-  await expect(page.getByText('4장 위치로 이동할까요?')).toBeVisible()
+  await expect(page.getByText(/^현재 \d+% · 다른 기기 38% \(4장\)$/)).toBeVisible()
+  await expect(page.getByText('선택하기 전까지 자동 저장이 일시 중지됩니다.')).toBeVisible()
   expect(await scrollTop()).toBe(initialTop)
   await setScreen(page, 'hidden')
   await setScreen(page, 'visible', 30_000)
@@ -367,9 +368,9 @@ test('Returning to the reader ignores outdated and failed position checks', asyn
   state.loggedOut = false
   await expect(page.getByText(LOGIN_REQUIRED)).toBeHidden()
   await setScreen(page, 'hidden')
-  state.serverPosition = { href: 'c3.xhtml', chapterLabel: '3장' }
+  state.serverPosition = { href: 'c3.xhtml', chapterLabel: '3장', progressPercent: '52' }
   await setScreen(page, 'visible', 30_000)
-  await expect(page.getByText('3장 위치로 이동할까요?')).toBeVisible()
+  await expect(page.getByText(/다른 기기 52% \(3장\)$/)).toBeVisible()
 })
 
 test('After the login expires, saving a place, a bookmark or a passage tells the reader to sign in', async ({
