@@ -552,9 +552,12 @@
       <span
         class="block w-full truncate text-xs font-semibold"
         x-text="!cloudAudioSession ? cloudAudioMessage : cloudAudioBusy && !(cloudAudioDuration > 0) ? '불러오는 중' : cloudAudioChapter || 'AI 음성'"></span>
-      <span
-        class="block text-[11px] tabular-nums opacity-70"
-        x-text="!cloudAudioSession ? '재생이 멈췄습니다 · 눌러서 자세히 보기' : formatAudioTime(cloudAudioPosition) + ' / ' + formatAudioTime(cloudAudioDuration) + (cloudAudioChapterOrder ? ' · ' + cloudAudioChapterOrder + ' 챕터' : '')"></span>
+      <span class="@container block w-full truncate text-[11px] tabular-nums opacity-70">
+        <span x-text="cloudAudioSession ? formatAudioTime(cloudAudioPosition) + ' / ' + formatAudioTime(cloudAudioDuration) : '재생이 멈췄습니다 · 눌러서 자세히 보기'"></span>
+        <span
+          class="hidden @[10rem]:inline"
+          x-text="cloudAudioSession && cloudAudioChapterOrder ? '· ' + cloudAudioChapterOrder + ' 챕터' : ''"></span>
+      </span>
     </button>
   </div>
   <div
@@ -754,11 +757,12 @@
           <button
             type="button"
             x-on:click="openReadingSettings()"
-            class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-none bg-white/80 p-0 text-stone-700 shadow-[inset_0_0_0_1px_rgba(118,87,52,0.1)] ring-0 outline-none dark:bg-white/10 dark:text-stone-300 dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
+            class="-mt-2 -mb-1 inline-flex min-h-9 shrink-0 items-center gap-1 border-none bg-transparent p-0 text-[11px] font-medium text-stone-600 dark:text-stone-300"
             aria-label="상세 읽기 설정">
             <span
-              class="i-lucide-sliders-horizontal h-3.5 w-3.5"
+              class="i-lucide-sliders-horizontal h-3 w-3"
               aria-hidden="true"></span>
+            읽기 설정
           </button>
         </div>
         <div class="grid grid-cols-[1fr_1.25fr_1fr] gap-2">

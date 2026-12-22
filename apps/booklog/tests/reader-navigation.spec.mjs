@@ -182,6 +182,29 @@ async function openReturnBook(page) {
   return topParagraph
 }
 
+test('The mini player keeps both times on one line and shows chapter order on wider screens', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await mockSite(page, { aiAudio: true })
+  await page.goto('/books/book/read')
+  await waitForReader(page)
+  await page.evaluate(() => {
+    Object.assign(window.Alpine.$data(document.querySelector('section[x-data]')), {
+      cloudAudioSession: true,
+      cloudAudioChapter: '5장',
+      cloudAudioPosition: 961,
+      cloudAudioDuration: 1655,
+      cloudAudioChapterOrder: '5 / 24',
+    })
+  })
+  const mini = page.getByRole('button', { name: 'AI 음성 조작 열기' })
+  const times = mini.getByText('16:01 / 27:35', { exact: true })
+  await expect(mini).toHaveText('5장 16:01 / 27:35', { useInnerText: true })
+  await expect(times).toBeVisible()
+  expect(await times.evaluate((node) => node.getClientRects().length)).toBe(1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(mini).toHaveText('5장 16:01 / 27:35 · 5 / 24 챕터', { useInnerText: true })
+})
+
 test('Manual jumps return to the first passage, or dismiss without moving it', async ({ page }) => {
   const topParagraph = await openReturnBook(page)
   const back = page.getByRole('button', { name: /로 돌아가기$/ })

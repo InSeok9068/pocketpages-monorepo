@@ -487,7 +487,9 @@ test('Reading settings change the page colour, font, spacing and margins and sur
   const before = await style()
 
   await page.getByRole('button', { name: '메뉴 열기', exact: true }).click()
-  await page.getByRole('button', { name: '상세 읽기 설정' }).click()
+  const settings = page.getByRole('button', { name: '상세 읽기 설정' })
+  await expect(settings).toHaveText('읽기 설정', { useInnerText: true })
+  await settings.click()
   await expect(page.getByRole('heading', { name: '읽기 설정' })).toBeVisible()
   await page.getByRole('button', { name: '밤', exact: true }).click()
   await page.getByRole('button', { name: '고딕', exact: true }).click()
