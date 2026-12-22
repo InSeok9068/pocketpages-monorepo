@@ -553,7 +553,8 @@
         class="block w-full truncate text-xs font-semibold"
         x-text="!cloudAudioSession ? cloudAudioMessage : cloudAudioBusy && !(cloudAudioDuration > 0) ? '불러오는 중' : cloudAudioChapter || 'AI 음성'"></span>
       <span class="@container block w-full truncate text-[11px] tabular-nums opacity-70">
-        <span x-text="cloudAudioSession ? formatAudioTime(cloudAudioPosition) + ' / ' + formatAudioTime(cloudAudioDuration) : '재생이 멈췄습니다 · 눌러서 자세히 보기'"></span>
+        <span
+          x-text="cloudAudioSession ? formatAudioTime(cloudAudioPosition) + ' / ' + formatAudioTime(cloudAudioDuration) : '재생이 멈췄습니다 · 눌러서 자세히 보기'"></span>
         <span
           class="hidden @[10rem]:inline"
           x-text="cloudAudioSession && cloudAudioChapterOrder ? '· ' + cloudAudioChapterOrder + ' 챕터' : ''"></span>
