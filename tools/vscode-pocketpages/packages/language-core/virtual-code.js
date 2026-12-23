@@ -194,6 +194,28 @@ function sanitizeVirtualIdPart(value) {
     .slice(0, 48) || "0";
 }
 
+function reserveStableId(usedIds, previousBlock) {
+  if (!previousBlock || !previousBlock.stableId) {
+    return null;
+  }
+  const stableId = sanitizeVirtualIdPart(previousBlock.stableId);
+  if (usedIds.has(stableId)) {
+    return null;
+  }
+  usedIds.add(stableId);
+  return stableId;
+}
+
+function allocateStableId(usedIds, contentHash, blockIndex) {
+  const base = `${contentHash}_${blockIndex}`;
+  let stableId = base;
+  for (let suffix = 1; usedIds.has(stableId); suffix += 1) {
+    stableId = `${base}_${suffix}`;
+  }
+  usedIds.add(stableId);
+  return stableId;
+}
+
 function createSegmentMappings({
   sourceBaseOffset,
   generatedBaseOffset,
@@ -395,17 +417,15 @@ function buildEmbeddedCodes(filePath, languageId, text, previousEmbeddedCodes) {
       previousServerCode: previousServerBlockMatcher.matchByContent(block, contentHash),
     };
   });
+  const serverStableIds = new Set();
   for (const entry of serverBlockEntries) {
     if (!entry.previousServerCode) {
       entry.previousServerCode = previousServerBlockMatcher.matchByIndex(entry.block);
     }
+    entry.reservedId = reserveStableId(serverStableIds, entry.previousServerCode && entry.previousServerCode.metadata);
   }
-  for (const { block, contentHash, previousServerCode } of serverBlockEntries) {
-    const stableId = sanitizeVirtualIdPart(
-      previousServerCode && previousServerCode.metadata && previousServerCode.metadata.stableId
-        ? previousServerCode.metadata.stableId
-        : `${contentHash}_${block.index}`
-    );
+  for (const { block, contentHash, previousServerCode, reservedId } of serverBlockEntries) {
+    const stableId = reservedId || allocateStableId(serverStableIds, contentHash, block.index);
     const id = `server:${stableId}`;
     const previousContentHash =
       previousServerCode && previousServerCode.metadata
@@ -472,10 +492,12 @@ function buildEmbeddedCodes(filePath, languageId, text, previousEmbeddedCodes) {
         previousTemplateBlock: previousTemplateBlockMatcher.matchByContent(block, contentHash),
       };
     });
+    const templateStableIds = new Set();
     for (const entry of templateRegionBlockEntries) {
       if (!entry.previousTemplateBlock) {
         entry.previousTemplateBlock = previousTemplateBlockMatcher.matchByIndex(entry.block);
       }
+      entry.reservedId = reserveStableId(templateStableIds, entry.previousTemplateBlock);
     }
     const templateRegionBlocks = [];
     const templateDirty =
@@ -483,12 +505,8 @@ function buildEmbeddedCodes(filePath, languageId, text, previousEmbeddedCodes) {
       previousTemplateMetadata.virtualTextHash !== templateVirtualTextHash ||
       previousTemplateMetadata.documentLength !== text.length;
     const templateMappings = [];
-    for (const { block, contentHash, previousTemplateBlock } of templateRegionBlockEntries) {
-      const stableId = sanitizeVirtualIdPart(
-        previousTemplateBlock && previousTemplateBlock.stableId
-          ? previousTemplateBlock.stableId
-          : `${contentHash}_${block.index}`
-      );
+    for (const { block, contentHash, previousTemplateBlock, reservedId } of templateRegionBlockEntries) {
+      const stableId = reservedId || allocateStableId(templateStableIds, contentHash, block.index);
       const previousContentHash = previousTemplateBlock
         ? previousTemplateBlock.contentHash
         : null;

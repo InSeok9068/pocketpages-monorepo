@@ -345,73 +345,6 @@ function readRequireRequestPath(node) {
   return firstArgument.text
 }
 
-function createResolveAliasScope(parent = null, kind = 'block') {
-  return {
-    parent,
-    kind,
-    bindings: new Map(),
-  }
-}
-
-function getNearestFunctionResolveAliasScope(scope) {
-  let current = scope
-  while (current) {
-    if (current.kind === 'function') {
-      return current
-    }
-    current = current.parent
-  }
-
-  return scope
-}
-
-function declareResolveAliasBinding(scope, name, requestPath, options = {}) {
-  const normalizedName = String(name || '')
-  if (!normalizedName) {
-    return
-  }
-
-  const targetScope = options.functionScoped
-    ? getNearestFunctionResolveAliasScope(scope)
-    : scope
-  targetScope.bindings.set(normalizedName, requestPath || null)
-}
-
-function assignResolveAliasBinding(scope, name, requestPath) {
-  const normalizedName = String(name || '')
-  if (!normalizedName) {
-    return
-  }
-
-  let current = scope
-  while (current) {
-    if (current.bindings.has(normalizedName)) {
-      current.bindings.set(normalizedName, requestPath || null)
-      return
-    }
-    current = current.parent
-  }
-
-  getNearestFunctionResolveAliasScope(scope).bindings.set(normalizedName, requestPath || null)
-}
-
-function getResolveAliasRequestPath(scope, name) {
-  const normalizedName = String(name || '')
-  if (!normalizedName) {
-    return null
-  }
-
-  let current = scope
-  while (current) {
-    if (current.bindings.has(normalizedName)) {
-      return current.bindings.get(normalizedName) || null
-    }
-    current = current.parent
-  }
-
-  return null
-}
-
 function collectBindingIdentifierNames(node, names = []) {
   if (!node) {
     return names
@@ -453,138 +386,15 @@ function isFunctionScopedVariableDeclaration(node) {
   )
 }
 
-function declareVariableResolveAliasBinding(scope, node) {
-  if (!node || !node.name) {
-    return
-  }
-
-  const requestPath = ts.isIdentifier(node.name) ? readResolveRequestPath(node.initializer) : null
-  for (const name of collectBindingIdentifierNames(node.name)) {
-    declareResolveAliasBinding(scope, name, requestPath, {
-      functionScoped: isFunctionScopedVariableDeclaration(node),
-    })
-  }
-}
-
-function declareParameterResolveAliasBindings(scope, parameters = []) {
-  for (const parameter of parameters) {
-    for (const name of collectBindingIdentifierNames(parameter.name)) {
-      declareResolveAliasBinding(scope, name, null)
-    }
-  }
-}
-
-function declareNamedScopeBinding(scope, name) {
-  if (!name || !ts.isIdentifier(name)) {
-    return
-  }
-
-  declareResolveAliasBinding(scope, name.text, null)
-}
-
-function createRequireMemberScope(parent = null, kind = 'block') {
-  return {
-    parent,
-    kind,
-    moduleBindings: new Map(),
-    memberBindings: new Map(),
-  }
-}
-
-function getNearestFunctionRequireMemberScope(scope) {
+function getModuleBindings(scope, name) {
   let current = scope
   while (current) {
-    if (current.kind === 'function') {
-      return current
+    if (current.bindings.has(name)) {
+      return current.bindings
     }
     current = current.parent
   }
-
-  return scope
-}
-
-function declareRequireBinding(scope, name, options = {}) {
-  const normalizedName = String(name || '')
-  if (!normalizedName) {
-    return
-  }
-
-  const targetScope = options.functionScoped
-    ? getNearestFunctionRequireMemberScope(scope)
-    : scope
-  targetScope.moduleBindings.set(normalizedName, options.modulePath || null)
-  targetScope.memberBindings.set(normalizedName, options.memberInfo || null)
-}
-
-function assignRequireModuleBinding(scope, name, requestPath) {
-  const normalizedName = String(name || '')
-  if (!normalizedName) {
-    return
-  }
-
-  let current = scope
-  while (current) {
-    if (current.moduleBindings.has(normalizedName) || current.memberBindings.has(normalizedName)) {
-      current.moduleBindings.set(normalizedName, requestPath || null)
-      current.memberBindings.set(normalizedName, null)
-      return
-    }
-    current = current.parent
-  }
-
-  const functionScope = getNearestFunctionRequireMemberScope(scope)
-  functionScope.moduleBindings.set(normalizedName, requestPath || null)
-  functionScope.memberBindings.set(normalizedName, null)
-}
-
-function getRequireModuleRequestPath(scope, name) {
-  const normalizedName = String(name || '')
-  if (!normalizedName) {
-    return null
-  }
-
-  let current = scope
-  while (current) {
-    if (current.moduleBindings.has(normalizedName)) {
-      return current.moduleBindings.get(normalizedName) || null
-    }
-    current = current.parent
-  }
-
-  return null
-}
-
-function getRequireMemberInfo(scope, name) {
-  const normalizedName = String(name || '')
-  if (!normalizedName) {
-    return null
-  }
-
-  let current = scope
-  while (current) {
-    if (current.memberBindings.has(normalizedName)) {
-      return current.memberBindings.get(normalizedName) || null
-    }
-    current = current.parent
-  }
-
-  return null
-}
-
-function declareParameterRequireBindings(scope, parameters = []) {
-  for (const parameter of parameters) {
-    for (const name of collectBindingIdentifierNames(parameter.name)) {
-      declareRequireBinding(scope, name)
-    }
-  }
-}
-
-function declareNamedRequireBinding(scope, name) {
-  if (!name || !ts.isIdentifier(name)) {
-    return
-  }
-
-  declareRequireBinding(scope, name.text)
+  return scope.functionBindings
 }
 
 function getPropertyNameText(node) {
@@ -599,159 +409,17 @@ function getPropertyNameText(node) {
   return null
 }
 
-function getBindingIdentifier(node) {
-  return node && ts.isIdentifier(node) ? node : null
-}
-
-function getRequireRequestPathFromExpression(node, scope) {
-  const target = skipParenthesizedExpression(node)
-  const directRequestPath = readRequireRequestPath(target)
-  if (directRequestPath) {
-    return directRequestPath
-  }
-
-  if (target && ts.isIdentifier(target)) {
-    return getRequireModuleRequestPath(scope, target.text)
-  }
-
-  return null
-}
-
-function addRequiredModuleMemberContext(contexts, sourceFile, modulePath, memberName, node, rangeKind, options = {}) {
-  if (!modulePath || !memberName || !node) {
-    return
-  }
-
-  contexts.push({
-    kind: 'required-module-member',
-    modulePath,
-    memberName,
-    start: node.getStart(sourceFile),
-    end: node.getEnd(),
-    rangeKind,
-    canRenameModuleMember: options.canRenameModuleMember !== false,
-  })
-}
-
-function declareObjectBindingRequireMembers(scope, bindingPattern, requestPath, sourceFile, contexts, options = {}) {
-  for (const element of bindingPattern.elements) {
-    if (!ts.isBindingElement(element)) {
-      continue
-    }
-
-    const localIdentifier = getBindingIdentifier(element.name)
-    if (!localIdentifier) {
-      for (const name of collectBindingIdentifierNames(element.name)) {
-        declareRequireBinding(scope, name, { functionScoped: options.functionScoped })
-      }
-      continue
-    }
-
-    const memberName = getPropertyNameText(element.propertyName) || localIdentifier.text
-    const canRenameLocal = !element.propertyName || localIdentifier.text === memberName
-    declareRequireBinding(scope, localIdentifier.text, {
-      functionScoped: options.functionScoped,
-      memberInfo: {
-        modulePath: requestPath,
-        memberName,
-        canRenameModuleMember: canRenameLocal,
-      },
-    })
-
-    if (element.propertyName) {
-      addRequiredModuleMemberContext(
-        contexts,
-        sourceFile,
-        requestPath,
-        memberName,
-        element.propertyName,
-        'property'
-      )
-    }
-
-    addRequiredModuleMemberContext(
-      contexts,
-      sourceFile,
-      requestPath,
-      memberName,
-      localIdentifier,
-      'binding',
-      { canRenameModuleMember: canRenameLocal }
-    )
-  }
-}
-
-function declareVariableRequireBinding(scope, node, sourceFile, contexts) {
-  if (!node || !node.name) {
-    return
-  }
-
-  const requestPath = readRequireRequestPath(node.initializer)
-  const functionScoped = isFunctionScopedVariableDeclaration(node)
-  if (requestPath && ts.isIdentifier(node.name)) {
-    declareRequireBinding(scope, node.name.text, {
-      functionScoped,
-      modulePath: requestPath,
-    })
-    return
-  }
-
-  if (requestPath && ts.isObjectBindingPattern(node.name)) {
-    declareObjectBindingRequireMembers(scope, node.name, requestPath, sourceFile, contexts, {
-      functionScoped,
-    })
-    return
-  }
-
-  for (const name of collectBindingIdentifierNames(node.name)) {
-    declareRequireBinding(scope, name, { functionScoped })
-  }
-}
-
-function isRequiredMemberReferenceIdentifier(node) {
-  if (!node || !ts.isIdentifier(node) || !node.parent) {
+function isModuleMemberReferenceIdentifier(node) {
+  if (!ts.isIdentifier(node) || !node.parent) {
     return false
   }
 
   const parent = node.parent
-  if (ts.isPropertyAccessExpression(parent) && parent.name === node) {
-    return false
+  if (parent.name === node) {
+    return ts.isShorthandPropertyAssignment(parent)
   }
 
-  if (ts.isPropertyAssignment(parent) && parent.name === node) {
-    return false
-  }
-
-  if (ts.isBindingElement(parent) && (parent.name === node || parent.propertyName === node)) {
-    return false
-  }
-
-  if (ts.isVariableDeclaration(parent) && parent.name === node) {
-    return false
-  }
-
-  if ((ts.isFunctionDeclaration(parent) || ts.isFunctionExpression(parent)) && parent.name === node) {
-    return false
-  }
-
-  if (ts.isParameter(parent) && parent.name === node) {
-    return false
-  }
-
-  return true
-}
-
-function getResolveRequestPathFromExpression(node, scope) {
-  const target = skipParenthesizedExpression(node)
-  if (!target) {
-    return null
-  }
-
-  if (ts.isIdentifier(target)) {
-    return getResolveAliasRequestPath(scope, target.text)
-  }
-
-  return readResolveRequestPath(target)
+  return parent.propertyName !== node && parent.label !== node
 }
 
 function isStaticPathContext(context) {
@@ -2920,8 +2588,8 @@ function getRequiredModuleMemberContext(scriptText, offset) {
   return collectRequiredModuleMemberContexts(scriptText).find((context) => offset >= context.start && offset <= context.end) || null
 }
 
-function collectResolveRequestPaths(scriptText) {
-  const sourceFile = ts.createSourceFile('pocketpages-resolve-paths.ts', scriptText, ts.ScriptTarget.Latest, true)
+function collectResolveRequestPaths(scriptText, options = {}) {
+  const sourceFile = options.sourceFile || ts.createSourceFile('pocketpages-resolve-paths.ts', scriptText, ts.ScriptTarget.Latest, true)
   const requestPaths = []
   const seen = new Set()
 
@@ -2942,164 +2610,125 @@ function collectResolveRequestPaths(scriptText) {
 }
 
 function collectResolvedModuleMemberContexts(scriptText) {
-  const sourceFile = ts.createSourceFile('pocketpages-resolve-member.ts', scriptText, ts.ScriptTarget.Latest, true)
-  const contexts = []
-  const rootScope = createResolveAliasScope(null, 'function')
-
-  const visit = (node, scope) => {
-    if (
-      node !== sourceFile &&
-      (ts.isArrowFunction(node) ||
-        ts.isFunctionDeclaration(node) ||
-        ts.isFunctionExpression(node) ||
-        ts.isMethodDeclaration(node) ||
-        ts.isConstructorDeclaration(node) ||
-        ts.isGetAccessorDeclaration(node) ||
-        ts.isSetAccessorDeclaration(node))
-    ) {
-      const functionScope = createResolveAliasScope(scope, 'function')
-      declareParameterResolveAliasBindings(functionScope, node.parameters)
-      declareNamedScopeBinding(functionScope, node.name)
-      if (node.body) {
-        visit(node.body, functionScope)
-      }
-      return
-    }
-
-    if (
-      node !== sourceFile &&
-      (ts.isBlock(node) || ts.isModuleBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node))
-    ) {
-      const blockScope = createResolveAliasScope(scope, 'block')
-      ts.forEachChild(node, (child) => visit(child, blockScope))
-      return
-    }
-
-    if (ts.isVariableDeclaration(node)) {
-      declareVariableResolveAliasBinding(scope, node)
-      if (node.initializer) {
-        visit(node.initializer, scope)
-      }
-      return
-    }
-
-    if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      ts.isIdentifier(node.left)
-    ) {
-      visit(node.right, scope)
-      assignResolveAliasBinding(scope, node.left.text, readResolveRequestPath(node.right))
-      return
-    }
-
-    if (ts.isPropertyAccessExpression(node)) {
-      const requestPath = getResolveRequestPathFromExpression(node.expression, scope)
-      if (requestPath) {
-        contexts.push({
-          kind: 'resolved-module-member',
-          modulePath: requestPath,
-          memberName: node.name.text,
-          start: node.name.getStart(sourceFile),
-          end: node.name.getEnd(),
-        })
-      }
-    }
-
-    ts.forEachChild(node, (child) => visit(child, scope))
-  }
-
-  visit(sourceFile, rootScope)
-  return contexts
+  return collectModuleMemberContexts(scriptText, 'resolved-module-member', readResolveRequestPath)
 }
 
 function collectRequiredModuleMemberContexts(scriptText) {
-  const sourceFile = ts.createSourceFile('pocketpages-require-member.ts', scriptText, ts.ScriptTarget.Latest, true)
+  return collectModuleMemberContexts(scriptText, 'required-module-member', readRequireRequestPath)
+}
+
+function collectModuleMemberContexts(scriptText, kind, readRequestPath) {
+  const sourceFile = ts.createSourceFile('pocketpages-module-member.ts', scriptText, ts.ScriptTarget.Latest, true)
   const contexts = []
-  const rootScope = createRequireMemberScope(null, 'function')
+  const scopes = new Map()
+
+  const addContext = (node, binding, rangeKind) => {
+    const quote = ts.isStringLiteralLike(node) ? 1 : 0
+    contexts.push({
+      kind,
+      ...binding,
+      start: node.getStart(sourceFile) + quote,
+      end: node.getEnd() - quote,
+      rangeKind,
+    })
+  }
+
+  const declareVariable = (node, scope) => {
+    const bindings = isFunctionScopedVariableDeclaration(node) ? scope.functionBindings : scope.bindings
+    const modulePath = readRequestPath(node.initializer)
+    if (ts.isIdentifier(node.name)) {
+      bindings.set(node.name.text, modulePath ? { modulePath } : null)
+      return
+    }
+
+    for (const name of collectBindingIdentifierNames(node.name)) {
+      bindings.set(name, null)
+    }
+    if (!modulePath || !ts.isObjectBindingPattern(node.name)) {
+      return
+    }
+
+    for (const element of node.name.elements) {
+      if (element.dotDotDotToken || !ts.isIdentifier(element.name)) {
+        continue
+      }
+      const memberName = getPropertyNameText(element.propertyName || element.name)
+      if (!memberName) {
+        continue
+      }
+      if (element.propertyName) {
+        addContext(element.propertyName, { modulePath, memberName, canRenameModuleMember: true }, 'property')
+      }
+      const binding = { modulePath, memberName, canRenameModuleMember: element.name.text === memberName }
+      bindings.set(element.name.text, binding)
+      addContext(element.name, binding, 'binding')
+    }
+  }
+
+  // Index declarations before uses so a later local declaration also shadows an outer member.
+  const indexBindings = (node, scope) => {
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name) {
+      scope.bindings.set(node.name.text, null)
+    }
+
+    const functionScope = node === sourceFile || ts.isFunctionLike(node)
+    if (
+      functionScope || ts.isBlock(node) || ts.isModuleBlock(node) || ts.isCaseBlock(node) || ts.isClassExpression(node) ||
+      ts.isCatchClause(node) || ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)
+    ) {
+      const bindings = new Map()
+      scope = { parent: scope, bindings, functionBindings: functionScope ? bindings : scope.functionBindings }
+      scopes.set(node, scope)
+    }
+
+    if ((ts.isFunctionExpression(node) || ts.isClassExpression(node)) && node.name) {
+      scope.bindings.set(node.name.text, null)
+    } else if (ts.isParameter(node)) {
+      for (const name of collectBindingIdentifierNames(node.name)) {
+        scope.bindings.set(name, null)
+      }
+    } else if (ts.isVariableDeclaration(node)) {
+      declareVariable(node, scope)
+    }
+    ts.forEachChild(node, (child) => indexBindings(child, scope))
+  }
 
   const visit = (node, scope) => {
-    if (
-      node !== sourceFile &&
-      (ts.isArrowFunction(node) ||
-        ts.isFunctionDeclaration(node) ||
-        ts.isFunctionExpression(node) ||
-        ts.isMethodDeclaration(node) ||
-        ts.isConstructorDeclaration(node) ||
-        ts.isGetAccessorDeclaration(node) ||
-        ts.isSetAccessorDeclaration(node))
-    ) {
-      const functionScope = createRequireMemberScope(scope, 'function')
-      declareParameterRequireBindings(functionScope, node.parameters)
-      declareNamedRequireBinding(functionScope, node.name)
-      if (node.body) {
-        visit(node.body, functionScope)
-      }
-      return
-    }
-
-    if (
-      node !== sourceFile &&
-      (ts.isBlock(node) || ts.isModuleBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node))
-    ) {
-      const blockScope = createRequireMemberScope(scope, 'block')
-      ts.forEachChild(node, (child) => visit(child, blockScope))
-      return
-    }
-
-    if (ts.isVariableDeclaration(node)) {
-      declareVariableRequireBinding(scope, node, sourceFile, contexts)
-      if (node.initializer) {
-        visit(node.initializer, scope)
-      }
-      return
-    }
-
+    scope = scopes.get(node) || scope
     if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
       ts.isIdentifier(node.left)
     ) {
       visit(node.right, scope)
-      assignRequireModuleBinding(scope, node.left.text, readRequireRequestPath(node.right))
+      const modulePath = readRequestPath(node.right)
+      getModuleBindings(scope, node.left.text).set(node.left.text, modulePath ? { modulePath } : null)
       return
     }
 
     if (ts.isPropertyAccessExpression(node)) {
-      const requestPath = getRequireRequestPathFromExpression(node.expression, scope)
-      if (requestPath) {
-        addRequiredModuleMemberContext(
-          contexts,
-          sourceFile,
-          requestPath,
-          node.name.text,
-          node.name,
-          'property'
-        )
+      const target = skipParenthesizedExpression(node.expression)
+      const binding = ts.isIdentifier(target) && getModuleBindings(scope, target.text).get(target.text)
+      const modulePath = binding && !binding.memberName ? binding.modulePath : readRequestPath(target)
+      if (modulePath) {
+        addContext(node.name, { modulePath, memberName: node.name.text, canRenameModuleMember: true }, 'property')
         return
       }
     }
 
-    if (isRequiredMemberReferenceIdentifier(node)) {
-      const memberInfo = getRequireMemberInfo(scope, node.text)
-      if (memberInfo) {
-        addRequiredModuleMemberContext(
-          contexts,
-          sourceFile,
-          memberInfo.modulePath,
-          memberInfo.memberName,
-          node,
-          'local',
-          { canRenameModuleMember: memberInfo.canRenameModuleMember !== false }
-        )
-        return
+    if (isModuleMemberReferenceIdentifier(node)) {
+      const binding = getModuleBindings(scope, node.text).get(node.text)
+      if (binding && binding.memberName) {
+        const shorthand = ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
+        addContext(node, binding, shorthand ? 'shorthand' : 'local')
       }
     }
 
     ts.forEachChild(node, (child) => visit(child, scope))
   }
 
-  visit(sourceFile, rootScope)
+  indexBindings(sourceFile, null)
+  visit(sourceFile, null)
   return contexts
 }
 

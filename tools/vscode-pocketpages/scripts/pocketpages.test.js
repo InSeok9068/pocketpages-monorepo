@@ -1513,6 +1513,40 @@ declare const resolve: (path: string) => any;
       await server.diagnostics(page, isMissing)
     })
 
+    test('IPC indirect module changes refresh both the open caller and its partial', { timeout: 30000 }, async (t) => {
+      const server = await startServer(t)
+      const app = createApp(server.fixtureRoot, 'indirect-module', 'posts')
+      const model = path.join(app.pagesRoot, '_private', 'model.js')
+      const partial = path.join(app.pagesRoot, '_private', 'card.ejs')
+      const page = path.join(app.pagesRoot, 'index.ejs')
+      const numeric = 'module.exports = { value: 42 }'
+      const string = 'module.exports = { value: "oops" }'
+      const text = '<script server>const card = resolve("via"); const n = card.value.toFixed()</script><%- include("card.ejs", { card }) %>'
+      const partialText = '<%= card.value.toFixed() %>'
+      const hasError = (items) => items.some((item) => [2339, 2551].includes(item.code) && item.message.includes('toFixed'))
+      writeFile(model, string)
+      writeFile(path.join(app.pagesRoot, '_private', 'via.js'), 'module.exports = require("./model")')
+      writeFile(page, text)
+      writeFile(partial, partialText)
+      await server.open(page, text)
+      await server.open(partial, partialText)
+      const initial = await server.diagnostics(page, hasError)
+      await server.diagnostics(partial, hasError)
+      writeFile(model, numeric)
+      await server.watch(model)
+      const changed = await server.request('textDocument/diagnostic', {
+        textDocument: { uri: server.uri(page) }, previousResultId: initial.resultId,
+      })
+      assert.equal(changed.kind, 'full')
+      assert.notEqual(changed.resultId, initial.resultId)
+      assert.deepEqual(changed.items, [])
+      await server.diagnostics(partial, (items) => items.length === 0)
+      await server.open(model, string)
+      for (const file of [page, partial]) await server.diagnostics(file, hasError)
+      await server.notify('textDocument/didClose', { textDocument: { uri: server.uri(model) } })
+      for (const file of [page, partial]) await server.diagnostics(file, (items) => items.length === 0)
+    })
+
     test('IPC regression closed caller changes on disk refresh open partial locals', { timeout: 30000 }, async (t) => {
       const server = await startServer(t)
       const app = createApp(server.fixtureRoot, 'disk-caller', 'posts')

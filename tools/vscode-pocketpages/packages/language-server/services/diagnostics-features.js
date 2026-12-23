@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const { runStatEpoch } = require("../../language-service/stat-cache");
 const { isSchemaSupportOnlyDiagnosticCode } = require("../../language-service/language-service");
 
 const ALWAYS_REPORTED_EJS_DIAGNOSTIC_CODES = new Set([
@@ -458,6 +459,10 @@ function createDiagnosticsFeatureService(context) {
   }
 
   function getDiagnosticsResultState(document, documentContext, options = {}) {
+    return runStatEpoch(() => computeDiagnosticsResultState(document, documentContext, options));
+  }
+
+  function computeDiagnosticsResultState(document, documentContext, options) {
     if (
       documentContext &&
       documentContext.service &&

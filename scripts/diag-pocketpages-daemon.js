@@ -78,13 +78,71 @@ function collectChangedFiles(previousSnapshot, nextSnapshot) {
   return changes
 }
 
-function createSnapshotKey(serviceDir, snapshot) {
-  const normalizedServiceDir = path.resolve(serviceDir)
-  const entries = Array.from(snapshot.entries())
-    .sort((left, right) => left[0].localeCompare(right[0]))
-    .map(([filePath, token]) => `${filePath}\0${token}`)
+function normalizePath(filePath) {
+  return path.resolve(filePath).replace(/^[A-Z]:/, (drive) => drive.toLowerCase())
+}
 
-  return `${normalizedServiceDir}\0${entries.join('\0')}`
+function readDependencyToken(filePath) {
+  const stat = fs.statSync(filePath, { throwIfNoEntry: false })
+  return stat ? [stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':') : 'missing'
+}
+
+function trackTypeDependencies(serviceDir, service, dependencies) {
+  // 같은 서비스의 다른 파일 진단 결과가 캐시에 남아 있는 동안은 이전 참조도 유지한다.
+  function track(filePath) {
+    const normalized = normalizePath(filePath)
+    if (!dependencies.has(normalized)) {
+      dependencies.set(normalized, readDependencyToken(normalized))
+    }
+  }
+
+  const root = normalizePath(ROOT_DIR)
+  for (let dir = serviceDir; ; dir = path.dirname(dir)) {
+    for (const name of ['package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'node_modules/.package-lock.json']) {
+      track(path.join(dir, name))
+    }
+    if (dir === root || dir === path.dirname(dir)) {
+      break
+    }
+  }
+
+  const program = service.languageService.getProgram()
+  for (const source of program.getSourceFiles()) {
+    if (source.isDeclarationFile) {
+      track(source.fileName)
+    }
+  }
+
+  // 삭제된 선언이 복구되거나 패키지의 types 진입점이 바뀌는 경우도 추적한다.
+  for (const filePath of program.getMissingFilePaths().values()) {
+    track(filePath)
+  }
+
+  function trackResolution(resolution) {
+    const resolved = resolution.resolvedModule || resolution.resolvedTypeReferenceDirective
+    if (resolved?.originalPath) {
+      track(resolved.originalPath)
+    }
+    for (const filePath of resolution.affectingLocations || []) {
+      track(filePath)
+    }
+    for (const filePath of resolution.failedLookupLocations || []) {
+      if (/(?:\.d\.[cm]?ts|\/package\.json)$/i.test(filePath)) {
+        track(filePath)
+      }
+    }
+  }
+  program.forEachResolvedModule(trackResolution)
+  program.forEachResolvedTypeReferenceDirective(trackResolution)
+}
+
+function dependenciesChanged(dependencies) {
+  for (const [filePath, token] of dependencies) {
+    if (readDependencyToken(filePath) !== token) {
+      return true
+    }
+  }
+  return false
 }
 
 function createTargetCacheKey(target, serviceDirs) {
@@ -124,46 +182,33 @@ function resetIdleTimer(server, pipePath) {
   }, IDLE_TIMEOUT_MS)
 }
 
-function syncManagerForTarget(rawTarget) {
-  const target = resolveTarget(rawTarget)
-  let serviceDirs = []
-
-  if (target.mode === 'service') {
-    serviceDirs = target.serviceDirs
-  } else {
-    const normalizedFilePath = path.resolve(target.filePath)
-    const marker = `${path.sep}pb_hooks${path.sep}`
-    const markerIndex = normalizedFilePath.indexOf(marker)
-    if (markerIndex !== -1) {
-      serviceDirs = [normalizedFilePath.slice(0, markerIndex)]
-    }
-  }
-
-  if (serviceDirs.length === 0) {
-    return {
-      cacheKey: '',
-      snapshotKey: '',
-    }
-  }
-
+function syncManagerForTarget(target) {
+  const serviceDirs = target.serviceDirs.map(normalizePath)
   const allChanges = []
-  const snapshotKeys = []
-  let cacheable = true
+  let cacheable = serviceDirs.length > 0
 
   for (const serviceDir of serviceDirs) {
-    const normalizedServiceDir = path.resolve(serviceDir)
-    const previousSnapshot = serviceSnapshots.get(normalizedServiceDir) || new Map()
-    const nextSnapshot = buildServiceSnapshot(normalizedServiceDir)
-    if (
-      target.mode === 'file'
-      && (!nextSnapshot.has(target.filePath) || nextSnapshot.get(target.filePath) === 'asset')
-    ) {
-      cacheable = false
+    const snapshot = serviceSnapshots.get(serviceDir) || { files: new Map(), dependencies: new Map() }
+    const files = buildServiceSnapshot(serviceDir)
+    if (target.mode === 'file') {
+      const token = files.get(normalizePath(target.filePath))
+      cacheable = !!token && token !== 'asset'
     }
-    const changes = collectChangedFiles(previousSnapshot, nextSnapshot)
-
-    serviceSnapshots.set(normalizedServiceDir, nextSnapshot)
-    snapshotKeys.push(createSnapshotKey(normalizedServiceDir, nextSnapshot))
+    const changes = collectChangedFiles(snapshot.files, files)
+    const reset = dependenciesChanged(snapshot.dependencies)
+    if (reset) {
+      manager.disposeServiceForAppRoot(serviceDir)
+    }
+    if (reset || changes.length) {
+      snapshot.dependencies.clear()
+      for (const [key, cached] of resultCache) {
+        if (cached.serviceDirs.includes(serviceDir)) {
+          resultCache.delete(key)
+        }
+      }
+    }
+    snapshot.files = files
+    serviceSnapshots.set(serviceDir, snapshot)
     allChanges.push(...changes)
   }
 
@@ -171,11 +216,9 @@ function syncManagerForTarget(rawTarget) {
     manager.handleWatchedFileChanges(allChanges)
   }
 
-  snapshotKeys.sort((left, right) => left.localeCompare(right))
-
   return {
     cacheKey: cacheable ? createTargetCacheKey(target, serviceDirs) : '',
-    snapshotKey: snapshotKeys.join('\n'),
+    serviceDirs,
   }
 }
 
@@ -202,12 +245,11 @@ async function handleRequest(socket, rawText) {
     const rawTarget = request && typeof request.rawTarget === 'string' ? request.rawTarget : ''
     const profile = !!(request && request.profile)
 
-    const syncState = syncManagerForTarget(rawTarget)
-    const cacheKey = syncState && syncState.cacheKey ? syncState.cacheKey : ''
-    const snapshotKey = syncState && syncState.snapshotKey ? syncState.snapshotKey : ''
+    const target = resolveTarget(rawTarget)
+    const { cacheKey, serviceDirs } = syncManagerForTarget(target)
     const cached = !profile && cacheKey ? resultCache.get(cacheKey) : null
 
-    if (cached && cached.snapshotKey === snapshotKey) {
+    if (cached) {
       sendFinalResponse(socket, {
         ok: true,
         type: 'result',
@@ -218,6 +260,7 @@ async function handleRequest(socket, rawText) {
 
     const result = await runDiagnosticsAsync(rawTarget, {
       manager,
+      target,
       profile,
       onLine(line) {
         return sendResponseAndWait(socket, {
@@ -227,9 +270,16 @@ async function handleRequest(socket, rawText) {
       },
     })
 
+    for (const serviceDir of serviceDirs) {
+      const service = manager.getServiceForAppRoot(serviceDir)
+      if (service) {
+        trackTypeDependencies(serviceDir, service, serviceSnapshots.get(serviceDir).dependencies)
+      }
+    }
+
     if (!profile && cacheKey) {
       resultCache.set(cacheKey, {
-        snapshotKey,
+        serviceDirs,
         result,
       })
     }

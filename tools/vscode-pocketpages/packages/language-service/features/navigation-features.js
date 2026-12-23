@@ -86,13 +86,17 @@ function createNavigationFeatureHandlers(deps) {
         documentText,
         offset
       );
+      const includeAliases = options.includeModuleAliases === true;
+      if (resolvedModuleMemberContext && resolvedModuleMemberContext.canRenameModuleMember === false && !includeAliases) {
+        return null;
+      }
       if (!resolvedModuleMemberContext) {
         const requiredModuleMemberContext = service.getRequiredModuleMemberContextForNavigation(
           filePath,
           documentText,
           offset
         );
-        if (requiredModuleMemberContext && requiredModuleMemberContext.canRenameModuleMember !== false) {
+        if (requiredModuleMemberContext && (includeAliases || requiredModuleMemberContext.canRenameModuleMember !== false)) {
           const requiredModuleDefinitionInfo = service.getRequiredModuleMemberDefinitionInfo(
             filePath,
             requiredModuleMemberContext
@@ -296,7 +300,7 @@ function createNavigationFeatureHandlers(deps) {
           return null;
         }
 
-        const editKey = `${normalizePath(location.fileName)}:${location.textSpan.start}:${location.textSpan.start + location.textSpan.length}:${newName}`;
+        const editKey = `${normalizePath(location.fileName)}:${location.textSpan.start}:${location.textSpan.start + location.textSpan.length}`;
         if (!uniqueEdits.has(editKey)) {
           uniqueEdits.set(editKey, {
             filePath: normalizePath(location.fileName),
@@ -307,6 +311,7 @@ function createNavigationFeatureHandlers(deps) {
         }
       }
 
+      // A shorthand expansion must replace, not overlap, a plain TypeScript edit at the same span.
       for (const edit of service.collectResolvedModuleMemberUsageEdits(
         renameInfo.moduleDefinitionInfo.filePath,
         renameInfo.placeholder,
@@ -314,10 +319,8 @@ function createNavigationFeatureHandlers(deps) {
         service.getPagesCodeOverrides({ [normalizePath(filePath)]: documentText }),
         options
       )) {
-        const editKey = `${edit.filePath}:${edit.start}:${edit.end}:${edit.newText}`;
-        if (!uniqueEdits.has(editKey)) {
-          uniqueEdits.set(editKey, edit);
-        }
+        const editKey = `${edit.filePath}:${edit.start}:${edit.end}`;
+        uniqueEdits.set(editKey, edit);
       }
 
       for (const edit of service.collectRequiredModuleMemberUsageEdits(
@@ -327,10 +330,8 @@ function createNavigationFeatureHandlers(deps) {
         service.getPagesCodeOverrides({ [normalizePath(filePath)]: documentText }),
         options
       )) {
-        const editKey = `${edit.filePath}:${edit.start}:${edit.end}:${edit.newText}`;
-        if (!uniqueEdits.has(editKey)) {
-          uniqueEdits.set(editKey, edit);
-        }
+        const editKey = `${edit.filePath}:${edit.start}:${edit.end}`;
+        uniqueEdits.set(editKey, edit);
       }
 
       return {
@@ -487,29 +488,12 @@ function createNavigationFeatureHandlers(deps) {
         );
       }
 
-      let renameInfo = service.getCustomRenameInfo(filePath, documentText, offset);
+      const renameInfo = service.getCustomRenameInfo(filePath, documentText, offset, {
+        ...options,
+        includeModuleAliases: true,
+      });
       if (!renameInfo) {
-        const requiredModuleMemberContext = service.getRequiredModuleMemberContextForNavigation(
-          filePath,
-          documentText,
-          offset
-        );
-        const requiredModuleDefinitionInfo = service.getRequiredModuleMemberDefinitionInfo(
-          filePath,
-          requiredModuleMemberContext
-        );
-        if (!requiredModuleDefinitionInfo) {
-          return null;
-        }
-
-        renameInfo = {
-          canRename: true,
-          source: "required-module-member",
-          start: requiredModuleMemberContext.start,
-          end: requiredModuleMemberContext.end,
-          placeholder: requiredModuleDefinitionInfo.memberName,
-          moduleDefinitionInfo: requiredModuleDefinitionInfo,
-        };
+        return null;
       }
 
       if (!renameInfo.canRename || !renameInfo.moduleDefinitionInfo) {

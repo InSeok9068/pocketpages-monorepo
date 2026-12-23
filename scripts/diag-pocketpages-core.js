@@ -8,6 +8,7 @@ const path = require('path')
 const { performance } = require('perf_hooks')
 const {
   PocketPagesLanguageServiceManager,
+  findAppRoot,
   isSchemaSupportOnlyHookScriptFile,
   isSchemaSupportOnlyDiagnosticCode,
   ts,
@@ -106,26 +107,39 @@ function getDiagIpcPath() {
   return path.join(os.tmpdir(), `pocketpages-diag-${hash}.sock`)
 }
 
-function resolveTarget(rawArg) {
-  if (!rawArg) {
-    return {
-      mode: 'service',
-      serviceDirs: collectServiceDirs(''),
+function validateSchema(serviceDir) {
+  const schemaPath = path.join(serviceDir, 'pb_schema.json')
+  try {
+    const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'))
+    if (!Array.isArray(schema)) {
+      throw new Error('Expected a JSON array.')
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw new Error(`Invalid PocketPages schema at ${schemaPath}: ${error.message}`)
     }
   }
+}
 
-  const resolved = path.resolve(fromMsysPath(rawArg))
-  if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+function resolveTarget(rawArg) {
+  const resolved = rawArg && path.resolve(fromMsysPath(rawArg))
+  if (resolved && fs.statSync(resolved, { throwIfNoEntry: false })?.isFile()) {
+    const appRoot = findAppRoot(resolved)
+    if (appRoot) {
+      validateSchema(appRoot)
+    }
     return {
       mode: 'file',
       filePath: resolved,
+      serviceDirs: appRoot ? [appRoot] : [],
     }
   }
 
-  return {
-    mode: 'service',
-    serviceDirs: collectServiceDirs(rawArg),
+  const serviceDirs = collectServiceDirs(rawArg)
+  for (const serviceDir of serviceDirs) {
+    validateSchema(serviceDir)
   }
+  return { mode: 'service', serviceDirs }
 }
 
 function collectServiceDirs(serviceArg) {
@@ -216,7 +230,9 @@ function collectPagesAssetFiles(serviceDir) {
       const absolutePath = path.resolve(currentDir, entry.name)
 
       if (entry.isDirectory()) {
-        queue.push(absolutePath)
+        if (entry.name !== 'node_modules') {
+          queue.push(absolutePath)
+        }
         continue
       }
 
@@ -570,7 +586,7 @@ function* runDiagnosticsSteps(rawArg, options = {}) {
 
   yield* appendLine(lines, 'Running PocketPages editor diagnostics...')
 
-  const target = resolveTarget(rawArg)
+  const target = options.target || resolveTarget(rawArg)
 
   if (target.mode === 'file') {
     yield* appendLine(lines, `Checking file: ${toDisplayPath(target.filePath)}`)

@@ -18,6 +18,7 @@ const {
   POCKETPAGES_GLOBAL_NAMES,
   collectIncludeCallEntries,
   isRuntimeIncludeRequestPath,
+  readSmallFileIdentity,
 } = require("./project-index");
 const { createDocumentAnalysis, createSourceFileForText } = require("./document-analysis");
 const {
@@ -518,7 +519,7 @@ function collectStaticRequireCallContexts(documentText, options = {}) {
   const seen = new Set();
 
   for (const segment of getStaticRequireSearchSegments(documentText, options)) {
-    const sourceFile = createSourceFileForText("pocketpages-static-require.js", segment.text);
+    const sourceFile = options.sourceFile || createSourceFileForText("pocketpages-static-require.js", segment.text);
     const visit = (node) => {
       if (
         ts.isCallExpression(node) &&
@@ -3987,7 +3988,7 @@ class ProjectLanguageService {
     this.includePreludeCache = new Map();
     this.includeLocalsRevisionByTarget = new Map();
     this.includeCallerCodeSignatures = new Map();
-    this.includeCallerDependencyCache = new Map();
+    this.scriptDependencyCache = new Map();
     this.includeModuleRevision = 0;
     this.schemaTypePreludeCache = null;
     this.resolveModuleReturnTypeCache = new Map();
@@ -4162,7 +4163,7 @@ class ProjectLanguageService {
     this.includeCallEntriesCache.clear();
     this.includePreludeCache.clear();
     this.includePreludeStack.clear();
-    this.includeCallerDependencyCache.clear();
+    this.scriptDependencyCache.clear();
     this.schemaTypePreludeCache = null;
     this.resolveModuleReturnTypeCache.clear();
     this.scriptSchemaDiagnosticsCache.clear();
@@ -4249,6 +4250,9 @@ class ProjectLanguageService {
       (isPagesPath || isSchemaOnlyHookScript) &&
       (changeType === "create" || changeType === "delete");
 
+    if (isStructureChange) {
+      this.scriptDependencyCache.clear();
+    }
     const previousIncludeTargets = isPagesPath ? this.collectPreviousIncludeTargets(normalizedFilePath) : null;
     if (isPagesPath) {
       if (isStructureChange) {
@@ -4437,19 +4441,11 @@ class ProjectLanguageService {
       const documentSnapshot = this.getDocumentSnapshot(normalizedFilePath);
       return documentSnapshot && documentSnapshot.snapshotId
         ? documentSnapshot.snapshotId
-        : "override:unknown";
+        : this.getDocumentTextIdentity(normalizedFilePath, this.documentOverrides.get(normalizedFilePath));
     }
 
-    if (!fileExists(normalizedFilePath)) {
-      return "missing";
-    }
-
-    const stats = statSyncCached(normalizedFilePath);
-    try {
-      return `disk:${stats.mtimeMs}:${stats.size}:${hashText(readFileText(normalizedFilePath))}`;
-    } catch (_error) {
-      return `disk:${stats.mtimeMs}:${stats.size}`;
-    }
+    const identity = readSmallFileIdentity(normalizedFilePath);
+    return identity.exists ? `disk:${identity.mtimeMs}:${identity.size}:${identity.hash}` : "missing";
   }
 
   getDocumentTextIdentity(filePath, documentText) {
@@ -4668,63 +4664,77 @@ class ProjectLanguageService {
     const normalizedFilePath = normalizePath(filePath);
     const dependencies = [];
 
-    for (const requestPath of collectResolveRequestPaths(analysisText)) {
+    if (!/resolve|require|\\u/.test(analysisText)) {
+      return dependencies;
+    }
+    const sourceFile = createSourceFileForText("pocketpages-dependencies.js", analysisText);
+    for (const requestPath of collectResolveRequestPaths(analysisText, { sourceFile })) {
       const targetFilePath = this.projectIndex.resolveResolveTarget(normalizedFilePath, requestPath);
       if (targetFilePath && isScriptFile(targetFilePath)) {
-        dependencies.push(`resolve:${normalizePath(targetFilePath)}`);
+        dependencies.push(normalizePath(targetFilePath));
       }
     }
 
-    for (const requireContext of collectStaticRequireCallContexts(analysisText, { filePath: normalizedFilePath })) {
+    for (const requireContext of collectStaticRequireCallContexts(analysisText, { sourceFile })) {
       const targetFilePath = this.projectIndex.resolveRequireTarget(
         normalizedFilePath,
         requireContext.value,
         requireContext
       );
       if (targetFilePath && isScriptFile(targetFilePath)) {
-        dependencies.push(`require:${normalizePath(targetFilePath)}`);
+        dependencies.push(normalizePath(targetFilePath));
       }
     }
 
     return dependencies;
   }
 
-  getScriptDependencyToken(dependency) {
-    return `${dependency}:${this.getDocumentSnapshotToken(dependency.slice(dependency.indexOf(":") + 1))}`;
+  getDirectScriptDependencies(filePath, token, documentText) {
+    const cached = this.scriptDependencyCache.get(filePath);
+    const structureVersion = this.projectIndex.pagesStructureVersion;
+    if (cached && cached.token === token && cached.structureVersion === structureVersion) {
+      return cached.dependencies;
+    }
+
+    const text = documentText ?? this.getDocumentOverride(filePath) ?? readSmallFileIdentity(filePath).text;
+    const dependencies = this.collectScriptDependencies(filePath, toAnalysisText(filePath, text));
+    this.scriptDependencyCache.set(filePath, { token, structureVersion, dependencies });
+    return dependencies;
+  }
+
+  getScriptDependencyTokens(filePath, token, documentText) {
+    const visited = new Set([filePath]);
+    const pending = [...this.getDirectScriptDependencies(filePath, token, documentText)];
+    const tokens = [];
+    while (pending.length) {
+      const target = pending.pop();
+      if (visited.has(target)) {
+        continue;
+      }
+      visited.add(target);
+      const targetToken = this.getDocumentSnapshotToken(target);
+      tokens.push(`${target}:${targetToken}`);
+      if (targetToken !== "missing" && !/\/(?:node_modules|vendor)\/|\.min\.[cm]?js$/i.test(target)) {
+        pending.push(...this.getDirectScriptDependencies(target, targetToken));
+      }
+    }
+    return tokens.sort();
   }
 
   getIncludeCallerDependencyKey(callerFilePath, callerToken) {
-    let cached = this.includeCallerDependencyCache.get(callerFilePath);
-    if (!cached || cached.callerToken !== callerToken || cached.structureVersion !== this.projectIndex.pagesStructureVersion) {
-      cached = {
-        callerToken,
-        structureVersion: this.projectIndex.pagesStructureVersion,
-        dependencies: this.collectScriptDependencies(
-          callerFilePath,
-          toAnalysisText(callerFilePath, this.getDocumentText(callerFilePath))
-        ),
-      };
-      this.includeCallerDependencyCache.set(callerFilePath, cached);
-    }
-
-    return cached.dependencies.map((dependency) => this.getScriptDependencyToken(dependency)).join(",");
+    return this.getScriptDependencyTokens(normalizePath(callerFilePath), callerToken).join(",");
   }
 
   getTypeScriptDependencyIdentity(filePath, documentText) {
     const normalizedFilePath = normalizePath(filePath);
-    const analysisText = toAnalysisText(normalizedFilePath, documentText);
-    const dependencyTokens = new Set(
-      this.collectScriptDependencies(normalizedFilePath, analysisText)
-        .map((dependency) => this.getScriptDependencyToken(dependency))
-    );
+    const token = this.getDocumentTextIdentity(normalizedFilePath, documentText);
+    const dependencyTokens = this.getScriptDependencyTokens(normalizedFilePath, token, documentText);
 
     if (isEjsFile(normalizedFilePath) && isPrivatePagesFile(normalizedFilePath)) {
-      dependencyTokens.add(`include-locals:${this.projectIndex.pagesContentVersion}`);
+      dependencyTokens.push(`include-locals:${this.projectIndex.pagesContentVersion}`);
     }
 
-    return dependencyTokens.size
-      ? `ts-deps:${[...dependencyTokens].sort().join("|")}`
-      : "ts-deps:none";
+    return dependencyTokens.length ? `ts-deps:${dependencyTokens.join("|")}` : "ts-deps:none";
   }
 
   getDiagnosticsLaneResultIds(filePath, documentText, options = {}) {
@@ -4734,26 +4744,24 @@ class ProjectLanguageService {
   computeDiagnosticsLaneResultIds(filePath, documentText, options = {}) {
     const normalizedFilePath = normalizePath(filePath);
     const sourceIdentity = this.getDocumentTextIdentity(normalizedFilePath, documentText);
-    const semanticMode = options.includeSemanticDiagnostics === false ? "syntactic" : "semantic";
-    const typeScriptMode = options.includeTypeScriptDiagnostics === false ? "no-ts" : "ts";
     const laneMetadata =
       options.laneMetadata && typeof options.laneMetadata === "object"
         ? options.laneMetadata
         : this.getDiagnosticsLaneMetadata(normalizedFilePath, documentText, options);
     const sourceLane = `source:${sourceIdentity}`;
     const schemaIdentity = this.getSchemaDiagnosticsIdentity();
-    const schemaTypeIdentity = this.getSchemaTypeIdentity();
     const schemaLane = `${sourceLane}|${schemaIdentity}`;
-    const ambientLane = `ambient:${this.getAmbientSnapshotKey()}`;
     const structureLane = `structure:${this.projectIndex.pagesStructureVersion}`;
     const assetLane = `assets:${this.projectIndex.pagesAssetVersion}`;
     const pagesContentLane = `pages:${this.projectIndex.pagesContentVersion}`;
-    const typeScriptDependencyLane = this.getTypeScriptDependencyIdentity(normalizedFilePath, documentText);
+    const typeScriptDependencyLane = laneMetadata.server.dependencyIdentity;
     const preparedServerLane = `prepared-server:${this.getPreparedVirtualLaneIdentity(normalizedFilePath, documentText, "server")}`;
     const preparedTemplateLane = `prepared-template:${this.getPreparedVirtualLaneIdentity(normalizedFilePath, documentText, "template")}`;
     const serverRegionLane = this.getDiagnosticsRegionLaneIdentity(laneMetadata.server);
     const templateRegionLane = this.getDiagnosticsRegionLaneIdentity(laneMetadata.template);
-    const projectRuleAgentsLane = this.getDiagnosticsRegionLaneIdentity(laneMetadata["project-rule:agents"]);
+    const projectRuleAgentsLane = isScriptFile(normalizedFilePath)
+      ? sourceLane
+      : this.getDiagnosticsRegionLaneIdentity(laneMetadata["project-rule:agents"]);
     const projectRuleIncludeCallersLane = this.getDiagnosticsRegionLaneIdentity(laneMetadata["project-rule:include-callers"]);
 
     return {
@@ -4762,33 +4770,11 @@ class ProjectLanguageService {
       server:
         options.includeServerBlockDiagnostics === false
           ? "disabled"
-          : [
-              "server",
-              typeScriptMode,
-              semanticMode,
-              serverRegionLane,
-              preparedServerLane,
-              typeScriptDependencyLane,
-              schemaTypeIdentity,
-              structureLane,
-              assetLane,
-              ambientLane,
-            ].join("|"),
+          : ["server", serverRegionLane, preparedServerLane, typeScriptDependencyLane, assetLane].join("|"),
       template:
         options.includeTemplateDiagnostics === false
           ? "disabled"
-          : [
-              "template",
-              typeScriptMode,
-              semanticMode,
-              templateRegionLane,
-              preparedTemplateLane,
-              typeScriptDependencyLane,
-              schemaTypeIdentity,
-              structureLane,
-              assetLane,
-              ambientLane,
-            ].join("|"),
+          : ["template", templateRegionLane, preparedTemplateLane, typeScriptDependencyLane, assetLane].join("|"),
       "script-schema":
         options.includeScriptSchemaDiagnostics === false
           ? "disabled"
@@ -4834,16 +4820,10 @@ class ProjectLanguageService {
       return filePaths
         .map((filePath) => {
           const normalizedFilePath = normalizePath(filePath);
-          if (!fileExists(normalizedFilePath)) {
-            return `${normalizedFilePath}:missing`;
-          }
-
-          const stats = statSyncCached(normalizedFilePath);
-          try {
-            return `${normalizedFilePath}:${stats.mtimeMs}:${stats.size}:${hashText(readFileText(normalizedFilePath))}`;
-          } catch (_error) {
-            return `${normalizedFilePath}:${stats.mtimeMs}:${stats.size}`;
-          }
+          const identity = readSmallFileIdentity(normalizedFilePath);
+          return identity.exists
+            ? `${normalizedFilePath}:${identity.mtimeMs}:${identity.size}:${identity.hash}`
+            : `${normalizedFilePath}:missing`;
         })
         .join("|");
     });
@@ -9439,49 +9419,26 @@ class ProjectLanguageService {
   }
 
   collectResolvedModuleMemberUsageLocations(targetModuleFilePath, memberName, overrides = {}, options = {}) {
-    const normalizedTargetFilePath = normalizePath(targetModuleFilePath);
-    const uniqueLocations = new Map();
-
-    for (const entry of this.projectIndex.getPagesCodeFiles()) {
-      if (this.shouldCancelOperation(options)) {
-        return [];
-      }
-
-      const codeFilePath = normalizePath(entry.filePath);
-      const documentText =
-        Object.prototype.hasOwnProperty.call(overrides, codeFilePath) ? overrides[codeFilePath] : this.getDocumentText(codeFilePath);
-      const analysisText = toAnalysisText(codeFilePath, documentText);
-      const contexts = collectResolvedModuleMemberContexts(analysisText);
-
-      for (const context of contexts) {
-        if (this.shouldCancelOperation(options)) {
-          return [];
-        }
-
-        if (context.memberName !== memberName) {
-          continue;
-        }
-
-        const resolvedModuleFilePath = this.projectIndex.resolveResolveTarget(codeFilePath, context.modulePath);
-        if (!resolvedModuleFilePath || normalizePath(resolvedModuleFilePath) !== normalizedTargetFilePath) {
-          continue;
-        }
-
-        const locationKey = `${codeFilePath}:${context.start}:${context.end}`;
-        if (!uniqueLocations.has(locationKey)) {
-          uniqueLocations.set(locationKey, {
-            filePath: codeFilePath,
-            start: context.start,
-            end: context.end,
-          });
-        }
-      }
-    }
-
-    return [...uniqueLocations.values()];
+    return this.collectModuleMemberUsageLocations(
+      collectResolvedModuleMemberContexts,
+      targetModuleFilePath,
+      memberName,
+      overrides,
+      options
+    );
   }
 
   collectRequiredModuleMemberUsageLocations(targetModuleFilePath, memberName, overrides = {}, options = {}) {
+    return this.collectModuleMemberUsageLocations(
+      collectRequiredModuleMemberContexts,
+      targetModuleFilePath,
+      memberName,
+      overrides,
+      options
+    );
+  }
+
+  collectModuleMemberUsageLocations(collectContexts, targetModuleFilePath, memberName, overrides, options) {
     const normalizedTargetFilePath = normalizePath(targetModuleFilePath);
     const uniqueLocations = new Map();
 
@@ -9491,10 +9448,11 @@ class ProjectLanguageService {
       }
 
       const codeFilePath = normalizePath(entry.filePath);
-      const documentText =
-        Object.prototype.hasOwnProperty.call(overrides, codeFilePath) ? overrides[codeFilePath] : this.getDocumentText(codeFilePath);
+      const documentText = Object.prototype.hasOwnProperty.call(overrides, codeFilePath)
+        ? overrides[codeFilePath]
+        : this.getDocumentText(codeFilePath);
       const analysisText = toAnalysisText(codeFilePath, documentText);
-      const contexts = collectRequiredModuleMemberContexts(analysisText);
+      const contexts = collectContexts(analysisText);
 
       for (const context of contexts) {
         if (this.shouldCancelOperation(options)) {
@@ -9505,11 +9463,10 @@ class ProjectLanguageService {
           continue;
         }
 
-        const resolvedModuleFilePath = this.projectIndex.resolveRequireTarget(
-          codeFilePath,
-          context.modulePath,
-          context
-        );
+        const resolvedModuleFilePath =
+          context.kind === "required-module-member"
+            ? this.projectIndex.resolveRequireTarget(codeFilePath, context.modulePath, context)
+            : this.projectIndex.resolveResolveTarget(codeFilePath, context.modulePath);
         if (!resolvedModuleFilePath || normalizePath(resolvedModuleFilePath) !== normalizedTargetFilePath) {
           continue;
         }
@@ -9523,6 +9480,7 @@ class ProjectLanguageService {
           };
           if (options.includeRenameMetadata) {
             location.canRenameModuleMember = context.canRenameModuleMember !== false;
+            location.shorthand = context.rangeKind === "shorthand";
           }
           uniqueLocations.set(locationKey, location);
         }
@@ -9533,7 +9491,29 @@ class ProjectLanguageService {
   }
 
   collectRequiredModuleMemberUsageEdits(targetModuleFilePath, memberName, newName, overrides = {}, options = {}) {
-    return this.collectRequiredModuleMemberUsageLocations(targetModuleFilePath, memberName, overrides, {
+    return this.collectModuleMemberUsageEdits(
+      collectRequiredModuleMemberContexts,
+      targetModuleFilePath,
+      memberName,
+      newName,
+      overrides,
+      options
+    );
+  }
+
+  collectResolvedModuleMemberUsageEdits(targetModuleFilePath, memberName, newName, overrides = {}, options = {}) {
+    return this.collectModuleMemberUsageEdits(
+      collectResolvedModuleMemberContexts,
+      targetModuleFilePath,
+      memberName,
+      newName,
+      overrides,
+      options
+    );
+  }
+
+  collectModuleMemberUsageEdits(collectContexts, targetModuleFilePath, memberName, newName, overrides, options) {
+    return this.collectModuleMemberUsageLocations(collectContexts, targetModuleFilePath, memberName, overrides, {
       includeRenameMetadata: true,
       shouldCancel: options.shouldCancel,
     })
@@ -9542,15 +9522,8 @@ class ProjectLanguageService {
         filePath: location.filePath,
         start: location.start,
         end: location.end,
-        newText: newName,
+        newText: location.shorthand ? `${memberName}: ${newName}` : newName,
       }));
-  }
-
-  collectResolvedModuleMemberUsageEdits(targetModuleFilePath, memberName, newName, overrides = {}, options = {}) {
-    return this.collectResolvedModuleMemberUsageLocations(targetModuleFilePath, memberName, overrides, options).map((location) => ({
-      ...location,
-      newText: newName,
-    }));
   }
 
   getCompletionData(filePath, documentText, offset, options = {}) {

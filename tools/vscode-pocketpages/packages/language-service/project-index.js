@@ -4116,5 +4116,6 @@ module.exports = {
   isRuntimeIncludeRequestPath,
   normalizePath,
   fileExists,
+  readSmallFileIdentity,
   quoteRegex,
 }
