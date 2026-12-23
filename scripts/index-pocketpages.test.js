@@ -41,6 +41,14 @@ fs.writeFileSync(
   path.join(fixture, 'pb_hooks/jobs/entry-job.js'),
   "require(__hooks + '/pages/_private/entry-data.js').load()\n$app.findRecordById('entries', 'example')\n"
 )
+fs.writeFileSync(
+  path.join(pagesRoot, '_private/entry-query.js'),
+  "exports.count = function () {\n  return $app.db().newQuery('SELECT count(*) FROM entries')\n}\n"
+)
+fs.writeFileSync(
+  path.join(pagesRoot, 'other/count.ejs'),
+  "<script server>\nresolve('entry-query').count()\n</script>\n"
+)
 after(() => fs.rmSync(fixture, { recursive: true, force: true }))
 
 function runCli(args) {
@@ -272,4 +280,36 @@ test('실제 CLI: pages 밖의 job을 여러 경로 표기로 조회하고 영�
   assert.deepEqual(target.impactByFile.affectedHookScripts, [file])
   const list = readPayload(runCli([fixture, '--section', 'impactByFile', '--json'])).impactByFile
   assert.equal(list.find((entry) => entry.file === '_private/entry-data.js').affectedHookScriptCount, 1)
+})
+
+test('실제 CLI: --collection은 메서드·SQL 사용처와 영향 범위를 모아 표시', () => {
+  const payload = readPayload(runCli([fixture, '--collection', 'entries', '--json']))
+  assert.equal(payload.mode, 'collection')
+  assert.equal(payload.existsInSchema, true)
+  assert.deepEqual(payload.missingFields, [])
+  assert.deepEqual(
+    payload.files.map((entry) => [entry.file, entry.usageLines]).sort((left, right) => (left[0] < right[0] ? -1 : 1)),
+    [
+      ['../jobs/entry-job.js', { findRecordById: [2] }],
+      ['_private/entry-query.js', { sql: [2] }],
+      [relativeFile, { findRecordById: [2], findRecordsByFilter: [5] }],
+    ]
+  )
+  assert.deepEqual(payload.files.find((entry) => entry.file === relativeFile).fieldLines, { title: [3, 4, 5] })
+  assert.deepEqual(payload.affectedRoutePaths, ['/entries/detail', '/other/count'])
+  assert.deepEqual(payload.affectedHookScripts, ['../jobs/entry-job.js'])
+})
+
+test('실제 CLI: --collection의 잘못된 이름과 옵션 조합은 거부', () => {
+  for (const [args, message] of [
+    [['--collection', 'nope'], /Unknown collection: nope\. Available: entries/],
+    [['--collection'], /--collection requires/],
+    [['--collection', '--json'], /--collection requires/],
+    [['--collection', 'entries', '--section', 'routes'], /cannot be combined/],
+    [['--collection', 'entries', '--file', relativeFile], /cannot be combined/],
+  ]) {
+    const result = runCli([fixture, ...args])
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, message)
+  }
 })

@@ -27,7 +27,9 @@ function uniqueSorted(values) {
 
 function resolveServiceDir(rawArg) {
   if (!rawArg) {
-    throw new Error('Usage: node scripts/index-pocketpages.js <service> [--section <name>] [--file <relative-path>] [--json|--pretty]')
+    throw new Error(
+      'Usage: node scripts/index-pocketpages.js <service> [--section <name>] [--file <relative-path>] [--collection <name>] [--json|--pretty]'
+    )
   }
 
   const asPath = path.resolve(fromMsysPath(rawArg))
@@ -48,6 +50,7 @@ function parseArgs(argv) {
   let pretty = true
   let section = null
   let file = null
+  let collection = null
 
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index]
@@ -92,6 +95,17 @@ function parseArgs(argv) {
       continue
     }
 
+    if (value === '--collection') {
+      const nextValue = argv[index + 1]
+      if (!nextValue || nextValue.startsWith('-')) {
+        throw new Error('--collection requires a collection name.')
+      }
+
+      collection = nextValue
+      index += 1
+      continue
+    }
+
     if (value.startsWith('--')) {
       throw new Error(`Unknown option: ${value}`)
     }
@@ -104,11 +118,16 @@ function parseArgs(argv) {
     throw new Error(`Unexpected argument: ${value}`)
   }
 
+  if (collection && (section || file)) {
+    throw new Error('--collection cannot be combined with --section or --file.')
+  }
+
   return {
     serviceArg,
     pretty,
     section,
     file,
+    collection,
   }
 }
 
@@ -643,6 +662,49 @@ function buildFileView(report, relativePath) {
   return payload
 }
 
+/**
+ * 컬렉션 하나를 쓰는 파일과 영향 범위를 모읍니다.
+ * @param {object} report 인덱스 보고서입니다.
+ * @param {string} collectionName 조회할 컬렉션 이름입니다.
+ * @returns {object} 파일별 사용 위치와 영향받는 라우트·hook script입니다.
+ */
+function buildCollectionView(report, collectionName) {
+  const { collectionNames, collections, fields } = report.schemaUsage
+  const usages = collections.filter((entry) => entry.collectionName === collectionName)
+  if (!collectionNames.includes(collectionName) && usages.length === 0) {
+    throw new Error(`Unknown collection: ${collectionName}. Available: ${collectionNames.filter((name) => !name.startsWith('_')).join(', ')}`)
+  }
+
+  const fieldUsages = fields.filter((entry) => entry.inferredCollectionName === collectionName)
+  const groupLines = (entries, key) => {
+    const linesByName = {}
+    for (const entry of entries) {
+      const lines = (linesByName[entry[key]] = linesByName[entry[key]] || [])
+      if (!lines.includes(entry.location.line)) lines.push(entry.location.line)
+    }
+    for (const lines of Object.values(linesByName)) lines.sort((left, right) => left - right)
+    return linesByName
+  }
+  const files = uniqueSorted([...usages, ...fieldUsages].map((entry) => entry.sourceRelativePath))
+  const impacts = report.impactByFile.filter((entry) => files.includes(entry.relativePath))
+
+  return {
+    service: report.service,
+    mode: 'collection',
+    collection: collectionName,
+    existsInSchema: collectionNames.includes(collectionName),
+    missingFields: uniqueSorted(fieldUsages.filter((entry) => entry.existsInSchema === false).map((entry) => entry.fieldName)),
+    files: files.map((file) => ({
+      file,
+      usageLines: groupLines(usages.filter((entry) => entry.sourceRelativePath === file), 'methodName'),
+      fieldLines: groupLines(fieldUsages.filter((entry) => entry.sourceRelativePath === file), 'fieldName'),
+      uninferredFieldCount: fields.filter((entry) => entry.sourceRelativePath === file && !entry.inferredCollectionName).length,
+    })),
+    affectedRoutePaths: uniqueSorted(impacts.flatMap((entry) => entry.affectedRoutes.map((route) => route.routePath))),
+    affectedHookScripts: uniqueSorted(impacts.flatMap((entry) => entry.affectedHookScripts.map((script) => script.relativePath))),
+  }
+}
+
 function buildCompactPayload(report, section, relativePath) {
   if (!section && !relativePath) {
     return buildSummary(report)
@@ -682,15 +744,15 @@ function main() {
     appRoot: serviceDir,
   })
 
-  let relativePath = null
+  let payload
   try {
-    relativePath = resolveRelativePath(report, parsed.file)
+    payload = parsed.collection
+      ? buildCollectionView(report, parsed.collection)
+      : buildCompactPayload(report, parsed.section, resolveRelativePath(report, parsed.file))
   } catch (error) {
     console.error(String(error.message || error))
     process.exit(1)
   }
-
-  const payload = buildCompactPayload(report, parsed.section, relativePath)
   const spacing = parsed.pretty ? 2 : 0
 
   process.stdout.write(`${JSON.stringify(payload, null, spacing)}\n`)

@@ -33,7 +33,7 @@ Usage:
   ./task.sh preflight
   ./task.sh knip [-- <extra args>]
   ./task.sh gitleaks [--staged|--history|--range <git-log-range>|--latest|--ci] [-- <extra args>]
-  ./task.sh index <service> [--section <name>] [--file <relative-path>] [--json|--pretty]
+  ./task.sh index <service> [--section <name>] [--file <relative-path>] [--collection <name>] [--json|--pretty]
   ./task.sh new [service] [-- <extra args>]
   ./task.sh css [service]
   ./task.sh bundle
@@ -907,7 +907,7 @@ run_index() {
   fi
 
   if [[ -z "$service" ]]; then
-    echo "Usage: ./task.sh index <service> [--section <name>] [--file <relative-path>] [--json|--pretty]" >&2
+    echo "Usage: ./task.sh index <service> [--section <name>] [--file <relative-path>] [--collection <name>] [--json|--pretty]" >&2
     exit 1
   fi
 
@@ -2630,7 +2630,7 @@ case "${1:-help}" in
     ;;
   index)
     shift
-    [[ -n "${1:-}" ]] || { echo "Usage: ./task.sh index <service> [--section <name>] [--file <relative-path>] [--json|--pretty]" >&2; exit 1; }
+    [[ -n "${1:-}" ]] || { echo "Usage: ./task.sh index <service> [--section <name>] [--file <relative-path>] [--collection <name>] [--json|--pretty]" >&2; exit 1; }
     service="$1"
     shift || true
     run_index "$service" "$@"

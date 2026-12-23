@@ -453,7 +453,9 @@ EJS code block 내부에 semantic token을 제공합니다.
 - `--file`은 pages 기준, `pb_hooks/pages/`를 붙인 앱 기준, `apps/<service>/...` 저장소 기준, 절대 경로를 지원합니다. 유일한 파일명이나 접미 경로도 가능하며 모호하면 오류를 반환합니다.
 - `resolveGraph`는 `resolve()`와 리터럴 로컬 `require()` 및 `require(__hooks + '/...')`를 수집하고 `sourceType`으로 구분합니다. npm 패키지명과 임의 동적 require는 분석하지 않습니다.
 - `impactByFile`은 페이지의 파일 의존성을 include/resolve/require 연결을 따라 전파하며, 순환 참조를 허용합니다. URL 링크는 코드 의존성으로 전파하지 않습니다.
-- `resolveGraph`, `schemaUsage`, `impactByFile`은 `pb_hooks/jobs`, `*.pb.js` 같은 pages 밖의 hook script도 분석하며 `../jobs/...` 경로로 표시합니다. 모듈을 직접·간접으로 쓰는 hook script는 `affectedHookScripts`에 나옵니다. SQL 문자열 속 테이블은 분석하지 않습니다.
+- `resolveGraph`, `schemaUsage`, `impactByFile`은 `pb_hooks/jobs`, `*.pb.js` 같은 pages 밖의 hook script도 분석하며 `../jobs/...` 경로로 표시합니다. 모듈을 직접·간접으로 쓰는 hook script는 `affectedHookScripts`에 나옵니다.
+- `schemaUsage`의 컬렉션 사용에는 SQL 문자열(`methodName: sql`), `$app.db()` query builder, 같은 파일의 문자열 상수로 쓴 이름도 포함됩니다. SQL 속 필드 이름과 실행 중에 정해지는 테이블 이름은 분석하지 않습니다.
+- `./task.sh index <service> --collection <name>`은 컬렉션 하나를 쓰는 파일, 줄 번호, 필드와 영향받는 라우트·hook script만 모아 보여줍니다. `uninferredFieldCount`는 그 파일에서 소속 컬렉션을 알 수 없는 필드 수입니다.
 - layout·middleware는 디렉터리 하위, `+load.js`는 같은 디렉터리의 페이지, 루트 `+config.js`는 전체 페이지의 정적 영향 범위를 표시합니다. 응답 형식에 따라 layout을 건너뛰는 실행 분기까지 판정하는 결과는 아닙니다.
 - `fetch('/api/path?' + query.toString())`처럼 첫 리터럴에 고정 경로와 query/hash 구분자가 있는 호출도 수집합니다. `'/api/' + id` 같은 동적 경로는 추론하지 않습니다.
 - 스키마 상세 결과의 `accessKind`와 `methodName`은 Record 접근·필터·정렬 사용을 구분합니다.

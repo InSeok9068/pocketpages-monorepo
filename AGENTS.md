@@ -174,7 +174,7 @@ Use index sections when relevant:
 - `partials` before `_private/*.ejs` partial change
 - `resolveGraph` before `_private/*.js` module change
 - `routeLinks` before route, redirect, `href`, `action`, `hx-*` change
-- `schemaUsage` before collection or field change
+- `--collection <name>` before collection or field change; open the lines listed under `sql` because SQL fields are not indexed
 - `routes` when route list or path matters
 
 ---

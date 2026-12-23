@@ -174,7 +174,7 @@
 - `_private/*.ejs` partial 변경 전에는 `partials`
 - `_private/*.js` module 변경 전에는 `resolveGraph`
 - route, redirect, `href`, `action`, `hx-*` 변경 전에는 `routeLinks`
-- collection 또는 field 변경 전에는 `schemaUsage`
+- collection 또는 field 변경 전에는 `--collection <name>`으로 조회한다. SQL 속 field는 분석되지 않으므로 `sql`로 표시된 줄은 직접 열어 확인한다
 - route 목록이나 path 자체가 중요하면 `routes`
 
 ---

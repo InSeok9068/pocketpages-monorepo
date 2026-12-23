@@ -6,6 +6,7 @@ const ts = require('typescript')
 const { getStaticRequireCallContext } = require('../language-core/static-require')
 const { buildTemplateVirtualText } = require('../language-core/ejs-template')
 const { PocketPagesProjectIndex, normalizePath } = require('./project-index')
+const { collectDatabaseTableUsages } = require('./database-table-usage')
 const {
   collectPathContexts,
   collectResolveRequestPaths,
@@ -546,11 +547,12 @@ function buildRouteLinks(projectIndex, codeFiles) {
  * schema 사용 보고서 섹션을 만듭니다.
  * @param {PocketPagesProjectIndex} projectIndex PocketPages 인덱스입니다.
  * @param {Array<{ filePath: string, relativePath: string, sourceText: string, analysisText: string }>} codeFiles 코드 파일 목록입니다.
- * @returns {{ collections: Array<object>, fields: Array<object> }} 스키마 사용 결과입니다.
+ * @returns {{ collectionNames: string[], collections: Array<object>, fields: Array<object> }} 스키마 컬렉션 이름과 사용 결과입니다.
  */
 function buildSchemaUsage(projectIndex, codeFiles) {
   const collections = []
   const fields = []
+  const collectionNames = projectIndex.getCollectionNames()
   const collectionMethodNames = projectIndex.getCollectionMethodNames()
 
   const addFieldUsage = (entry, context, collectionReference, accessKind) => {
@@ -598,6 +600,17 @@ function buildSchemaUsage(projectIndex, codeFiles) {
       collectionMethodNames,
     })
 
+    for (const usage of collectDatabaseTableUsages(entry.analysisText, { collectionNames, collectionMethodNames })) {
+      collections.push({
+        sourceFilePath: entry.filePath,
+        sourceRelativePath: entry.relativePath,
+        collectionName: usage.collectionName,
+        methodName: usage.methodName,
+        existsInSchema: true,
+        location: toLocation(entry.filePath, entry.sourceText, usage.start, usage.end),
+      })
+    }
+
     for (const context of contexts) {
       const location = toLocation(entry.filePath, entry.sourceText, context.start, context.end)
 
@@ -634,6 +647,7 @@ function buildSchemaUsage(projectIndex, codeFiles) {
   }
 
   return {
+    collectionNames,
     collections: collections.sort((left, right) => {
       if (left.sourceFilePath !== right.sourceFilePath) {
         return left.sourceFilePath.localeCompare(right.sourceFilePath)
