@@ -3,6 +3,7 @@ const jsdoc = require('eslint-plugin-jsdoc')
 const { builtinModules } = require('module')
 const globals = require('globals')
 const { buildTemplateVirtualText } = require('./tools/vscode-pocketpages/packages/language-core/ejs-template')
+const { extractScriptBlocks } = require('./tools/vscode-pocketpages/packages/language-core/script-server')
 
 // goja에서 도는 코드에 허용할 최소 CommonJS 전역입니다.
 // PocketBase JSVM은 Node.js가 아니므로 globals.node 전체는 열지 않습니다.
@@ -179,6 +180,39 @@ const pocketPagesGlobals = {
 
 const browserAssetFiles = ['apps/*/pb_hooks/pages/assets/**/*.{js,mjs}']
 const serviceWorkerFiles = ['apps/booklog/pb_hooks/pages/assets/booklog-offline-worker.js']
+const ejsInlineScriptFiles = ['**/*.ejs/*inline-script.js']
+const ejsInlineModuleFiles = ['**/*.ejs/*inline-module-*.js']
+const browserFiles = [...browserAssetFiles, ...ejsInlineScriptFiles, ...ejsInlineModuleFiles]
+const BROWSER_SCRIPT_TYPES = new Set(['', 'text/javascript', 'application/javascript', 'module'])
+
+function getScriptType(attributesText) {
+  const match = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributesText)
+  return match ? String(match[1] ?? match[2] ?? match[3]).trim().toLowerCase() : ''
+}
+
+function isBrowserScriptBlock(block) {
+  return !block.isServer && !/\bsrc\s*=/i.test(block.attributesText) && BROWSER_SCRIPT_TYPES.has(getScriptType(block.attributesText)) && block.content.trim() !== ''
+}
+
+function blankText(text) {
+  return text.replace(/[^\r\n]/g, ' ')
+}
+
+function buildBrowserScriptText(sourceText, blocks) {
+  const chars = blankText(sourceText).split('')
+
+  for (const block of blocks) {
+    const content = block.content.replace(/<%[\s\S]*?%>/g, (tag) => {
+      const blank = blankText(tag)
+      return /^<%[=-]/.test(tag) && !/[\r\n]/.test(tag.slice(0, 4)) ? `$ejs${blank.slice(4)}` : blank
+    })
+    for (let index = 0; index < content.length; index += 1) {
+      chars[block.contentStart + index] = content[index]
+    }
+  }
+
+  return chars.join('')
+}
 
 const ejsProcessor = {
   meta: {
@@ -187,12 +221,17 @@ const ejsProcessor = {
   },
   preprocess(text, filename) {
     const wrappedText = `void function(){${buildTemplateVirtualText(text)}\n}()`
+    const browserBlocks = extractScriptBlocks(text).filter(isBrowserScriptBlock)
+    const classicBlocks = browserBlocks.filter((block) => getScriptType(block.attributesText) !== 'module')
+    const moduleBlocks = browserBlocks.filter((block) => getScriptType(block.attributesText) === 'module')
 
     return [
       {
         text: wrappedText,
         filename: `${filename}.ejs.js`,
       },
+      ...(classicBlocks.length ? [{ text: buildBrowserScriptText(text, classicBlocks), filename: 'inline-script.js' }] : []),
+      ...moduleBlocks.map((block, index) => ({ text: buildBrowserScriptText(text, [block]), filename: `inline-module-${index}.js` })),
     ]
   },
   postprocess(messages) {
@@ -234,7 +273,7 @@ module.exports = [
   },
   {
     files: ['apps/**/pb_hooks/**/*.js', 'packages/**/*.js'],
-    ignores: browserAssetFiles,
+    ignores: browserFiles,
     languageOptions: {
       ecmaVersion: 2015,
       sourceType: 'commonjs',
@@ -293,20 +332,20 @@ module.exports = [
   },
   {
     files: ['apps/**/pb_hooks/**/*.js'],
-    ignores: browserAssetFiles,
+    ignores: browserFiles,
     languageOptions: {
       globals: pocketBaseHookGlobals,
     },
   },
   {
     files: ['apps/**/pb_hooks/pages/**/*.js'],
-    ignores: browserAssetFiles,
+    ignores: browserFiles,
     languageOptions: {
       globals: pocketPagesGlobals,
     },
   },
   {
-    files: browserAssetFiles,
+    files: browserFiles,
     languageOptions: { ecmaVersion: 'latest', sourceType: 'script' },
     rules: {
       'no-empty': ['error', { allowEmptyCatch: true }],
@@ -315,9 +354,17 @@ module.exports = [
     },
   },
   {
-    files: browserAssetFiles,
+    files: browserFiles,
     ignores: serviceWorkerFiles,
     languageOptions: { globals: globals.browser },
+  },
+  {
+    files: [...ejsInlineScriptFiles, ...ejsInlineModuleFiles],
+    languageOptions: { globals: { $ejs: 'readonly' } },
+  },
+  {
+    files: ejsInlineModuleFiles,
+    languageOptions: { sourceType: 'module' },
   },
   {
     files: serviceWorkerFiles,
@@ -360,7 +407,7 @@ module.exports = [
   },
   {
     files: ['**/*.ejs.js'],
-    ignores: browserAssetFiles,
+    ignores: browserFiles,
     languageOptions: {
       ecmaVersion: 2015,
       sourceType: 'script',

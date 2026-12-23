@@ -36,6 +36,38 @@ test('브라우저·서버·서비스 워커 전역과 Alpine의 적용 범위�
   }
 })
 
+test('EJS 인라인 브라우저 스크립트를 원래 줄 위치로 검사한다', async () => {
+  const page = 'apps/todo/pb_hooks/pages/(site)/inline.ejs'
+  const text = [
+    '<script server>',
+    "  const label = 'x'",
+    '</script>',
+    '<div x-data="panel()"><%= label %></div>',
+    '<script>',
+    "  const title = '<%= label %>'",
+    '  const count = <%- JSON.stringify(1) %>',
+    '  if (<%= true %>) { document.title = title + count }',
+    '  function panel() { return { open: false } }',
+    '  documnt.title = title',
+    '  title = 2',
+    '</script>',
+    '<!-- <script>brokenInComment(</script> -->',
+    '<script type="application/json">{ "a": </script>',
+    '<script src="/assets/app.js"></script>',
+    '<script type="module">',
+    '  export const url = new URL("./data", import.meta.url)',
+    '  $app.save(request.auth)',
+    '</script>',
+  ].join('\n')
+  const messages = (await lint(page, text)).map((m) => [m.ruleId, m.line, m.severity])
+  assert.deepEqual(messages, [
+    ['no-undef', 10, 2],
+    ['no-const-assign', 11, 2],
+    ['no-undef', 18, 2],
+    ['no-undef', 18, 2],
+  ])
+})
+
 test('Workout과 mjs는 모듈로 검사하고 일반 스크립트와 벤더는 구분한다', async () => {
   const code = 'export const url = new URL("./data", import.meta.url)'
   assert.deepEqual(await lint('apps/workout/pb_hooks/pages/assets/workout.js', code), [])

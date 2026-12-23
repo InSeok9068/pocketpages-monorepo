@@ -162,7 +162,7 @@
     </script>
     <script>
       window.OneSignalDeferred = window.OneSignalDeferred || []
-      OneSignalDeferred.push(function (OneSignal) {
+      window.OneSignalDeferred.push(function (OneSignal) {
         const oneSignalAppId = '<%= String(env('ONESIGNAL_APPID') || '') %>'
         const oneSignalExternalId = '<%= request.auth ? String(request.auth.get('id') || '') : '' %>'
         const pushBridge = window.__booklogPushBridge
