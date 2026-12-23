@@ -8,6 +8,7 @@ const { collectManagedWatchedFiles, getDiagIpcPath, resolveTarget, ROOT_DIR, run
 const { PocketPagesLanguageServiceManager } = require('../tools/vscode-pocketpages/packages/language-service/language-service')
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000
+const VERSION_CHECK_INTERVAL_MS = Number(process.env.POCKETPAGES_DIAG_VERSION_CHECK_MS) || 30 * 1000
 
 function parseArgs(argv) {
   const args = Array.isArray(argv) ? [...argv] : []
@@ -160,26 +161,42 @@ function createTargetCacheKey(target, serviceDirs) {
 const manager = new PocketPagesLanguageServiceManager()
 const serviceSnapshots = new Map()
 const resultCache = new Map()
+const serviceResultCache = new Map()
 let idleTimer = null
 let requestQueue = Promise.resolve()
+
+function shutdown(server, pipePath) {
+  try {
+    server.close(() => {
+      if (process.platform !== 'win32' && fs.existsSync(pipePath)) {
+        fs.unlinkSync(pipePath)
+      }
+      process.exit(0)
+    })
+  } catch (_error) {
+    process.exit(0)
+  }
+}
 
 function resetIdleTimer(server, pipePath) {
   if (idleTimer) {
     clearTimeout(idleTimer)
   }
 
-  idleTimer = setTimeout(() => {
-    try {
-      server.close(() => {
-        if (process.platform !== 'win32' && fs.existsSync(pipePath)) {
-          fs.unlinkSync(pipePath)
-        }
-        process.exit(0)
-      })
-    } catch (_error) {
-      process.exit(0)
+  idleTimer = setTimeout(() => shutdown(server, pipePath), IDLE_TIMEOUT_MS)
+}
+
+// 진단 코드가 바뀌면 클라이언트는 새 파이프로만 접속하므로, 도달할 수 없게 된 데몬은 스스로 종료합니다.
+function watchCodeVersion(server, pipePath) {
+  const startedVersion = getDiagIpcPath()
+  const timer = setInterval(() => {
+    if (getDiagIpcPath() === startedVersion) {
+      return
     }
-  }, IDLE_TIMEOUT_MS)
+
+    clearInterval(timer)
+    requestQueue = requestQueue.then(() => shutdown(server, pipePath))
+  }, VERSION_CHECK_INTERVAL_MS)
 }
 
 function syncManagerForTarget(target) {
@@ -201,6 +218,7 @@ function syncManagerForTarget(target) {
     }
     if (reset || changes.length) {
       snapshot.dependencies.clear()
+      serviceResultCache.delete(serviceDir)
       for (const [key, cached] of resultCache) {
         if (cached.serviceDirs.includes(serviceDir)) {
           resultCache.delete(key)
@@ -258,10 +276,13 @@ async function handleRequest(socket, rawText) {
       return
     }
 
+    const freshServiceResults = new Map()
     const result = await runDiagnosticsAsync(rawTarget, {
       manager,
       target,
       profile,
+      getCachedServiceResult: (serviceDir) => serviceResultCache.get(normalizePath(serviceDir)),
+      onServiceResult: (serviceDir, serviceResult) => freshServiceResults.set(normalizePath(serviceDir), serviceResult),
       onLine(line) {
         return sendResponseAndWait(socket, {
           type: 'line',
@@ -270,10 +291,18 @@ async function handleRequest(socket, rawText) {
       },
     })
 
-    for (const serviceDir of serviceDirs) {
+    const analyzedServiceDirs = target.mode === 'file' ? serviceDirs : [...freshServiceResults.keys()]
+    for (const serviceDir of analyzedServiceDirs) {
       const service = manager.getServiceForAppRoot(serviceDir)
       if (service) {
         trackTypeDependencies(serviceDir, service, serviceSnapshots.get(serviceDir).dependencies)
+      }
+    }
+
+    // 의존성 추적이 끝난 결과만 재사용해야 외부 선언 변경을 놓치지 않습니다.
+    if (!profile) {
+      for (const [serviceDir, serviceResult] of freshServiceResults) {
+        serviceResultCache.set(serviceDir, serviceResult)
       }
     }
 
@@ -328,4 +357,5 @@ server.on('error', (error) => {
 
 server.listen(options.pipePath, () => {
   resetIdleTimer(server, options.pipePath)
+  watchCodeVersion(server, options.pipePath)
 })

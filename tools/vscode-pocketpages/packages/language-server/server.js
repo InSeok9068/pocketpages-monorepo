@@ -54,6 +54,8 @@ const core = new PocketPagesLanguageCore({
 
 const LARGE_DOCUMENT_DIAGNOSTICS_CHAR_LIMIT = 50000;
 const LARGE_DOCUMENT_DIAGNOSTICS_QUIET_MS = 3000;
+// Large documents measured at or below this cost use the normal diagnostics path.
+const LARGE_DOCUMENT_CHEAP_ANALYSIS_MS = 250;
 const PULL_DIAGNOSTICS_INITIAL_YIELD_MS = 120;
 const LARGE_DOCUMENT_SEMANTIC_REGION_BUDGET = 2;
 const FIRST_REQUEST_WARMUP_IDLE_MS = 700;
@@ -1301,6 +1303,7 @@ const featureServiceContext = {
   helpers: {
     COMPLETION_KIND_MAP,
     LARGE_DOCUMENT_DIAGNOSTICS_CHAR_LIMIT,
+    LARGE_DOCUMENT_CHEAP_ANALYSIS_MS,
     LARGE_DOCUMENT_DIAGNOSTICS_QUIET_MS,
     LARGE_DOCUMENT_SEMANTIC_REGION_BUDGET,
     FIRST_REQUEST_WARMUP_IDLE_MS,
@@ -1399,6 +1402,7 @@ connection.onInitialize((params) => {
     thresholds: {
       largeDocumentChars: LARGE_DOCUMENT_DIAGNOSTICS_CHAR_LIMIT,
       largeQuietMs: LARGE_DOCUMENT_DIAGNOSTICS_QUIET_MS,
+      largeCheapAnalysisMs: LARGE_DOCUMENT_CHEAP_ANALYSIS_MS,
       initialYieldMs: PULL_DIAGNOSTICS_INITIAL_YIELD_MS,
       semanticRegionBudget: LARGE_DOCUMENT_SEMANTIC_REGION_BUDGET,
       firstRequestWarmupIdleMs: FIRST_REQUEST_WARMUP_IDLE_MS,

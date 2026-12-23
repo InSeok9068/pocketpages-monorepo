@@ -15,7 +15,7 @@ function write(filePath, text) {
   fs.writeFileSync(filePath, text)
 }
 
-function createFixture(t) {
+function createFixture(t, env = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-diag-'))
   let daemon
   t.after(async () => {
@@ -41,7 +41,7 @@ function createFixture(t) {
 
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\${path.basename(root)}` : path.join(root, 'test.sock')
   daemon = spawn(process.execPath, [path.join(scripts, 'diag-pocketpages-daemon.js'), '--pipe', pipe], {
-    cwd: root, stdio: ['ignore', 'ignore', 'inherit'], timeout: 90000, windowsHide: true,
+    cwd: root, stdio: ['ignore', 'ignore', 'inherit'], timeout: 90000, windowsHide: true, env: { ...process.env, ...env },
   })
 
   async function request(rawTarget) {
@@ -90,7 +90,7 @@ function createFixture(t) {
     assert.equal(normalize(output), normalize(result.stdout))
   }
 
-  return { root, service, other, page, schema, request, check, local, compareLocal }
+  return { daemon, root, service, other, page, schema, request, check, local, compareLocal }
 }
 
 test('파일·서비스·전체 진단은 손상된 스키마를 거부하고 복구 및 스키마 없는 프로젝트를 허용한다', async (t) => {
@@ -181,4 +181,75 @@ test('패키지 선언·types 진입점·서비스 및 루트 패키지 메타�
     write(file, '{"version":"1.0.0"}')
     await check(service, 0)
   }
+})
+
+test('일괄 준비한 서비스 진단은 파일별 진단과 같은 결과를 낸다', (t) => {
+  const { runFileDiagnostics, runServiceDiagnostics, collectPagesCodeFiles } = require('./diag-pocketpages-core')
+  const { PocketPagesLanguageServiceManager } = require('../tools/vscode-pocketpages/packages/language-service/language-service')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-diag-batch-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const pages = path.join(root, 'pb_hooks', 'pages')
+  write(path.join(root, 'pb_schema.json'), JSON.stringify([{ id: 'c1', name: 'books', type: 'base', fields: [{ id: 'f1', name: 'title', type: 'text' }] }]))
+  write(path.join(root, 'pb_data', 'types.d.ts'), '')
+  write(path.join(root, 'types.d.ts'), 'declare const count: number')
+  write(path.join(root, 'pocketpages-globals.d.ts'), 'declare function resolve(name: string): any\ndeclare function include(name: string, locals?: any): string')
+  write(path.join(pages, 'a.ejs'), '<script server>const label = count.toFixed(1)\ncount.trim()</script>\n<%- include("card.ejs", { value: count, extra: label }) %>')
+  write(path.join(pages, 'z.ejs'), '<script server>const service = resolve("label-service")\nservice.makeLabel(1).toFixed()\nservice.missing()</script>\n<%= unknownName %><%- include("gone.ejs") %>')
+  write(path.join(pages, '_private', 'card.ejs'), '<p><%= value.toUpperCase() %><%= extra.toFixed() %></p>')
+  write(path.join(pages, '_private', 'label-service.js'), 'function makeLabel(value) { return String(value) }\nmodule.exports = { makeLabel }')
+
+  const filePaths = collectPagesCodeFiles(root)
+  const toKeys = (issues) => issues.map((issue) => [path.basename(issue.filePath), issue.line, issue.column, issue.code, issue.message].join('|')).sort()
+  const single = new PocketPagesLanguageServiceManager()
+  const expected = toKeys(filePaths.flatMap((filePath) => runFileDiagnostics(filePath, single).issues))
+
+  const manager = new PocketPagesLanguageServiceManager()
+  const service = manager.getServiceForFile(filePaths[0])
+  const { getDiagnostics } = service
+  const preparedBeforeDiagnosis = []
+  service.getDiagnostics = function (...args) {
+    preparedBeforeDiagnosis.push(filePaths.filter((filePath) => service.getPreparedDocumentState(filePath)).length)
+    return getDiagnostics.apply(this, args)
+  }
+  const actual = toKeys(runServiceDiagnostics(root, manager).issues)
+
+  assert.deepEqual(actual, expected)
+  for (const name of ['a.ejs', 'card.ejs', 'z.ejs']) {
+    assert.ok(expected.some((key) => key.startsWith(name)), `${name}: ${expected.join('\n')}`)
+  }
+  assert.deepEqual(preparedBeforeDiagnosis, filePaths.map(() => filePaths.length))
+  service.dispose()
+  single.getServiceForFile(filePaths[0]).dispose()
+})
+
+test('서비스 결과는 대상 범위가 달라도 재사용하고 바뀐 서비스만 다시 진단한다', async (t) => {
+  const { service, other, page, request, compareLocal } = createFixture(t)
+  async function run(target, exitCode, reused) {
+    const { ok, error, result } = await request(target)
+    assert.ok(ok, error)
+    assert.equal(result.exitCode, exitCode, result.output)
+    assert.equal(result.reusedServiceCount, reused, `reused services: ${target || 'all'}`)
+    return result.output
+  }
+  await run('', 0, 0)
+  await run(service, 0, 1)
+  await run(other, 0, 1)
+  write(page, '<script server>const value = 1\nvalue.trim()</script>')
+  const failure = await run('', 1, 1)
+  assert.match(failure, /trim/)
+  compareLocal('', failure, 1)
+  await run(service, 1, 1)
+  write(page, '<p>fixed</p>')
+  await run(service, 0, 0)
+  compareLocal('', await run('', 0, 2), 0)
+})
+
+test('데몬은 진단 코드가 바뀌면 스스로 종료하고 그대로면 계속 실행된다', async (t) => {
+  const { daemon, root, service, check } = createFixture(t, { POCKETPAGES_DIAG_VERSION_CHECK_MS: '100' })
+  await check(service, 0)
+  await delay(500)
+  await check(service, 0, true)
+  const closed = once(daemon, 'close', { signal: AbortSignal.timeout(10000) })
+  fs.appendFileSync(path.join(root, 'scripts', 'diag-pocketpages-core.js'), '\n// changed\n')
+  assert.deepEqual(await closed, [0, null])
 })

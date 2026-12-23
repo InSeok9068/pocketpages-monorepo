@@ -30,6 +30,7 @@ function createDiagnosticsFeatureService(context) {
   const {
     LARGE_DOCUMENT_DIAGNOSTICS_CHAR_LIMIT,
     LARGE_DOCUMENT_DIAGNOSTICS_QUIET_MS,
+    LARGE_DOCUMENT_CHEAP_ANALYSIS_MS,
     LARGE_DOCUMENT_SEMANTIC_REGION_BUDGET,
     FIRST_REQUEST_WARMUP_IDLE_MS,
     PULL_DIAGNOSTICS_INITIAL_YIELD_MS,
@@ -540,6 +541,25 @@ function createDiagnosticsFeatureService(context) {
     );
   }
 
+  // Character count is only a guess. Once a full analysis has been measured, its cost decides.
+  function shouldDeferLargeDocument(documentContext, document, cachedResult) {
+    return (
+      isLargeEjsDocument(documentContext, document) &&
+      !(cachedResult && cachedResult.fullAnalysisMs <= Number(LARGE_DOCUMENT_CHEAP_ANALYSIS_MS))
+    );
+  }
+
+  // Deferred regions and reused TypeScript lanes understate the cost of a full analysis.
+  function getFullAnalysisMs(analysisMs, budgetDeferred, profile, cachedResult) {
+    const previousMs = cachedResult ? cachedResult.fullAnalysisMs : undefined;
+    const reusedLanes = profile.reusedDiagnosticLanes || [];
+    if (budgetDeferred || reusedLanes.includes("server") || reusedLanes.includes("template")) {
+      return previousMs === undefined ? undefined : Math.max(previousMs, analysisMs);
+    }
+
+    return analysisMs;
+  }
+
   function getRecentChangeQuietDelayMs(uri, quietMs = Number(LARGE_DOCUMENT_DIAGNOSTICS_QUIET_MS)) {
     if (!Number.isFinite(quietMs) || quietMs <= 0) {
       return 0;
@@ -638,7 +658,7 @@ function createDiagnosticsFeatureService(context) {
   }
 
   function createSemanticBudget(uri, documentContext, document, cachedResult) {
-    if (!isLargeEjsDocument(documentContext, document)) {
+    if (!shouldDeferLargeDocument(documentContext, document, cachedResult)) {
       return null;
     }
 
@@ -942,6 +962,7 @@ function createDiagnosticsFeatureService(context) {
       documentVersion: requestedVersion,
       budgetDeferred: true,
       partialDiagnostics: true,
+      fullAnalysisMs: cachedResult ? cachedResult.fullAnalysisMs : undefined,
       preferredOffset,
       finalResultId: diagnosticsResultState.resultId,
       laneResultIds,
@@ -985,7 +1006,7 @@ function createDiagnosticsFeatureService(context) {
       isStaleDocumentVersion(uri, requestedVersion) ||
       !!(token && token.isCancellationRequested);
     const largeEjsDocument = isLargeEjsDocument(documentContext, document);
-    const quietDelayMs = largeEjsDocument
+    const quietDelayMs = shouldDeferLargeDocument(documentContext, document, cachedResult)
       ? getRecentChangeQuietDelayMs(uri)
       : 0;
     const preferredOffset = quietDelayMs > 0 ? getPreferredOffset(uri) : null;
@@ -1260,13 +1281,15 @@ function createDiagnosticsFeatureService(context) {
       schedulePullDiagnosticsRefresh("large-semantic-budget", 800);
     }
 
+    const analysisMs = elapsedMilliseconds(analysisStartedAt);
     const result = {
       kind: "full",
       resultId: budgetDeferred
         ? `${resultId}|budget:${requestedVersion}:${Date.now()}`
         : resultId,
       documentVersion: requestedVersion,
-      analysisMs: elapsedMilliseconds(analysisStartedAt),
+      analysisMs,
+      fullAnalysisMs: getFullAnalysisMs(analysisMs, budgetDeferred, diagnosticsProfile, cachedResult),
       budgetDeferred,
       finalResultId: budgetDeferred ? resultId : undefined,
       laneResultIds,

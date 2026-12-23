@@ -350,7 +350,7 @@ completion cache는 document version, offset, trigger context를 기준으로 �
 현재 기준:
 
 - 큰 문서 기준: 50,000자 이상
-- 수정 직후 diagnostics quiet delay: 3초
+- 수정 직후 diagnostics quiet delay: 3초 (직전 전체 분석이 250ms 이하로 측정된 문서에는 적용하지 않음)
 - large document semantic region budget: 2개 region
 
 큰 EJS에서 quote trigger completion은 TypeScript fallback을 생략할 수 있습니다. 이 예외는 `"` 또는 `'` trigger에만 적용됩니다. route/include/resolve/asset/schema 같은 custom completion은 먼저 시도하고, dot/member completion은 유지합니다.
@@ -432,6 +432,8 @@ EJS code block 내부에 semantic token을 제공합니다.
 ## CLI 진단
 
 `./task.sh diag [서비스 또는 파일]`는 저장된 파일을 검사합니다. 서비스 단위 검사와 데몬 감시에는 `pb_hooks/pages` 밖의 JS/CJS/MJS Hook도 포함하며, 이 파일에는 스키마와 JSVM 진단만 적용합니다. 일괄 검사에서는 assets, vendor, node_modules, minified 스크립트를 제외합니다. 서비스 경로가 잘못되었거나 검사 대상이 없으면 실패합니다.
+
+데몬은 진단 결과를 서비스별로 재사용하며, 바뀐 서비스만 다시 검사합니다. 진단 코드가 바뀌면 이전 데몬은 30초 안에 스스로 종료합니다.
 
 ## CLI 구조 인덱스
 

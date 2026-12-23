@@ -29,7 +29,7 @@ const baseFiles = {
 }
 
 /** 임시 서비스를 만들어 lint를 실행하고 규칙별 위반 위치를 돌려준다. */
-function lintFixture(t, files) {
+function lintFixture(t, files, nodeArgs = []) {
   const serviceDir = mkdtempSync(path.join(tmpdir(), 'pocketpages-lint-'))
   t.after(() => rmSync(serviceDir, { recursive: true, force: true }))
 
@@ -39,7 +39,7 @@ function lintFixture(t, files) {
     writeFileSync(filePath, content)
   }
 
-  const result = spawnSync(process.execPath, [lintScript, serviceDir], {
+  const result = spawnSync(process.execPath, [...nodeArgs, lintScript, serviceDir], {
     encoding: 'utf8',
     env: { ...process.env, POCKETPAGES_LINT_DISABLE_CACHE: '1' },
   })
@@ -230,4 +230,29 @@ test('주석·문자열·허용된 사용은 보고되지 않는다', (t) => {
 
   assert.deepEqual([...findings.keys()], [], stdout)
   assert.equal(status, 0, stdout)
+})
+
+test('lint는 스키마를 조회할 때마다 다시 읽지 않는다', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pocketpages-lint-reads-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const preload = path.join(dir, 'count-reads.cjs')
+  writeFileSync(
+    preload,
+    `const fs = require('fs')
+const read = fs.readFileSync
+let count = 0
+fs.readFileSync = function (file, ...args) {
+  if (String(file).endsWith('pb_schema.json')) count += 1
+  return read.call(this, file, ...args)
+}
+process.on('exit', () => console.log('schema reads: ' + count))
+`
+  )
+  const countReads = (queryCount) => {
+    const queries = Array.from({ length: queryCount }, (_, index) => `const b${index} = $app.findFirstRecordByFilter('books', 'title = "x"')\nb${index}.get('missing')\n`)
+    const { stdout, findings } = lintFixture(t, { 'pb_hooks/pages/index.ejs': `<script server>\n${queries.join('')}</script>\n` }, ['--require', preload])
+    assert.equal(locations(findings, 'FAIL Invalid PocketBase record field name').length, queryCount)
+    return Number(/schema reads: (\d+)/.exec(stdout)[1])
+  }
+  assert.equal(countReads(20), countReads(1))
 })

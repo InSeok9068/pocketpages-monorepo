@@ -83,6 +83,7 @@ const { collectPathContexts, collectSchemaContexts } = require('../tools/vscode-
 const { extractServerBlocks } = require('../tools/vscode-pocketpages/packages/language-core/script-server')
 const { collectParamsFlowDiagnostics } = require('../tools/vscode-pocketpages/packages/language-service/flow-analysis')
 const { PocketPagesProjectIndex } = require('../tools/vscode-pocketpages/packages/language-service/project-index')
+const { runStatEpoch } = require('../tools/vscode-pocketpages/packages/language-service/stat-cache')
 const { collectHookHandlerCaptureDiagnostics } = require('../tools/vscode-pocketpages/packages/language-service/hook-handler-scope-analysis')
 const {
   collectJsvmRuntimeDiagnostics,
@@ -2236,7 +2237,8 @@ function main() {
     const previousErrors = errors
     const previousWarnings = warnings
     const context = buildServiceContext(serviceDir)
-    lintService(context)
+    // lint 중에는 파일이 바뀌지 않으므로 스키마와 파일 상태를 서비스마다 한 번만 읽는다.
+    runStatEpoch(() => lintService(context))
 
     const serviceWarningCount = warnings - previousWarnings
     if (cacheEnabled && errors === previousErrors && serviceWarningCount === 0) {

@@ -371,7 +371,7 @@ function runFileDiagnostics(filePath, manager, options = {}) {
   }
 
   const startedAt = performance.now()
-  const text = fs.readFileSync(filePath, 'utf8')
+  const text = typeof options.text === 'string' ? options.text : fs.readFileSync(filePath, 'utf8')
   const lineStarts = buildLineStarts(text)
   const profile = options.profile ? {} : null
   let diagnostics = service.getDiagnostics(filePath, text, profile ? { profile } : {})
@@ -417,6 +417,29 @@ function runFileDiagnostics(filePath, manager, options = {}) {
   }
 }
 
+/**
+ * 서비스 파일의 가상 코드를 한 번에 준비합니다.
+ * 준비와 진단을 번갈아 하면 파일마다 TypeScript 프로그램이 다시 만들어집니다.
+ * @param {string[]} filePaths 진단할 파일 경로
+ * @param {any} manager 언어 서비스 관리자
+ * @returns {Map<string, { text: string, prepareMs: number }>} 파일별 원문과 준비 시간
+ */
+function prepareServiceFiles(filePaths, manager) {
+  const preparedFiles = new Map()
+
+  for (const filePath of filePaths) {
+    const startedAt = performance.now()
+    const text = fs.readFileSync(filePath, 'utf8')
+    const service = manager.getServiceForFile(filePath)
+    if (service) {
+      service.prepareDiagnosticsVirtualState(filePath, text)
+    }
+    preparedFiles.set(filePath, { text, prepareMs: performance.now() - startedAt })
+  }
+
+  return preparedFiles
+}
+
 function runServiceDiagnostics(serviceDir, manager, options = {}) {
   return runStatEpoch(() => runServiceDiagnosticsInStatEpoch(serviceDir, manager, options))
 }
@@ -432,11 +455,15 @@ function runServiceDiagnosticsInStatEpoch(serviceDir, manager, options = {}) {
     throw new Error(`No diagnostic files found for service: ${serviceDir}`)
   }
 
+  const preparedFiles = prepareServiceFiles(filePaths, manager)
   for (const filePath of filePaths) {
-    const result = runFileDiagnostics(filePath, manager, options)
+    const { text, prepareMs } = preparedFiles.get(filePath)
+    const result = runFileDiagnostics(filePath, manager, { ...options, text })
     issues.push(...result.issues)
     const profile = result.profile
     if (profile) {
+      profile.prepareDiagnosticsVirtualStateMs = (Number(profile.prepareDiagnosticsVirtualStateMs) || 0) + prepareMs
+      profile.getDiagnosticsMs = (Number(profile.getDiagnosticsMs) || 0) + prepareMs
       fileProfiles.push({
         filePath,
         getDiagnosticsMs: Number(profile.getDiagnosticsMs) || 0,
@@ -583,6 +610,7 @@ function* runDiagnosticsSteps(rawArg, options = {}) {
   const lines = []
   let blockingIssueCount = 0
   let advisoryIssueCount = 0
+  let reusedServiceCount = 0
 
   yield* appendLine(lines, 'Running PocketPages editor diagnostics...')
 
@@ -602,9 +630,15 @@ function* runDiagnosticsSteps(rawArg, options = {}) {
     }
 
     for (const serviceDir of target.serviceDirs) {
-      const filePaths = collectPagesCodeFiles(serviceDir)
-      yield* appendLine(lines, `Checking service: ${path.basename(serviceDir)} (${filePaths.length} files)`)
-      const result = runServiceDiagnostics(serviceDir, manager, { profile, filePaths })
+      const cachedResult = !profile && options.getCachedServiceResult ? options.getCachedServiceResult(serviceDir) : null
+      const filePaths = cachedResult ? null : collectPagesCodeFiles(serviceDir)
+      yield* appendLine(lines, `Checking service: ${path.basename(serviceDir)} (${cachedResult ? cachedResult.fileCount : filePaths.length} files)`)
+      const result = cachedResult || runServiceDiagnostics(serviceDir, manager, { profile, filePaths })
+      if (cachedResult) {
+        reusedServiceCount += 1
+      } else if (options.onServiceResult) {
+        options.onServiceResult(serviceDir, result)
+      }
       const resultLines = []
       const counts = printServiceResult(resultLines, result, { profile })
       yield* appendLines(lines, resultLines)
@@ -628,6 +662,7 @@ function* runDiagnosticsSteps(rawArg, options = {}) {
     exitCode: blockingIssueCount > 0 ? 1 : 0,
     blockingIssueCount,
     advisoryIssueCount,
+    reusedServiceCount,
     serviceDirs: target.mode === 'service' ? target.serviceDirs : [],
   }
 }
@@ -669,6 +704,8 @@ module.exports = {
   getDiagIpcPath,
   readManagedFileToken,
   readFileToken,
+  runFileDiagnostics,
+  runServiceDiagnostics,
   resolveTarget,
   runDiagnostics,
   runDiagnosticsAsync,

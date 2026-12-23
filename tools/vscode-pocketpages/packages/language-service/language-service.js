@@ -3964,7 +3964,19 @@ class ProjectLanguageService {
       return false;
     }
 
-    return this.documentSnapshotManager.isPreparedDocumentStateCurrent(preparedState, filePath, documentText);
+    return (
+      preparedState.contextIdentity === this.getPreparedContextIdentity(filePath) &&
+      this.documentSnapshotManager.isPreparedDocumentStateCurrent(preparedState, filePath, documentText)
+    );
+  }
+
+  /**
+   * 문서 텍스트 밖에서 가상 코드 prelude를 바꾸는 상태를 식별합니다.
+   * @param {string} filePath 준비한 문서 경로
+   * @returns {string} 문맥 식별자
+   */
+  getPreparedContextIdentity(filePath) {
+    return `structure:${this.projectIndex.pagesStructureVersion}|${this.getIncludeLocalsRevisionIdentity(filePath)}`;
   }
 
   setDocumentOverride(filePath, text, options = {}) {
@@ -4801,8 +4813,15 @@ class ProjectLanguageService {
       this.includeCallerCodeSignatures.set(filePath, codeSignature);
     }
 
+    // Set iteration also visits targets added below, so nested partials are bumped once each.
     const targets = new Set([...previousTargets, ...this.collectIncludeTargetsFromText(filePath, analysisText)]);
     for (const targetFilePath of targets) {
+      if (targetFilePath !== filePath && (this.documentOverrides.has(targetFilePath) || fileExists(targetFilePath))) {
+        const targetText = toAnalysisText(targetFilePath, this.getDocumentText(targetFilePath));
+        for (const nestedTarget of this.collectIncludeTargetsFromText(targetFilePath, targetText)) {
+          targets.add(nestedTarget);
+        }
+      }
       this.includeLocalsRevisionByTarget.set(
         targetFilePath,
         (this.includeLocalsRevisionByTarget.get(targetFilePath) || 0) + 1
@@ -5204,7 +5223,7 @@ class ProjectLanguageService {
       const callerKeys = callSites.map((callSite) => {
         const callerFilePath = normalizePath(callSite.callerFilePath);
         const callerToken = this.getDocumentSnapshotToken(callerFilePath);
-        return `${callerFilePath}:${callerToken}|deps:${this.getIncludeCallerDependencyKey(callerFilePath, callerToken)}`;
+        return `${callerFilePath}:${callerToken}|${this.getIncludeLocalsRevisionIdentity(callerFilePath)}|deps:${this.getIncludeCallerDependencyKey(callerFilePath, callerToken)}`;
       });
       const snapshotKey = [ambientSnapshotKey, ...callerKeys].join("|");
       const cachedEntry = this.includePreludeCache.get(normalizedFilePath);
@@ -6401,7 +6420,7 @@ class ProjectLanguageService {
         ? String(block.stableId).replace(/[^a-zA-Z0-9_-]/g, "_")
         : String(block.index);
     const virtualFileName = getSourceAdjacentVirtualFilePath(resolvedPath, `block_${virtualBlockId}`);
-    const previous = this.virtualFiles.get(virtualFileName);
+    let previous = this.virtualFiles.get(virtualFileName);
     const preludeSnapshotKey = this.getPreludeSnapshotKey(resolvedPath, block.content);
 
     if (
@@ -6442,6 +6461,8 @@ class ProjectLanguageService {
       sourceMappings
     );
     const prelude = this.buildPrelude(resolvedPath, block.content);
+    // Recursive includes can rewrite this virtual file while its prelude is being built.
+    previous = this.virtualFiles.get(virtualFileName);
     const text = `${prelude}${transformedBlock.text}`;
 
     if (!previous || previous.text !== text) {
@@ -6482,7 +6503,7 @@ class ProjectLanguageService {
 
     const resolvedPath = normalizePath(filePath);
     const virtualFileName = getSourceAdjacentVirtualFilePath(resolvedPath, "template");
-    const previous = this.virtualFiles.get(virtualFileName);
+    let previous = this.virtualFiles.get(virtualFileName);
     const preludeSnapshotKey =
       typeof options.preludeSnapshotKey === "string"
         ? options.preludeSnapshotKey
@@ -6514,6 +6535,8 @@ class ProjectLanguageService {
       previous && previous.preludeSnapshotKey === preludeSnapshotKey
         ? previous.text.slice(0, previous.preludeLength)
         : this.buildPrelude(resolvedPath, templateVirtualText);
+    // Recursive includes can rewrite this virtual file while its prelude is being built.
+    previous = this.virtualFiles.get(virtualFileName);
     const text = `${prelude}${templateVirtualText}`;
 
     if (!previous || previous.text !== text) {
@@ -6623,6 +6646,13 @@ class ProjectLanguageService {
   }
 
   syncPreparedDocumentVirtualCode(filePath, documentText, virtualCode, options = {}) {
+    // Preludes look up the schema and ambient types repeatedly, so read each file once per preparation.
+    return runStatEpoch(() =>
+      this.computePreparedDocumentVirtualCode(filePath, documentText, virtualCode, options)
+    );
+  }
+
+  computePreparedDocumentVirtualCode(filePath, documentText, virtualCode, options = {}) {
     const normalizedFilePath = normalizePath(filePath);
     const currentDocumentText = String(documentText || "");
     if (!virtualCode || typeof virtualCode.getEmbeddedCodes !== "function") {
@@ -6635,6 +6665,7 @@ class ProjectLanguageService {
       snapshotId: documentSnapshot.snapshotId,
       contentVersion: documentSnapshot.contentVersion,
       lspVersion: documentSnapshot.lspVersion,
+      contextIdentity: this.getPreparedContextIdentity(normalizedFilePath),
     };
 
     if (isScriptFile(normalizedFilePath)) {
