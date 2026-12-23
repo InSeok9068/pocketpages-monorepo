@@ -1,6 +1,8 @@
 'use strict'
 
+const crypto = require('crypto')
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 const ts = require('typescript')
 const { buildTemplateVirtualText } = require('../language-core/ejs-template')
@@ -546,6 +548,40 @@ function findVariableDeclarationByName(sourceFile, variableName) {
 
   visit(sourceFile)
   return match
+}
+
+let collectionMethodExtractorHash = null
+
+function getCollectionMethodDiskCachePath(typesText) {
+  if (!collectionMethodExtractorHash) {
+    collectionMethodExtractorHash = crypto.createHash('sha256').update(fs.readFileSync(__filename)).digest('hex')
+  }
+
+  const key = crypto.createHash('sha256').update(`${collectionMethodExtractorHash}\0${ts.version}\0${typesText}`).digest('hex')
+  return path.join(os.tmpdir(), 'pocketpages-language-cache', `collection-methods-${key}.json`)
+}
+
+function readDiskCachedCollectionMethodNames(cachePath) {
+  try {
+    const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'))
+    const methodNames = cached && cached.methodNames
+    return Array.isArray(methodNames) && methodNames.length && methodNames.every((name) => typeof name === 'string') ? methodNames : null
+  } catch (_error) {
+    return null
+  }
+}
+
+function writeDiskCachedCollectionMethodNames(cachePath, methodNames) {
+  const tempPath = `${cachePath}.${process.pid}.${Date.now()}.tmp`
+  try {
+    fs.mkdirSync(path.dirname(cachePath), { recursive: true })
+    fs.writeFileSync(tempPath, JSON.stringify({ methodNames }))
+    fs.renameSync(tempPath, cachePath)
+  } catch (_error) {
+    try {
+      fs.rmSync(tempPath, { force: true })
+    } catch (_cleanupError) {}
+  }
 }
 
 function extractCollectionMethodNamesFromAppType(typesPath) {
@@ -2991,11 +3027,18 @@ class PocketPagesProjectIndex {
       return this.collectionMethodCache
     }
 
-    let methodNames = []
-    try {
-      methodNames = extractCollectionMethodNamesFromAppType(typesPath)
-    } catch (_error) {
-      methodNames = []
+    const diskCachePath = getCollectionMethodDiskCachePath(identity.text)
+    let methodNames = readDiskCachedCollectionMethodNames(diskCachePath) || []
+    if (!methodNames.length) {
+      try {
+        methodNames = extractCollectionMethodNamesFromAppType(typesPath)
+      } catch (_error) {
+        methodNames = []
+      }
+
+      if (methodNames.length) {
+        writeDiskCachedCollectionMethodNames(diskCachePath, methodNames)
+      }
     }
 
     if (!methodNames.length) {
@@ -4110,6 +4153,7 @@ class PocketPagesProjectIndex {
 
 module.exports = {
   PocketPagesProjectIndex,
+  getCollectionMethodDiskCachePath,
   POCKETPAGES_GLOBAL_NAMES,
   collectIncludeCallEntries,
   isAssetCandidateFile,

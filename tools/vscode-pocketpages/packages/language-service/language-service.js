@@ -3851,6 +3851,7 @@ class ProjectLanguageService {
     this.includePreludeStack = new Set();
     this.documentOverrides = new Map();
     this.includeContractCache = new Map();
+    this.includeContractSourceFileCache = new Map();
     this.includeCallEntriesCache = new Map();
     this.includePreludeCache = new Map();
     this.includeLocalsRevisionByTarget = new Map();
@@ -4032,6 +4033,7 @@ class ProjectLanguageService {
 
   resetCaches() {
     this.includeContractCache.clear();
+    this.includeContractSourceFileCache.clear();
     this.includeCallEntriesCache.clear();
     this.includePreludeCache.clear();
     this.includePreludeStack.clear();
@@ -5690,6 +5692,30 @@ class ProjectLanguageService {
     };
   }
 
+  getIncludeContractSourceFile(normalizedFileName, languageVersion, createSourceFile) {
+    let stats = null;
+    try {
+      stats = fs.statSync(normalizedFileName);
+    } catch (_error) {
+      return createSourceFile();
+    }
+
+    const versionKey = languageVersion && typeof languageVersion === "object"
+      ? `${languageVersion.languageVersion}:${languageVersion.impliedNodeFormat}:${languageVersion.jsDocParsingMode}`
+      : String(languageVersion);
+    const cacheKey = `${normalizedFileName}|${versionKey}`;
+    const cached = this.includeContractSourceFileCache.get(cacheKey);
+    if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
+      return cached.sourceFile;
+    }
+
+    const sourceFile = createSourceFile();
+    if (sourceFile) {
+      this.includeContractSourceFileCache.set(cacheKey, { mtimeMs: stats.mtimeMs, size: stats.size, sourceFile });
+    }
+    return sourceFile;
+  }
+
   getIncludeContractLocals(targetFilePath, options = {}) {
     const normalizedTargetFilePath = normalizePath(targetFilePath);
     if (!isEjsFile(normalizedTargetFilePath) || !fileExists(normalizedTargetFilePath)) {
@@ -5746,7 +5772,9 @@ class ProjectLanguageService {
           return ts.createSourceFile(fileName, tempText, languageVersion, true);
         }
 
-        return defaultGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
+        return this.getIncludeContractSourceFile(normalizedFileName, languageVersion, () =>
+          defaultGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile)
+        );
       };
 
       const program = ts.createProgram([...ambientFiles, tempFilePath], COMPILER_OPTIONS, compilerHost);
