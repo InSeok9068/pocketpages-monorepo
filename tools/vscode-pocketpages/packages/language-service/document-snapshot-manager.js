@@ -291,6 +291,10 @@ class DocumentSnapshotManager {
     return next;
   }
 
+  hasDiskFileState(fileName) {
+    return this.diskFiles.has(this.normalize(fileName));
+  }
+
   deleteDiskFileState(fileName) {
     return this.diskFiles.delete(this.normalize(fileName));
   }

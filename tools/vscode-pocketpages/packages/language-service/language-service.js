@@ -3849,6 +3849,8 @@ class ProjectLanguageService {
     this.documentSnapshots = this.documentSnapshotManager.sourceDocuments;
     this.preparedDocumentStates = this.documentSnapshotManager.preparedDocuments;
     this.includePreludeStack = new Set();
+    this.externalDependencyRevision = 0;
+    this.moduleResolutionsInvalid = false;
     this.documentOverrides = new Map();
     this.includeContractCache = new Map();
     this.includeContractSourceFileCache = new Map();
@@ -4045,6 +4047,9 @@ class ProjectLanguageService {
   }
 
   resetCaches() {
+    // Files outside the app are not part of any other identity, so every reset starts a new revision.
+    this.externalDependencyRevision += 1;
+    this.moduleResolutionsInvalid = true;
     this.includeContractCache.clear();
     this.includeContractSourceFileCache.clear();
     this.includeContractSourceFileAmbientKey = null;
@@ -4062,6 +4067,13 @@ class ProjectLanguageService {
     this.documentSnapshotManager.clearPreparedDocumentStates();
     this.projectIndex.resetCaches();
     this.projectVersion += 1;
+    // Restore unsaved modules now: documents are resynced one by one, and a partial
+    // resynced before an open module would otherwise cache types from the file on disk.
+    for (const [filePath, text] of this.documentOverrides) {
+      if (isScriptFile(filePath)) {
+        this.upsertStaticFileText(filePath, text);
+      }
+    }
   }
 
   dispose() {
@@ -4074,6 +4086,19 @@ class ProjectLanguageService {
 
   clearVirtualFilesForSource(filePath) {
     return this.documentSnapshotManager.deleteVirtualFileStatesForSource(filePath);
+  }
+
+  isExternalDependencyChange(change) {
+    // A created or deleted file can change module resolution even if TypeScript never read it.
+    return change.type !== "change" || this.documentSnapshotManager.hasDiskFileState(change.filePath);
+  }
+
+  // TypeScript reuses the old program's module resolution for unchanged files, including failed lookups,
+  // so a file that appears or moves is only found again once the resolutions are marked invalid.
+  consumeInvalidModuleResolutions() {
+    const invalid = this.moduleResolutionsInvalid;
+    this.moduleResolutionsInvalid = false;
+    return () => invalid;
   }
 
   invalidateManagedFile(filePath, options = {}) {
@@ -4140,6 +4165,9 @@ class ProjectLanguageService {
 
     if (isStructureChange) {
       this.scriptDependencyCache.clear();
+      if (isScriptFile(normalizedFilePath)) {
+        this.moduleResolutionsInvalid = true;
+      }
     }
     const previousIncludeTargets = isPagesPath ? this.collectPreviousIncludeTargets(normalizedFilePath) : null;
     if (isPagesPath) {
@@ -4713,6 +4741,7 @@ class ProjectLanguageService {
             ? `${normalizedFilePath}:${identity.mtimeMs}:${identity.size}:${identity.hash}`
             : `${normalizedFilePath}:missing`;
         })
+        .concat(`external:${this.externalDependencyRevision}`)
         .join("|");
     });
   }
@@ -4895,7 +4924,12 @@ class ProjectLanguageService {
   }
 
   createHost() {
+    const consumeInvalidModuleResolutions = () => this.consumeInvalidModuleResolutions();
     return {
+      // TypeScript reads this property once each time it synchronizes the program.
+      get hasInvalidatedResolutions() {
+        return consumeInvalidModuleResolutions();
+      },
       getCompilationSettings: () => COMPILER_OPTIONS,
       getCancellationToken: () => ({
         isCancellationRequested: () => this.isTypeScriptCancellationRequested(),

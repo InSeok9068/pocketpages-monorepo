@@ -31,6 +31,15 @@ function createPocketPagesLanguageServiceManager(deps) {
     );
   }
 
+  // Files outside every app, such as shared workspace packages, that app code can import types from.
+  // Which folders are watched is decided by the file watchers in vscode-pocketpages/index.js, not here.
+  function isExternalDependencyFilePath(filePath) {
+    return (
+      !filePath.includes("/node_modules/") &&
+      (/\.(?:[cm]?js|d\.[cm]?ts)$/i.test(filePath) || filePath.endsWith("/package.json"))
+    );
+  }
+
   return class PocketPagesLanguageServiceManager {
     constructor(options = {}) {
       this.services = new Map();
@@ -237,6 +246,7 @@ function createPocketPagesLanguageServiceManager(deps) {
     handleWatchedFileChanges(changes) {
       this.pruneIdleServices();
       const changesByAppRoot = new Map();
+      const externalChanges = [];
 
       for (const change of Array.isArray(changes) ? changes : []) {
         const rawFilePath = change && typeof change.filePath === "string" ? change.filePath : "";
@@ -245,12 +255,18 @@ function createPocketPagesLanguageServiceManager(deps) {
         }
 
         const normalizedFilePath = normalizePath(rawFilePath);
-        if (!isManagedWatchedFilePath(normalizedFilePath)) {
+        const appRoot = this.findManagedAppRootForFile(normalizedFilePath);
+        if (!appRoot) {
+          if (isExternalDependencyFilePath(normalizedFilePath)) {
+            externalChanges.push({
+              type: change && typeof change.type === "string" ? change.type : "change",
+              filePath: normalizedFilePath,
+            });
+          }
           continue;
         }
 
-        const appRoot = this.findManagedAppRootForFile(normalizedFilePath);
-        if (!appRoot) {
+        if (!isManagedWatchedFilePath(normalizedFilePath)) {
           continue;
         }
 
@@ -265,6 +281,20 @@ function createPocketPagesLanguageServiceManager(deps) {
       }
 
       const results = [];
+      for (const [appRoot, service] of externalChanges.length ? this.services.entries() : []) {
+        const relevantChanges = externalChanges.filter((change) => service.isExternalDependencyChange(change));
+        if (!relevantChanges.length) {
+          continue;
+        }
+
+        service.resetCaches();
+        results.push({
+          appRoot,
+          service,
+          changes: relevantChanges,
+          invalidationKinds: ["reset"],
+        });
+      }
       for (const [appRoot, appChanges] of changesByAppRoot.entries()) {
         const service = this.getServiceForAppRoot(appRoot);
         if (!service) {

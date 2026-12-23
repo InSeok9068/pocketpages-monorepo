@@ -69,6 +69,8 @@ PocketPages 전용 분석은 app root를 찾을 수 있는 파일에만 적용�
 
 여러 앱이 있는 모노레포에서도 cache invalidation은 app root 단위로 제한합니다. 한 앱의 변경이 전체 workspace 분석을 불필요하게 흔들지 않게 하는 것이 기본 방향입니다.
 
+앱 밖의 공용 패키지(`packages/**`)는 예외로, JS·선언 파일·`package.json`이 바뀌면 그 파일을 읽은 앱만 갱신합니다. 파일 생성·삭제는 모듈 해석을 바꿀 수 있어 열린 앱 전체를 갱신합니다. `node_modules` 내부 변경은 감시하지 않으므로 패키지를 새로 설치한 뒤에는 cache reload가 필요합니다.
+
 ### Source Snapshot
 
 열린 editor 문서의 snapshot이 우선입니다.

@@ -1277,6 +1277,8 @@ async function activateLsp(context) {
     vscode.workspace.createFileSystemWatcher("**/pb_data/types.d.ts"),
     vscode.workspace.createFileSystemWatcher("**/pocketpages-globals.d.ts"),
     vscode.workspace.createFileSystemWatcher("**/types.d.ts"),
+    vscode.workspace.createFileSystemWatcher("**/packages/**/*.{js,cjs,mjs,d.ts,d.cts,d.mts}"),
+    vscode.workspace.createFileSystemWatcher("**/packages/**/package.json"),
   ];
   const clientOptions = {
     documentSelector: LSP_DOCUMENT_SELECTOR,

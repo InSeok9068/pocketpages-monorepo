@@ -183,6 +183,33 @@ test('패키지 선언·types 진입점·서비스 및 루트 패키지 메타�
   }
 })
 
+test('선언 파일이 없는 공용 패키지는 안쪽 JS의 변경·삭제·복구도 감지한다', async (t) => {
+  const { root, page, request, local } = createFixture(t)
+  const returns = (value) => `module.exports = { read() { return ${value} } }`
+  const inner = path.join(root, 'packages', 'box', 'inner.js')
+  write(path.join(root, 'packages', 'box', 'package.json'), '{"name":"box","main":"index.js"}')
+  write(path.join(root, 'packages', 'box', 'index.js'), returns('require("./inner").read()'))
+  write(inner, returns('"s"'))
+  fs.mkdirSync(path.join(root, 'node_modules'))
+  fs.symlinkSync(path.join(root, 'packages', 'box'), path.join(root, 'node_modules', 'box'), 'junction')
+  write(page, '<script server>require("box").read().trim()</script>')
+
+  async function check(exitCode) {
+    const response = await request(page)
+    assert.equal(response.hit, false)
+    assert.equal(response.result.exitCode, exitCode)
+    assert.equal(local(page).status, exitCode)
+    assert.equal((await request(page)).hit, true)
+  }
+  await check(0)
+  write(inner, returns('1'))
+  await check(1)
+  fs.unlinkSync(inner)
+  await check(0)
+  write(inner, returns('1'))
+  await check(1)
+})
+
 test('일괄 준비한 서비스 진단은 파일별 진단과 같은 결과를 낸다', (t) => {
   const { runFileDiagnostics, runServiceDiagnostics, collectPagesCodeFiles } = require('./diag-pocketpages-core')
   const { PocketPagesLanguageServiceManager } = require('../tools/vscode-pocketpages/packages/language-service/language-service')

@@ -107,9 +107,15 @@ function trackTypeDependencies(serviceDir, service, dependencies) {
     }
   }
 
+  // 서비스 안의 코드는 스냅샷이 추적하므로, 그 밖의 패키지 JS만 의존성으로 추적한다.
+  const servicePrefix = `${normalizePath(serviceDir)}${path.sep}`.toLowerCase()
+  function isExternalFile(filePath) {
+    return filePath.includes('/node_modules/') || !normalizePath(filePath).toLowerCase().startsWith(servicePrefix)
+  }
+
   const program = service.languageService.getProgram()
   for (const source of program.getSourceFiles()) {
-    if (source.isDeclarationFile) {
+    if (source.isDeclarationFile || isExternalFile(source.fileName)) {
       track(source.fileName)
     }
   }
@@ -128,7 +134,7 @@ function trackTypeDependencies(serviceDir, service, dependencies) {
       track(filePath)
     }
     for (const filePath of resolution.failedLookupLocations || []) {
-      if (/(?:\.d\.[cm]?ts|\/package\.json)$/i.test(filePath)) {
+      if (/(?:\.d\.[cm]?ts|\/package\.json)$/i.test(filePath) || (/\.[cm]?js$/i.test(filePath) && isExternalFile(filePath))) {
         track(filePath)
       }
     }
