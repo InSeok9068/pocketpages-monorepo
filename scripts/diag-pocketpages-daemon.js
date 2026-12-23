@@ -132,7 +132,7 @@ function syncManagerForTarget(rawTarget) {
     serviceDirs = target.serviceDirs
   } else {
     const normalizedFilePath = path.resolve(target.filePath)
-    const marker = `${path.sep}pb_hooks${path.sep}pages${path.sep}`
+    const marker = `${path.sep}pb_hooks${path.sep}`
     const markerIndex = normalizedFilePath.indexOf(marker)
     if (markerIndex !== -1) {
       serviceDirs = [normalizedFilePath.slice(0, markerIndex)]
@@ -148,11 +148,18 @@ function syncManagerForTarget(rawTarget) {
 
   const allChanges = []
   const snapshotKeys = []
+  let cacheable = true
 
   for (const serviceDir of serviceDirs) {
     const normalizedServiceDir = path.resolve(serviceDir)
     const previousSnapshot = serviceSnapshots.get(normalizedServiceDir) || new Map()
     const nextSnapshot = buildServiceSnapshot(normalizedServiceDir)
+    if (
+      target.mode === 'file'
+      && (!nextSnapshot.has(target.filePath) || nextSnapshot.get(target.filePath) === 'asset')
+    ) {
+      cacheable = false
+    }
     const changes = collectChangedFiles(previousSnapshot, nextSnapshot)
 
     serviceSnapshots.set(normalizedServiceDir, nextSnapshot)
@@ -167,7 +174,7 @@ function syncManagerForTarget(rawTarget) {
   snapshotKeys.sort((left, right) => left.localeCompare(right))
 
   return {
-    cacheKey: createTargetCacheKey(target, serviceDirs),
+    cacheKey: cacheable ? createTargetCacheKey(target, serviceDirs) : '',
     snapshotKey: snapshotKeys.join('\n'),
   }
 }

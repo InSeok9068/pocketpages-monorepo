@@ -1,5 +1,6 @@
 "use strict";
 
+const crypto = require("crypto");
 const fs = require("fs");
 const { builtinModules } = require("module");
 const path = require("path");
@@ -11,7 +12,7 @@ const {
   extractTemplateCodeBlocks: _extractTemplateCodeBlocks,
   getTemplateCodeBlockAtOffset,
 } = require("../language-core/ejs-template");
-const { extractServerBlocks: _extractServerBlocks, getServerBlockAtOffset } = require("../language-core/script-server");
+const { extractScriptBlocks, extractServerBlocks: _extractServerBlocks, getServerBlockAtOffset } = require("../language-core/script-server");
 const {
   PocketPagesProjectIndex,
   POCKETPAGES_GLOBAL_NAMES,
@@ -299,6 +300,18 @@ function isSchemaSupportOnlyHookScriptFile(appRoot, filePath) {
     isScriptFile(normalizedFilePath) &&
     isSameOrChildPath(hooksRoot, normalizedFilePath) &&
     !isSameOrChildPath(pagesRoot, normalizedFilePath)
+  );
+}
+
+function isSchemaSupportOnlyDiagnosticCode(code) {
+  return (
+    code === "pp-schema-collection" ||
+    code === "pp-schema-field" ||
+    code === "pp-schema-filter-param" ||
+    code === "pp-jsvm-async-flow" ||
+    code === "pp-jsvm-esm-syntax" ||
+    code === "pp-jsvm-handler-capture" ||
+    code === "pp-jsvm-node-builtin"
   );
 }
 
@@ -1853,149 +1866,12 @@ function elapsedMilliseconds(startTime) {
   return Number(process.hrtime.bigint() - startTime) / 1e6;
 }
 
-const EJS_IN_SCRIPT_RE = /<%(?![%#])[_=-]?[\s\S]*?[-_]?%>/g;
 const JAVASCRIPT_MIME_TYPES = new Set([
   "text/javascript",
   "application/javascript",
   "application/ecmascript",
   "text/ecmascript",
 ]);
-
-function isHtmlNameChar(char) {
-  return /[A-Za-z0-9:_-]/.test(String(char || ""));
-}
-
-function skipEjsTag(text, startIndex) {
-  const closeIndex = String(text || "").indexOf("%>", startIndex + 2);
-  if (closeIndex === -1) {
-    return text.length;
-  }
-
-  return closeIndex + 2;
-}
-
-function findScriptOpenTagEnd(text, startIndex) {
-  let quote = "";
-  let cursor = startIndex + "<script".length;
-
-  while (cursor < text.length) {
-    const currentChar = text.charAt(cursor);
-
-    if (quote) {
-      if (currentChar === quote) {
-        quote = "";
-      }
-      cursor += 1;
-      continue;
-    }
-
-    if (currentChar === '"' || currentChar === "'") {
-      quote = currentChar;
-      cursor += 1;
-      continue;
-    }
-
-    if (currentChar === "<" && text.slice(cursor, cursor + 2) === "<%") {
-      cursor = skipEjsTag(text, cursor);
-      continue;
-    }
-
-    if (currentChar === ">") {
-      return cursor;
-    }
-
-    cursor += 1;
-  }
-
-  return -1;
-}
-
-function findScriptCloseTag(text, startIndex) {
-  const lowerText = String(text || "").toLowerCase();
-  let cursor = startIndex;
-
-  while (cursor < text.length) {
-    const closeStart = lowerText.indexOf("</script", cursor);
-    if (closeStart === -1) {
-      return null;
-    }
-
-    const nextChar = text.charAt(closeStart + "</script".length);
-    if (nextChar && isHtmlNameChar(nextChar)) {
-      cursor = closeStart + "</script".length;
-      continue;
-    }
-
-    const closeTagEnd = text.indexOf(">", closeStart + "</script".length);
-    if (closeTagEnd === -1) {
-      return null;
-    }
-
-    return {
-      start: closeStart,
-      end: closeTagEnd + 1,
-    };
-  }
-
-  return null;
-}
-
-function extractClientScriptBlocks(text) {
-  const sourceText = String(text || "");
-  const lowerText = sourceText.toLowerCase();
-  const blocks = [];
-  let cursor = 0;
-
-  while (cursor < sourceText.length) {
-    const scriptStart = lowerText.indexOf("<script", cursor);
-    let openTagEnd = -1;
-    let closeTag = null;
-    let attributesText = "";
-    let contentStart = 0;
-    let contentEnd = 0;
-    let nextChar = "";
-
-    if (scriptStart === -1) {
-      break;
-    }
-
-    nextChar = sourceText.charAt(scriptStart + "<script".length);
-    if (nextChar && isHtmlNameChar(nextChar)) {
-      cursor = scriptStart + "<script".length;
-      continue;
-    }
-
-    openTagEnd = findScriptOpenTagEnd(sourceText, scriptStart);
-    if (openTagEnd === -1) {
-      break;
-    }
-
-    attributesText = sourceText.slice(scriptStart + "<script".length, openTagEnd);
-    contentStart = openTagEnd + 1;
-    closeTag = findScriptCloseTag(sourceText, contentStart);
-
-    if (!closeTag) {
-      break;
-    }
-
-    contentEnd = closeTag.start;
-
-    if (shouldCheckClientScriptBlock(attributesText)) {
-      blocks.push({
-        index: blocks.length,
-        fullStart: scriptStart,
-        fullEnd: closeTag.end,
-        contentStart,
-        contentEnd,
-        content: sourceText.slice(contentStart, contentEnd),
-      });
-    }
-
-    cursor = closeTag.end;
-  }
-
-  return blocks;
-}
 
 function shouldCheckClientScriptBlock(attributesText) {
   const attributes = String(attributesText || "");
@@ -2013,20 +1889,17 @@ function shouldCheckClientScriptBlock(attributesText) {
   return typeValue === "module" || JAVASCRIPT_MIME_TYPES.has(typeValue);
 }
 
-function sanitizeClientScriptContent(scriptText) {
-  return String(scriptText || "").replace(EJS_IN_SCRIPT_RE, (match) =>
-    match.replace(/[^\r\n]/g, " ")
-  );
-}
-
 function collectClientScriptSyntacticDiagnostics(documentText) {
   const diagnostics = [];
 
-  for (const block of extractClientScriptBlocks(documentText)) {
-    const sanitizedText = sanitizeClientScriptContent(block.content);
+  for (const block of extractScriptBlocks(documentText)) {
+    // EJS 출력이 JS 표현식 자체일 수 있어 공백으로 치환하면 정상 코드도 구문 오류가 된다.
+    if (block.isServer || !shouldCheckClientScriptBlock(block.attributesText) || block.content.includes("<%")) {
+      continue;
+    }
     const sourceFile = ts.createSourceFile(
       "pocketpages-client-script.js",
-      sanitizedText,
+      block.content,
       ts.ScriptTarget.Latest,
       true,
       ts.ScriptKind.JS
@@ -4948,7 +4821,7 @@ class ProjectLanguageService {
       options.laneResultIds && typeof options.laneResultIds === "object"
         ? options.laneResultIds
         : this.getDiagnosticsLaneResultIds(filePath, documentText, options);
-    return JSON.stringify(laneResultIds);
+    return crypto.createHash("sha256").update(JSON.stringify(laneResultIds)).digest("base64url");
   }
 
   getAmbientSnapshotKey() {
@@ -10932,5 +10805,7 @@ module.exports = {
   collectTransactionAppDiagnostics,
   collectUnsupportedNodeBuiltinRequireDiagnostics,
   findAppRoot,
+  isSchemaSupportOnlyDiagnosticCode,
+  isSchemaSupportOnlyHookScriptFile,
   ts,
 };

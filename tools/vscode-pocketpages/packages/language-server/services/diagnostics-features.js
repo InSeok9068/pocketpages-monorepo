@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const { isSchemaSupportOnlyDiagnosticCode } = require("../../language-service/language-service");
 
 const ALWAYS_REPORTED_EJS_DIAGNOSTIC_CODES = new Set([
   "pp-manual-flash-query",
@@ -50,18 +51,6 @@ function createDiagnosticsFeatureService(context) {
     setCachedDiagnosticsResult,
     toRange,
   } = helpers;
-
-  function isSchemaSupportOnlyDiagnosticCode(code) {
-    return (
-      code === "pp-schema-collection" ||
-      code === "pp-schema-field" ||
-      code === "pp-schema-filter-param" ||
-      code === "pp-jsvm-async-flow" ||
-      code === "pp-jsvm-esm-syntax" ||
-      code === "pp-jsvm-handler-capture" ||
-      code === "pp-jsvm-node-builtin"
-    );
-  }
 
   function hashText(value) {
     return crypto

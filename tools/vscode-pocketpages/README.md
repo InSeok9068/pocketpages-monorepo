@@ -309,7 +309,7 @@ PocketPages 전용 diagnostics는 `pp-*` 코드로 표시됩니다.
 이외에도 다음 진단이 함께 표시될 수 있습니다.
 
 - EJS server/template 영역의 TypeScript diagnostics
-- inline client `<script>` parse diagnostics
+- CLI에서 인라인 브라우저 `<script>`의 JavaScript 구문 검사 (본문에 EJS가 섞인 블록은 오탐 방지를 위해 제외)
 - JavaScript/CJS/MJS 문서의 TypeScript diagnostics
 
 대표 Code Actions:
@@ -428,6 +428,10 @@ EJS code block 내부에 semantic token을 제공합니다.
 | `packages/language-service`   | PocketPages project index, schema 분석, path 해석, TypeScript bridge, diagnostics, cache/invalidation 정책                 |
 | `packages/language-core`      | EJS parser, virtual code, source/generated mapper, snapshot 관리                                                           |
 | `packages/typescript-plugin`  | `.ejs` 문서를 TypeScript server project에 연결하는 TS plugin                                                               |
+
+## CLI 진단
+
+`./task.sh diag [서비스 또는 파일]`는 저장된 파일을 검사합니다. 서비스 단위 검사와 데몬 감시에는 `pb_hooks/pages` 밖의 JS/CJS/MJS Hook도 포함하며, 이 파일에는 스키마와 JSVM 진단만 적용합니다. 일괄 검사에서는 assets, vendor, node_modules, minified 스크립트를 제외합니다. 서비스 경로가 잘못되었거나 검사 대상이 없으면 실패합니다.
 
 ## CLI 구조 인덱스
 

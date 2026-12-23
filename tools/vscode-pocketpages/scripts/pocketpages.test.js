@@ -353,6 +353,66 @@ declare const resolve: (path: string) => any;
       return { appRoot, pagesRoot, schemaPath, schemaText }
     }
 
+    test('CLI diagnostics reject invalid, empty and unmanaged service scans', (t) => {
+      const { runDiagnostics } = require('../../../scripts/diag-pocketpages-core')
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pocketpages-diag-'))
+      t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+      assert.throws(() => runDiagnostics(root), /pb_hooks[/\\]pages/)
+      const app = createApp(root, 'empty', 'posts')
+      assert.throws(() => runDiagnostics(app.appRoot), /No diagnostic files/)
+      writeFile(path.join(app.pagesRoot, 'index.ejs'), 'hello')
+      const manager = { getServiceForFile: () => null }
+      assert.throws(() => runDiagnostics(app.appRoot, { manager }), /app root not found.*index\.ejs/)
+    })
+
+    test('CLI diagnostics scan and watch hook scripts with only schema and JSVM rules', (t) => {
+      const {
+        collectManagedWatchedFiles,
+        readManagedFileToken,
+        runDiagnostics,
+      } = require('../../../scripts/diag-pocketpages-core')
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pocketpages-diag-'))
+      t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+      const app = createApp(root, 'hooks', 'posts')
+      const hooks = path.join(app.appRoot, 'pb_hooks')
+      const job = path.join(hooks, 'jobs', 'job.cjs')
+      writeFile(path.join(app.pagesRoot, 'index.ejs'), 'hello')
+      writeFile(path.join(hooks, 'jobs.pb.js'), 'async function run() {}')
+      writeFile(job, '$app.findRecordById("missing", "id")')
+      writeFile(path.join(hooks, 'lib', 'helper.mjs'), 'resolve("_private/missing")')
+      for (const ignored of ['other.ejs', 'vendor/lib.js', 'assets/lib.js', 'lib.min.js']) {
+        writeFile(path.join(hooks, ignored), 'async function ignored() {}')
+      }
+      const result = runDiagnostics(app.appRoot)
+      assert.match(result.output, /hooks \(4 files\)/)
+      assert.equal(result.exitCode, 1)
+      assert.match(result.output, /pp-jsvm-async-flow/)
+      assert.match(result.output, /pp-schema-collection/)
+      assert.doesNotMatch(result.output, /pp-resolve-private-prefix|pp-unresolved-resolve-path/)
+      assert.ok(collectManagedWatchedFiles(app.appRoot).includes(job))
+      const token = readManagedFileToken(app.appRoot, job)
+      writeFile(job, '$app.findRecordById("posts", "id")')
+      assert.notEqual(readManagedFileToken(app.appRoot, job), token)
+      assert.equal(runDiagnostics(job).exitCode, 0)
+    })
+
+    test('CLI skips mixed EJS script syntax without hiding other script errors', (t) => {
+      const { runDiagnostics } = require('../../../scripts/diag-pocketpages-core')
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pocketpages-diag-'))
+      t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+      const app = createApp(root, 'mixed', 'posts')
+      const page = path.join(app.pagesRoot, 'index.ejs')
+      const mixed =
+        '<script>const x = <%= 42 %>;</script>\n<script type="module">const y = <%- JSON.stringify([]) %>;</script>'
+      writeFile(page, mixed)
+      assert.equal(runDiagnostics(page).exitCode, 0)
+      writeFile(page, mixed + '\n<script>const broken = ;</script>\n<script server>const n = missingName;</script>')
+      const result = runDiagnostics(page)
+      assert.equal(result.exitCode, 1)
+      assert.match(result.output, /index\.ejs:3:\d+ \[ERROR\]\[1109\]/)
+      assert.match(result.output, /\[2304\]/)
+    })
+
     async function withDeadline(promise, milliseconds) {
       let timer
       try {
@@ -1428,12 +1488,21 @@ declare const resolve: (path: string) => any;
       writeFile(page, text)
       await server.open(page, text)
       const stale = await server.diagnostics(page, isMissing)
+      assert.deepEqual(Object.keys(stale).sort(), ['items', 'kind', 'resultId'])
+      assert.ok(stale.resultId.length > 0 && stale.resultId.length <= 64)
+      const unchanged = await server.request('textDocument/diagnostic', {
+        textDocument: { uri: server.uri(page) },
+        previousResultId: stale.resultId,
+      })
+      assert.deepEqual(unchanged, { kind: 'unchanged', resultId: stale.resultId })
       writeFile(modulePath, after)
       await server.watch(modulePath)
       const next = await server.request('textDocument/diagnostic', {
         textDocument: { uri: server.uri(page) }, previousResultId: stale.resultId,
       })
       assert.notEqual(next.kind, 'unchanged', 'A dependency change must not be reported as unchanged')
+      assert.notEqual(next.resultId, stale.resultId)
+      assert.equal(next.resultId.length, stale.resultId.length)
       await server.diagnostics(page, (items) => !isMissing(items))
       await server.open(modulePath, after)
       await server.change(modulePath, 2, before)
@@ -5027,9 +5096,9 @@ ${stressMarkupRows}</main>
       'Expected diagnostics feature service to keep schema-support-only hook scripts on the schema-only diagnostic channel.'
     )
     assertMatches(
-      diagnosticsFeatureSource,
+      languageServiceSource,
       /code === "pp-schema-collection"[\s\S]*code === "pp-schema-field"[\s\S]*code === "pp-schema-filter-param"/,
-      'Expected diagnostics feature service to preserve only schema diagnostics for non-pages pb_hooks scripts.'
+      'Expected shared hook diagnostics to preserve PocketBase schema diagnostics.'
     )
     assertMatches(
       diagnosticsFeatureSource,
@@ -5127,7 +5196,7 @@ ${stressMarkupRows}</main>
     )
     assertMatches(
       serverSource,
-      /connection\.languages\.diagnostics\.on\(\(params, token\) => \{[\s\S]*providePullDiagnostics\(params, token\)/,
+      /connection\.languages\.diagnostics\.on\(async \(params, token\) => \{[\s\S]*providePullDiagnostics\(params, token\)/,
       'Expected language server to route LSP pull diagnostics directly into the diagnostics provider.'
     )
     assertMatches(

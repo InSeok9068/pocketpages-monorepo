@@ -147,6 +147,10 @@ async function runViaDaemon(options) {
         }
       }
     })
+    socket.once('close', () => {
+      console.error('PocketPages diag daemon closed the connection before returning a result.')
+      process.exit(1)
+    })
     socket.on('error', (error) => {
       console.error(String(error && error.message ? error.message : error))
       process.exit(1)

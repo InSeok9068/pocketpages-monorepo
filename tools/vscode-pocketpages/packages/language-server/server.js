@@ -2297,8 +2297,9 @@ connection.languages.semanticTokens.on((params) => {
   return result;
 });
 
-connection.languages.diagnostics.on((params, token) => {
-  return diagnosticsFeatureService.providePullDiagnostics(params, token);
+connection.languages.diagnostics.on(async (params, token) => {
+  const { kind, resultId, items } = await diagnosticsFeatureService.providePullDiagnostics(params, token);
+  return kind === "unchanged" ? { kind, resultId } : { kind, resultId, items };
 });
 
 connection.onDocumentSymbol((params) => {

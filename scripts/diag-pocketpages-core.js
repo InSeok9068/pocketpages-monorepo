@@ -6,7 +6,12 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const { performance } = require('perf_hooks')
-const { PocketPagesLanguageServiceManager, ts } = require('../tools/vscode-pocketpages/packages/language-service/language-service')
+const {
+  PocketPagesLanguageServiceManager,
+  isSchemaSupportOnlyHookScriptFile,
+  isSchemaSupportOnlyDiagnosticCode,
+  ts,
+} = require('../tools/vscode-pocketpages/packages/language-service/language-service')
 const { isAssetCandidateFile } = require('../tools/vscode-pocketpages/packages/language-service/project-index')
 const { runStatEpoch } = require('../tools/vscode-pocketpages/packages/language-service/stat-cache')
 
@@ -130,6 +135,10 @@ function collectServiceDirs(serviceArg) {
       throw new Error(`Unknown service path: ${serviceArg}`)
     }
 
+    if (!fs.statSync(path.join(resolved, 'pb_hooks', 'pages'), { throwIfNoEntry: false })?.isDirectory()) {
+      throw new Error(`Missing pb_hooks/pages directory for service: ${resolved}`)
+    }
+
     return [resolved]
   }
 
@@ -146,13 +155,10 @@ function collectServiceDirs(serviceArg) {
 }
 
 function collectPagesCodeFiles(serviceDir) {
-  const pagesRoot = path.join(serviceDir, 'pb_hooks', 'pages')
-  if (!fs.existsSync(pagesRoot)) {
-    return []
-  }
-
+  const hooksRoot = path.resolve(serviceDir, 'pb_hooks')
+  const pagesRoot = path.join(hooksRoot, 'pages')
   const results = []
-  const queue = [pagesRoot]
+  const queue = [hooksRoot]
 
   while (queue.length > 0) {
     const currentDir = queue.pop()
@@ -162,7 +168,7 @@ function collectPagesCodeFiles(serviceDir) {
       const absolutePath = path.join(currentDir, entry.name)
 
       if (entry.isDirectory()) {
-        if (entry.name === 'assets' || entry.name === 'vendor') {
+        if (entry.name === 'assets' || entry.name === 'vendor' || entry.name === 'node_modules') {
           continue
         }
 
@@ -174,7 +180,11 @@ function collectPagesCodeFiles(serviceDir) {
         continue
       }
 
-      if (!DIAGNOSTIC_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
+      const extension = path.extname(entry.name).toLowerCase()
+      if (
+        !DIAGNOSTIC_EXTENSIONS.has(extension)
+        || (extension === '.ejs' && !absolutePath.startsWith(pagesRoot + path.sep))
+      ) {
         continue
       }
 
@@ -348,7 +358,10 @@ function runFileDiagnostics(filePath, manager, options = {}) {
   const text = fs.readFileSync(filePath, 'utf8')
   const lineStarts = buildLineStarts(text)
   const profile = options.profile ? {} : null
-  const diagnostics = service.getDiagnostics(filePath, text, profile ? { profile } : {})
+  let diagnostics = service.getDiagnostics(filePath, text, profile ? { profile } : {})
+  if (isSchemaSupportOnlyHookScriptFile(service.appRoot, filePath)) {
+    diagnostics = diagnostics.filter((diagnostic) => isSchemaSupportOnlyDiagnosticCode(diagnostic.code))
+  }
   const issues = diagnostics.map((diagnostic) => {
     const position = getLineAndColumn(lineStarts, typeof diagnostic.start === 'number' ? diagnostic.start : 0)
     return {
@@ -399,34 +412,19 @@ function runServiceDiagnosticsInStatEpoch(serviceDir, manager, options = {}) {
   const issues = []
   const fileProfiles = []
 
+  if (!filePaths.length) {
+    throw new Error(`No diagnostic files found for service: ${serviceDir}`)
+  }
+
   for (const filePath of filePaths) {
-    const service = manager.getServiceForFile(filePath)
-    if (!service) {
-      continue
-    }
-
-    const text = fs.readFileSync(filePath, 'utf8')
-    const lineStarts = buildLineStarts(text)
-    const profile = options.profile ? {} : null
-    const diagnostics = service.getDiagnostics(filePath, text, profile ? { profile } : {})
-
+    const result = runFileDiagnostics(filePath, manager, options)
+    issues.push(...result.issues)
+    const profile = result.profile
     if (profile) {
       fileProfiles.push({
         filePath,
         getDiagnosticsMs: Number(profile.getDiagnosticsMs) || 0,
         breakdown: formatProfileBreakdown(profile),
-      })
-    }
-
-    for (const diagnostic of diagnostics) {
-      const position = getLineAndColumn(lineStarts, typeof diagnostic.start === 'number' ? diagnostic.start : 0)
-      issues.push({
-        filePath,
-        line: position.line,
-        column: position.column,
-        code: diagnostic.code,
-        category: diagnostic.category,
-        message: String(diagnostic.message || ''),
       })
     }
   }
@@ -584,14 +582,7 @@ function* runDiagnosticsSteps(rawArg, options = {}) {
     advisoryIssueCount += counts.advisoryIssueCount
   } else {
     if (target.serviceDirs.length === 0) {
-      yield* appendLine(lines, 'No services found.')
-      return {
-        output: lines.join('\n'),
-        exitCode: 0,
-        blockingIssueCount: 0,
-        advisoryIssueCount: 0,
-        serviceDirs: [],
-      }
+      throw new Error('No services found for PocketPages diagnostics.')
     }
 
     for (const serviceDir of target.serviceDirs) {
