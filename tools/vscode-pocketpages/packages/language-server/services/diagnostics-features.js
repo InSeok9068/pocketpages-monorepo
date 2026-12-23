@@ -9,6 +9,7 @@ const ALWAYS_REPORTED_EJS_DIAGNOSTIC_CODES = new Set([
   "pp-unresolved-route-path",
 ]);
 
+const EDIT_DIAGNOSTICS_QUIET_MS = 350;
 const PULL_DIAGNOSTICS_MODE = Object.freeze({
   FULL: "full",
   QUIET_REUSE: "quietReuse",
@@ -443,14 +444,20 @@ function createDiagnosticsFeatureService(context) {
     };
   }
 
-  function wait(delayMs) {
-    return new Promise((resolve) => setTimeout(resolve, delayMs));
-  }
-
-  async function yieldBeforeHeavyDiagnostics(token, shouldCancel) {
-    const delayMs = Number(PULL_DIAGNOSTICS_INITIAL_YIELD_MS);
-    if (Number.isFinite(delayMs) && delayMs > 0) {
-      await wait(delayMs);
+  async function yieldBeforeHeavyDiagnostics(token, shouldCancel, editDelayMs) {
+    const delayMs = Math.max(Number(PULL_DIAGNOSTICS_INITIAL_YIELD_MS) || 0, editDelayMs);
+    if (delayMs > 0) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(finish, delayMs);
+        const subscription = token && typeof token.onCancellationRequested === "function"
+          ? token.onCancellationRequested(finish)
+          : null;
+        function finish() {
+          clearTimeout(timer);
+          if (subscription) subscription.dispose();
+          resolve();
+        }
+      });
     } else {
       await Promise.resolve();
     }
@@ -533,8 +540,7 @@ function createDiagnosticsFeatureService(context) {
     );
   }
 
-  function getRecentChangeQuietDelayMs(uri) {
-    const quietMs = Number(LARGE_DOCUMENT_DIAGNOSTICS_QUIET_MS);
+  function getRecentChangeQuietDelayMs(uri, quietMs = Number(LARGE_DOCUMENT_DIAGNOSTICS_QUIET_MS)) {
     if (!Number.isFinite(quietMs) || quietMs <= 0) {
       return 0;
     }
@@ -1111,7 +1117,19 @@ function createDiagnosticsFeatureService(context) {
       };
     }
 
-    if (await yieldBeforeHeavyDiagnostics(token, shouldCancel)) {
+    // A synchronous analysis cannot process cancellation once it starts. Give edits
+    // priority until a short pause, but don't penalize known cheap or unchanged pulls.
+    const needsEditPause = !cachedResult || (
+      cachedResult.documentVersion !== requestedVersion &&
+      cachedResult.analysisMs >= PULL_DIAGNOSTICS_INITIAL_YIELD_MS
+    );
+    const editDelayMs = needsEditPause ? getRecentChangeQuietDelayMs(uri, EDIT_DIAGNOSTICS_QUIET_MS) : 0;
+    const cancelled = await yieldBeforeHeavyDiagnostics(token, shouldCancel, editDelayMs);
+    // Closing and reopening a URI can reset both the version and the diagnostic run ID.
+    if (getDocumentByUri(uri) !== document) {
+      return { kind: "full", items: [] };
+    }
+    if (cancelled) {
       logServer("warn", "diagnostics", "cancelled", {
         req: requestId,
         case: "cancelled",
@@ -1123,6 +1141,7 @@ function createDiagnosticsFeatureService(context) {
       return createCancelledPullDiagnosticsReport(params, cachedResult, requestedVersion);
     }
 
+    const analysisStartedAt = process.hrtime.bigint();
     if (typeof ensureDocumentPrepared === "function") {
       ensureDocumentPrepared(uri, {
         requestId,
@@ -1247,6 +1266,7 @@ function createDiagnosticsFeatureService(context) {
         ? `${resultId}|budget:${requestedVersion}:${Date.now()}`
         : resultId,
       documentVersion: requestedVersion,
+      analysisMs: elapsedMilliseconds(analysisStartedAt),
       budgetDeferred,
       finalResultId: budgetDeferred ? resultId : undefined,
       laneResultIds,

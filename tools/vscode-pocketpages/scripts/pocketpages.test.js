@@ -870,6 +870,107 @@ declare const resolve: (path: string) => any;
       await server.diagnostics(page, (items) => items.length === 0)
     })
 
+    test('IPC regression rapid edits, cancellation and navigation converge on the latest diagnostics', { timeout: 30000 }, async (t) => {
+      const server = await startServer(t)
+      const app = createApp(server.fixtureRoot, 'interactive', 'posts')
+      const page = path.join(app.pagesRoot, 'index.ejs')
+      const other = path.join(app.pagesRoot, 'other.ejs')
+      const text = '<script server>const item = { title: 1 }; item.title</script>\n<%= item.title %>'
+      const offset = text.indexOf('item.') + 'item.'.length
+      const textDocument = { uri: server.uri(page) }
+      writeFile(page, text)
+      writeFile(other, text)
+      await server.open(page, text)
+      await server.open(other, text)
+      const token = new CancellationTokenSource()
+      t.after(() => token.dispose())
+      const partial = text.slice(0, offset) + text.slice(offset + 5)
+      await server.change(page, 2, partial)
+      const oldPull = server.request('textDocument/diagnostic', { textDocument }, token.token).catch((error) => {
+        assert.ok([-32800, -32801, -32802].includes(error.code), error.message)
+      })
+      const oldCompletion = server.request('textDocument/completion', {
+        textDocument, position: { line: 0, character: offset }, context: { triggerKind: 1 },
+      }, token.token).catch((error) => {
+        assert.ok([-32800, -32801, -32802].includes(error.code), error.message)
+      })
+      token.cancel()
+      let doc = TextDocument.create(textDocument.uri, 'ejs', 2, partial)
+      for (const [index, char] of [...'title'].entries()) {
+        doc = await server.edit(page, index + 3, doc, offset + index, offset + index, char)
+      }
+      const invalid = doc.getText().replace('<%= item.title', '<%= missingLatest')
+      await server.change(page, 8, invalid)
+      const latest = server.request('textDocument/diagnostic', { textDocument })
+      const [names, hover, definition, otherNames, report] = await Promise.all([
+        server.complete(page, invalid, offset),
+        server.feature('hover', page, invalid, offset + 1),
+        server.feature('definition', page, invalid, offset + 1),
+        server.complete(other, text, offset),
+        latest, oldPull, oldCompletion,
+      ])
+      assert.ok(names.includes('title') && otherNames.includes('title'))
+      assert.ok(hover && hover.contents)
+      assert.equal(definition.uri, textDocument.uri)
+      assert.ok(report.items.some((item) => item.code === 2304 && item.message.includes('missingLatest')))
+      await server.change(page, 9, text)
+      await server.notify('pocketpages/didManualSave', { uri: textDocument.uri })
+      const fixed = await server.request('textDocument/diagnostic', { textDocument, previousResultId: report.resultId })
+      assert.equal(fixed.kind, 'full')
+      assert.deepEqual(fixed.items, [])
+    })
+
+    if (process.env.POCKETPAGES_IPC_BENCH === '1') {
+      test('IPC latency during diagnostic contention', { timeout: 180000 }, async (t) => {
+        const server = await startServer(t)
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+        for (const file of ['booklog/pb_hooks/pages/(site)/admin/books.ejs', 'todo/pb_hooks/pages/(site)/index.ejs']) {
+          const page = path.resolve(__dirname, '../../../apps', file)
+          const text = fs.readFileSync(page, 'utf8')
+          const index = text.indexOf('request.auth')
+          assert.ok(index >= 0)
+          const dot = index + 'request'.length
+          const textDocument = { uri: server.uri(page) }
+          let doc = TextDocument.create(textDocument.uri, 'ejs', 1, text)
+          async function edit(end, value) {
+            doc = await server.edit(page, doc.version + 1, doc, dot, end, value)
+          }
+          await server.open(page, text)
+          await server.complete(page, text, dot + 1)
+          const samples = { normal: [], cancel150: [], cancel250: [], idle: [] }
+          for (let i = 0; i < 10; i++) {
+            for (const gap of [0, 150, 250]) {
+              await edit(dot + 5, '')
+              const token = new CancellationTokenSource()
+              const pending = gap && server.request('textDocument/diagnostic', { textDocument }, token.token)
+                .catch((error) => assert.ok([-32800, -32801, -32802].includes(error.code), error.message))
+              await wait(gap || 65)
+              const start = performance.now()
+              token.cancel()
+              await edit(dot, '.')
+              const result = await server.request('textDocument/completion', {
+                textDocument, position: doc.positionAt(dot + 1), context: { triggerKind: 2, triggerCharacter: '.' },
+              })
+              samples[gap ? `cancel${gap}` : 'normal'].push(performance.now() - start)
+              assert.ok(result.items.some((entry) => entry.label === 'auth'))
+              await pending
+              token.dispose()
+              await edit(dot + 1, '.auth')
+            }
+            const start = performance.now()
+            const final = await server.request('textDocument/diagnostic', { textDocument })
+            samples.idle.push(performance.now() - start)
+            assert.deepEqual(final.items, [])
+          }
+          for (const [name, values] of Object.entries(samples)) {
+            values.sort((a, b) => a - b)
+            const percentile = (p) => values[Math.ceil(values.length * p) - 1].toFixed(1)
+            t.diagnostic(`${file} ${name} n=${values.length} p50=${percentile(0.5)}ms p95=${percentile(0.95)}ms`)
+          }
+          await server.notify('textDocument/didClose', { textDocument })
+        }
+      })
+    }
     test('IPC regression batched edits undo and redo match a freshly opened document', { timeout: 30000 }, async (t) => {
       const server = await startServer(t)
       const app = createApp(server.fixtureRoot, 'undo-redo', 'posts')
@@ -5169,7 +5270,7 @@ ${stressMarkupRows}</main>
     )
     assertMatches(
       diagnosticsFeatureSource,
-      /async function providePullDiagnostics\(params, token\)[\s\S]*yieldBeforeHeavyDiagnostics\(token, shouldCancel\)/,
+      /async function providePullDiagnostics\(params, token\)[\s\S]*yieldBeforeHeavyDiagnostics\(token, shouldCancel, editDelayMs\)/,
       'Expected pull diagnostics to yield before heavy diagnostics work so stale requests can cancel.'
     )
     assertMatches(
