@@ -6,7 +6,6 @@ function createNavigationFeatureHandlers(deps) {
     collectStaticRequireCallContexts,
     getPathContextAtOffset,
     getRequirePathContextAtOffset,
-    isScriptFile,
     normalizePath,
   } = deps;
 
@@ -31,40 +30,11 @@ function createNavigationFeatureHandlers(deps) {
         return service.projectIndex.resolveRequireTarget(filePath, requireContext.value, requireContext);
       }
 
-      const resolvedModuleMemberContext = service.getResolvedModuleMemberContextForRename(
-        filePath,
-        documentText,
-        offset
-      );
-      if (!resolvedModuleMemberContext) {
-        const requiredModuleMemberContext = service.getRequiredModuleMemberContextForNavigation(
-          filePath,
-          documentText,
-          offset
-        );
-        const requiredModuleDefinitionInfo = service.getRequiredModuleMemberDefinitionInfo(
-          filePath,
-          requiredModuleMemberContext
-        );
-        return requiredModuleDefinitionInfo
-          ? {
-              filePath: requiredModuleDefinitionInfo.filePath,
-              line: requiredModuleDefinitionInfo.line,
-              character: requiredModuleDefinitionInfo.character,
-            }
-          : null;
-      }
-
-      const moduleFilePath = service.projectIndex.resolveResolveTarget(
-        filePath,
-        resolvedModuleMemberContext.modulePath
-      );
-      return service.projectIndex.resolveResolvedModuleMemberTarget(
-        filePath,
-        resolvedModuleMemberContext.modulePath,
-        resolvedModuleMemberContext.memberName,
-        moduleFilePath ? service.getDocumentOverride(moduleFilePath) : null
-      );
+      const context = service.getModuleMemberContextForNavigation(filePath, documentText, offset);
+      const definition = service.getModuleMemberDefinitionInfo(filePath, context);
+      return definition
+        ? { filePath: definition.filePath, line: definition.line, character: definition.character }
+        : null;
     },
 
     getRenameInfo(service, filePath, documentText, offset, options = {}) {
@@ -81,79 +51,15 @@ function createNavigationFeatureHandlers(deps) {
         return null;
       }
 
-      const resolvedModuleMemberContext = service.getResolvedModuleMemberContextForRename(
-        filePath,
-        documentText,
-        offset
-      );
-      const includeAliases = options.includeModuleAliases === true;
-      if (resolvedModuleMemberContext && resolvedModuleMemberContext.canRenameModuleMember === false && !includeAliases) {
+      const context = service.getModuleMemberContextForNavigation(filePath, documentText, offset);
+      if (!context) {
+        const moduleExportContext = service.getModuleExportRenameContext(filePath, documentText, offset);
+        return moduleExportContext ? { canRename: true, ...moduleExportContext } : null;
+      }
+      if (context.canRenameModuleMember === false && !options.includeModuleAliases) {
         return null;
       }
-      if (!resolvedModuleMemberContext) {
-        const requiredModuleMemberContext = service.getRequiredModuleMemberContextForNavigation(
-          filePath,
-          documentText,
-          offset
-        );
-        if (requiredModuleMemberContext && (includeAliases || requiredModuleMemberContext.canRenameModuleMember !== false)) {
-          const requiredModuleDefinitionInfo = service.getRequiredModuleMemberDefinitionInfo(
-            filePath,
-            requiredModuleMemberContext
-          );
-          if (requiredModuleDefinitionInfo) {
-            const requiredModuleRename = service.getModuleRenameLocations(requiredModuleDefinitionInfo, {
-              [normalizePath(requiredModuleDefinitionInfo.filePath)]: service.getDocumentOverride(
-                requiredModuleDefinitionInfo.filePath
-              ),
-            }, options);
-            if (service.shouldCancelOperation(options)) {
-              return null;
-            }
-
-            if (!requiredModuleRename.canRename) {
-              return {
-                canRename: false,
-                localizedErrorMessage:
-                  requiredModuleRename.localizedErrorMessage || "Unable to rename this module member.",
-                start: requiredModuleMemberContext.start,
-                end: requiredModuleMemberContext.end,
-                placeholder: requiredModuleMemberContext.memberName,
-              };
-            }
-
-            return {
-              canRename: true,
-              source: requiredModuleMemberContext.source,
-              start: requiredModuleMemberContext.start,
-              end: requiredModuleMemberContext.end,
-              placeholder: requiredModuleDefinitionInfo.memberName,
-              moduleDefinitionInfo: requiredModuleDefinitionInfo,
-            };
-          }
-        }
-
-        const moduleExportContext = service.getModuleExportRenameContext(filePath, documentText, offset);
-        return moduleExportContext
-          ? {
-              canRename: true,
-              ...moduleExportContext,
-            }
-          : null;
-      }
-
-      const moduleDefinitionInfo = service.projectIndex.getResolvedModuleMemberDefinitionInfo(
-        filePath,
-        resolvedModuleMemberContext.modulePath,
-        resolvedModuleMemberContext.memberName,
-        (() => {
-          const moduleFilePath = service.projectIndex.resolveResolveTarget(
-            filePath,
-            resolvedModuleMemberContext.modulePath
-          );
-          return moduleFilePath ? service.getDocumentOverride(moduleFilePath) : null;
-        })()
-      );
+      const moduleDefinitionInfo = service.getModuleMemberDefinitionInfo(filePath, context);
       if (!moduleDefinitionInfo) {
         return null;
       }
@@ -172,18 +78,18 @@ function createNavigationFeatureHandlers(deps) {
           canRename: false,
           localizedErrorMessage:
             moduleRename.localizedErrorMessage || "Unable to rename this module member.",
-          start: resolvedModuleMemberContext.start,
-          end: resolvedModuleMemberContext.end,
-          placeholder: resolvedModuleMemberContext.memberName,
+          start: context.start,
+          end: context.end,
+          placeholder: context.memberName,
         };
       }
 
       return {
         canRename: true,
-        source: resolvedModuleMemberContext.source,
-        start: resolvedModuleMemberContext.start,
-        end: resolvedModuleMemberContext.end,
-        placeholder: resolvedModuleMemberContext.memberName,
+        source: context.kind,
+        start: context.start,
+        end: context.end,
+        placeholder: context.memberName,
         moduleDefinitionInfo,
       };
     },
@@ -242,9 +148,9 @@ function createNavigationFeatureHandlers(deps) {
     },
 
     getRenameEdits(service, filePath, documentText, offset, newName, options = {}) {
-      const customRenameInfo = service.getCustomRenameInfo(filePath, documentText, offset, options);
-      if (customRenameInfo) {
-        return service.getCustomRenameEdits(filePath, documentText, offset, newName, options);
+      const customEdits = service.getCustomRenameEdits(filePath, documentText, offset, newName, options);
+      if (customEdits || service.shouldCancelOperation(options)) {
+        return customEdits;
       }
 
       return service.getTypeScriptRenameEdits(filePath, documentText, offset, newName, options);
@@ -273,13 +179,8 @@ function createNavigationFeatureHandlers(deps) {
         };
       }
 
-      const moduleRename = service.getModuleRenameLocations(
-        renameInfo.moduleDefinitionInfo,
-        service.getPagesCodeOverrides({
-          [normalizePath(filePath)]: isScriptFile(filePath) ? documentText : undefined,
-        }),
-        options
-      );
+      const overrides = { [normalizePath(filePath)]: documentText };
+      const moduleRename = service.getModuleRenameLocations(renameInfo.moduleDefinitionInfo, overrides, options);
       if (service.shouldCancelOperation(options)) {
         return null;
       }
@@ -312,26 +213,18 @@ function createNavigationFeatureHandlers(deps) {
       }
 
       // A shorthand expansion must replace, not overlap, a plain TypeScript edit at the same span.
-      for (const edit of service.collectResolvedModuleMemberUsageEdits(
+      for (const edit of service.collectModuleMemberUsageEdits(
         renameInfo.moduleDefinitionInfo.filePath,
         renameInfo.placeholder,
         newName,
-        service.getPagesCodeOverrides({ [normalizePath(filePath)]: documentText }),
+        overrides,
         options
       )) {
         const editKey = `${edit.filePath}:${edit.start}:${edit.end}`;
         uniqueEdits.set(editKey, edit);
       }
-
-      for (const edit of service.collectRequiredModuleMemberUsageEdits(
-        renameInfo.moduleDefinitionInfo.filePath,
-        renameInfo.placeholder,
-        newName,
-        service.getPagesCodeOverrides({ [normalizePath(filePath)]: documentText }),
-        options
-      )) {
-        const editKey = `${edit.filePath}:${edit.start}:${edit.end}`;
-        uniqueEdits.set(editKey, edit);
+      if (service.shouldCancelOperation(options)) {
+        return null;
       }
 
       return {
@@ -500,13 +393,8 @@ function createNavigationFeatureHandlers(deps) {
         return [];
       }
 
-      const moduleRename = service.getModuleRenameLocations(
-        renameInfo.moduleDefinitionInfo,
-        service.getPagesCodeOverrides({
-          [normalizePath(filePath)]: isScriptFile(filePath) ? documentText : undefined,
-        }),
-        options
-      );
+      const overrides = { [normalizePath(filePath)]: documentText };
+      const moduleRename = service.getModuleRenameLocations(renameInfo.moduleDefinitionInfo, overrides, options);
       if (!moduleRename.canRename) {
         return [];
       }
@@ -550,19 +438,10 @@ function createNavigationFeatureHandlers(deps) {
         });
       }
 
-      for (const location of service.collectResolvedModuleMemberUsageLocations(
+      for (const location of service.collectModuleMemberUsageLocations(
         renameInfo.moduleDefinitionInfo.filePath,
         renameInfo.placeholder,
-        service.getPagesCodeOverrides({ [normalizePath(filePath)]: documentText }),
-        options
-      )) {
-        addLocation(location);
-      }
-
-      for (const location of service.collectRequiredModuleMemberUsageLocations(
-        renameInfo.moduleDefinitionInfo.filePath,
-        renameInfo.placeholder,
-        service.getPagesCodeOverrides({ [normalizePath(filePath)]: documentText }),
+        overrides,
         options
       )) {
         addLocation(location);

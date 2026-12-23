@@ -3,13 +3,13 @@
 const fs = require('fs')
 const path = require('path')
 const ts = require('typescript')
+const { getStaticRequireCallContext } = require('../language-core/static-require')
 const { buildTemplateVirtualText } = require('../language-core/ejs-template')
 const { PocketPagesProjectIndex, normalizePath } = require('./project-index')
 const {
   collectPathContexts,
   collectResolveRequestPaths,
-  collectResolvedModuleMemberContexts,
-  collectRequiredModuleMemberContexts,
+  collectModuleMemberContexts,
   collectSchemaContexts,
 } = require('../language-core/custom-context')
 
@@ -317,32 +317,17 @@ function buildPartials(projectIndex, codeFiles) {
 
 /**
  * 리터럴 또는 __hooks 기준 로컬 require 요청을 수집합니다.
- * @param {string} scriptText 분석할 코드입니다.
+ * @param {ts.SourceFile} sourceFile 분석할 코드입니다.
  * @returns {Array<{ requestPath: string, rootKind: string }>} 로컬 모듈 요청입니다.
  */
-function collectLocalRequireRequests(scriptText) {
-  const sourceFile = ts.createSourceFile('index-require.js', scriptText, ts.ScriptTarget.Latest, true)
+function collectLocalRequireRequests(sourceFile) {
   const requests = new Map()
   function visit(node) {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require') {
-      let argument = node.arguments[0]
-      let rootKind = ''
-      while (argument && ts.isParenthesizedExpression(argument)) argument = argument.expression
-      if (
-        argument
-        && ts.isBinaryExpression(argument)
-        && argument.operatorToken.kind === ts.SyntaxKind.PlusToken
-        && ts.isIdentifier(argument.left)
-        && argument.left.text === '__hooks'
-      ) {
-        rootKind = '__hooks'
-        argument = argument.right
-      }
-      if (argument && ts.isStringLiteralLike(argument)) {
-        const requestPath = argument.text
-        if (rootKind ? requestPath.startsWith('/') : /^(?:\.\.?\/|\/)/.test(requestPath)) {
-          requests.set(`${rootKind}:${requestPath}`, { requestPath, rootKind })
-        }
+    const context = getStaticRequireCallContext(node, sourceFile)
+    if (context) {
+      const { value: requestPath, rootKind = '' } = context
+      if (rootKind ? requestPath.startsWith('/') : /^(?:\.\.?\/|\/)/.test(requestPath)) {
+        requests.set(`${rootKind}:${requestPath}`, { requestPath, rootKind })
       }
     }
     ts.forEachChild(node, visit)
@@ -362,21 +347,16 @@ function buildResolveGraph(projectIndex, codeFiles) {
   const targets = new Map()
 
   for (const entry of codeFiles) {
-    const requests = collectResolveRequestPaths(entry.analysisText)
+    const sourceFile = ts.createSourceFile('index-modules.ts', entry.analysisText, ts.ScriptTarget.Latest, true)
+    const requests = collectResolveRequestPaths(entry.analysisText, { sourceFile })
       .map((requestPath) => ({ requestPath, sourceType: 'resolve' }))
-      .concat(collectLocalRequireRequests(entry.analysisText).map((request) => ({ ...request, sourceType: 'require' })))
-    const memberContexts = collectResolvedModuleMemberContexts(entry.analysisText)
-      .map((context) => ({ ...context, sourceType: 'resolve' }))
-      .concat(
-        collectRequiredModuleMemberContexts(entry.analysisText).map((context) => ({
-          ...context,
-          sourceType: 'require',
-        }))
-      )
+      .concat(collectLocalRequireRequests(sourceFile).map((request) => ({ ...request, sourceType: 'require' })))
+    const memberContexts = collectModuleMemberContexts(entry.analysisText, { sourceFile })
     const membersByRequestPath = new Map()
 
     for (const memberContext of memberContexts) {
-      const memberKey = `${memberContext.sourceType}:${memberContext.modulePath}`
+      const sourceType = memberContext.kind === 'required-module-member' ? 'require' : 'resolve'
+      const memberKey = `${sourceType}:${memberContext.rootKind || ''}:${memberContext.modulePath}`
       let memberState = membersByRequestPath.get(memberKey)
       if (!memberState) {
         memberState = []
@@ -396,7 +376,7 @@ function buildResolveGraph(projectIndex, codeFiles) {
           ? projectIndex.resolveRequireTarget(entry.filePath, requestPath, { rootKind: request.rootKind })
           : projectIndex.resolveResolveTarget(entry.filePath, requestPath)
       const normalizedTargetFilePath = targetFilePath ? normalizePath(targetFilePath) : null
-      const referencedMembers = (membersByRequestPath.get(`${sourceType}:${requestPath}`) || [])
+      const referencedMembers = (membersByRequestPath.get(`${sourceType}:${request.rootKind || ''}:${requestPath}`) || [])
         .slice()
         .sort((left, right) => {
           if (left.memberName !== right.memberName) {

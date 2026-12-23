@@ -6,6 +6,7 @@ const { builtinModules } = require("module");
 const path = require("path");
 const ts = require("typescript");
 const { URI } = require("vscode-uri");
+const { getStaticRequireCallContext, skipExpressionWrappers } = require("../language-core/static-require");
 const { createVirtualCode } = require("../language-core/virtual-code");
 const {
   buildTemplateVirtualText,
@@ -24,12 +25,9 @@ const { createDocumentAnalysis, createSourceFileForText } = require("./document-
 const {
   collectResolveRequestPaths,
   collectPathContexts,
-  collectRequiredModuleMemberContexts,
-  collectResolvedModuleMemberContexts,
+  collectModuleMemberContexts,
   collectSchemaContexts,
   getPathContextAtOffset,
-  getRequiredModuleMemberContext,
-  getResolvedModuleMemberContext,
   getScriptCollectionContext,
   getScriptFieldContext,
   getScriptSchemaContextAtOffset,
@@ -400,105 +398,6 @@ function preserveIncludeRequestExtensionStyle(currentRequestPath, nextRequestPat
   return normalizedNextPath.slice(0, -nextExtension.length);
 }
 
-function toRequirePathRangeFromStringLiteral(node, sourceFile, offsetBase = 0) {
-  if (!ts.isStringLiteralLike(node)) {
-    return null;
-  }
-
-  return {
-    start: offsetBase + node.getStart(sourceFile) + 1,
-    end: offsetBase + node.getEnd() - 1,
-    value: node.text,
-  };
-}
-
-function getHooksTemplateRequireContext(node, sourceFile, offsetBase = 0) {
-  if (!ts.isTemplateExpression(node) || node.templateSpans.length !== 1) {
-    return null;
-  }
-  if (node.head.text !== "") {
-    return null;
-  }
-
-  const [templateSpan] = node.templateSpans;
-  const expressionTarget = skipExpressionWrappers(templateSpan.expression);
-  if (!expressionTarget || !ts.isIdentifier(expressionTarget) || expressionTarget.text !== "__hooks") {
-    return null;
-  }
-
-  const nodeStart = node.getStart(sourceFile);
-  const nodeEnd = node.getEnd();
-  if (nodeEnd <= nodeStart + 1) {
-    return null;
-  }
-
-  const nodeText = sourceFile.text.slice(nodeStart, nodeEnd);
-  const closeBraceIndex = nodeText.indexOf("}");
-  if (closeBraceIndex === -1) {
-    return null;
-  }
-
-  const start = offsetBase + nodeStart + closeBraceIndex + 1;
-  const end = offsetBase + nodeEnd - 1;
-  return {
-    kind: "require-path",
-    value: sourceFile.text.slice(nodeStart + closeBraceIndex + 1, nodeEnd - 1),
-    start,
-    end,
-    rootKind: "__hooks",
-  };
-}
-
-function getHooksConcatRequireContext(node, sourceFile, offsetBase = 0) {
-  if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.PlusToken) {
-    return null;
-  }
-
-  const leftTarget = skipExpressionWrappers(node.left);
-  const rightTarget = skipExpressionWrappers(node.right);
-  if (!leftTarget || !ts.isIdentifier(leftTarget) || leftTarget.text !== "__hooks") {
-    return null;
-  }
-  if (!rightTarget || !ts.isStringLiteralLike(rightTarget)) {
-    return null;
-  }
-
-  const range = toRequirePathRangeFromStringLiteral(rightTarget, sourceFile, offsetBase);
-  if (!range) {
-    return null;
-  }
-
-  return {
-    kind: "require-path",
-    value: range.value,
-    start: range.start,
-    end: range.end,
-    rootKind: "__hooks",
-  };
-}
-
-function getStaticRequireContextFromArgument(argument, sourceFile, offsetBase = 0) {
-  const target = skipExpressionWrappers(argument);
-  if (!target) {
-    return null;
-  }
-
-  if (ts.isStringLiteralLike(target)) {
-    const range = toRequirePathRangeFromStringLiteral(target, sourceFile, offsetBase);
-    return range
-      ? {
-          kind: "require-path",
-          value: range.value,
-          start: range.start,
-          end: range.end,
-        }
-      : null;
-  }
-
-  return getHooksTemplateRequireContext(target, sourceFile, offsetBase)
-    || getHooksConcatRequireContext(target, sourceFile, offsetBase);
-}
-
 function getStaticRequireSearchSegments(documentText, options = {}) {
   const text = String(documentText || "");
   const filePath = typeof options.filePath === "string" ? options.filePath : "";
@@ -521,19 +420,12 @@ function collectStaticRequireCallContexts(documentText, options = {}) {
   for (const segment of getStaticRequireSearchSegments(documentText, options)) {
     const sourceFile = options.sourceFile || createSourceFileForText("pocketpages-static-require.js", segment.text);
     const visit = (node) => {
-      if (
-        ts.isCallExpression(node) &&
-        node.arguments.length === 1 &&
-        ts.isIdentifier(skipExpressionWrappers(node.expression)) &&
-        skipExpressionWrappers(node.expression).text === "require"
-      ) {
-        const context = getStaticRequireContextFromArgument(node.arguments[0], sourceFile, segment.offsetBase);
-        if (context) {
-          const contextKey = `${context.start}:${context.end}:${context.rootKind || ""}:${context.value}`;
-          if (!seen.has(contextKey)) {
-            seen.add(contextKey);
-            contexts.push(context);
-          }
+      const context = getStaticRequireCallContext(node, sourceFile, segment.offsetBase);
+      if (context) {
+        const contextKey = `${context.start}:${context.end}:${context.rootKind || ""}:${context.value}`;
+        if (!seen.has(contextKey)) {
+          seen.add(contextKey);
+          contexts.push(context);
         }
       }
 
@@ -2161,30 +2053,6 @@ function collectResolveCallSpansFromTemplate(documentText) {
   }
 
   return spans;
-}
-
-function skipExpressionWrappers(node) {
-  let current = node;
-  while (current) {
-    if (
-      ts.isParenthesizedExpression(current) ||
-      ts.isAsExpression(current) ||
-      ts.isTypeAssertionExpression(current) ||
-      ts.isNonNullExpression(current)
-    ) {
-      current = current.expression;
-      continue;
-    }
-
-    if (ts.isSatisfiesExpression && ts.isSatisfiesExpression(current)) {
-      current = current.expression;
-      continue;
-    }
-
-    break;
-  }
-
-  return current;
 }
 
 function isPocketPagesCalleeNamed(expression, name) {
@@ -3965,7 +3833,6 @@ const navigationFeatureHandlers = createNavigationFeatureHandlers({
   collectStaticRequireCallContexts,
   getPathContextAtOffset,
   getRequirePathContextAtOffset,
-  isScriptFile,
   isValidIdentifierName,
   normalizePath,
 });
@@ -4127,6 +3994,11 @@ class ProjectLanguageService {
   clearDocumentOverride(filePath) {
     const normalizedFilePath = normalizePath(filePath);
     let changed = false;
+    const override = this.documentOverrides.get(normalizedFilePath);
+    if (typeof override === "string" && isEjsFile(normalizedFilePath) && !fileExists(normalizedFilePath)) {
+      const targets = this.collectIncludeTargetsFromText(normalizedFilePath, toAnalysisText(normalizedFilePath, override));
+      this.bumpIncludeLocalsRevisions(normalizedFilePath, targets, null);
+    }
     if (this.documentOverrides.delete(normalizedFilePath)) {
       changed = true;
     }
@@ -4915,11 +4787,14 @@ class ProjectLanguageService {
     }
 
     const analysisText = typeof nextText === "string" ? toAnalysisText(filePath, nextText) : null;
-    const codeSignature = analysisText === null ? "missing" : hashText(analysisText.replace(/\s+/g, " "));
-    const previousSignature = this.includeCallerCodeSignatures.get(filePath);
-    this.includeCallerCodeSignatures.set(filePath, codeSignature);
-    if (previousSignature === codeSignature) {
-      return;
+    if (analysisText === null) {
+      this.includeCallerCodeSignatures.delete(filePath);
+    } else {
+      const codeSignature = hashText(analysisText.replace(/\s+/g, " "));
+      if (this.includeCallerCodeSignatures.get(filePath) === codeSignature) {
+        return;
+      }
+      this.includeCallerCodeSignatures.set(filePath, codeSignature);
     }
 
     const targets = new Set([...previousTargets, ...this.collectIncludeTargetsFromText(filePath, analysisText)]);
@@ -6802,9 +6677,18 @@ class ProjectLanguageService {
       return true;
     };
 
+    // Partial preparation skips live regions, so track membership before filtering.
+    const liveServerIds = new Set();
+    let hasTemplate = false;
     for (const embeddedCode of virtualCode.getEmbeddedCodes()) {
       if (!embeddedCode || !embeddedCode.metadata) {
         continue;
+      }
+      const { stableId, blockIndex = liveServerIds.size } = embeddedCode.metadata;
+      if (embeddedCode.kind === "server-script") {
+        liveServerIds.add(stableId ?? blockIndex);
+      } else if (embeddedCode.kind === "template") {
+        hasTemplate = true;
       }
       if (!shouldPrepareEmbeddedCode(embeddedCode)) {
         continue;
@@ -6813,16 +6697,13 @@ class ProjectLanguageService {
       const embeddedText = embeddedCode.snapshot.getText(0, embeddedCode.snapshot.getLength());
       if (embeddedCode.kind === "server-script") {
         const block = {
-          index:
-            typeof embeddedCode.metadata.blockIndex === "number"
-              ? embeddedCode.metadata.blockIndex
-              : preparedState.serverBlocks.length,
+          index: blockIndex,
           fullStart: embeddedCode.metadata.fullStart,
           fullEnd: embeddedCode.metadata.fullEnd,
           contentStart: embeddedCode.metadata.sourceStart,
           contentEnd: embeddedCode.metadata.sourceEnd,
           content: embeddedText,
-          stableId: embeddedCode.metadata.stableId,
+          stableId,
         };
         const serverVirtual = this.upsertVirtualFile(normalizedFilePath, block, {
           dirty: embeddedCode.metadata.dirty,
@@ -6874,6 +6755,23 @@ class ProjectLanguageService {
             : [],
         };
       }
+    }
+
+    let removed = false;
+    for (const [fileName, state] of this.virtualFiles) {
+      if (state.filePath !== normalizedFilePath) {
+        continue;
+      }
+      const stale = state.block
+        ? !liveServerIds.has(state.block.stableId ?? state.block.index)
+        : state.kind === "template-document" && !hasTemplate;
+      if (stale) {
+        this.documentSnapshotManager.deleteVirtualFileState(fileName);
+        removed = true;
+      }
+    }
+    if (removed) {
+      this.projectVersion += 1;
     }
 
     this.setPreparedDocumentState(normalizedFilePath, preparedState);
@@ -7449,99 +7347,42 @@ class ProjectLanguageService {
     };
   }
 
-  getResolvedModuleMemberContextForRename(filePath, documentText, offset) {
+  getModuleMemberContextForNavigation(filePath, documentText, offset) {
+    let analysisText = documentText;
+    let offsetBase = 0;
     if (isEjsFile(filePath)) {
       const block = getServerBlockAtOffset(documentText, offset);
-      const templateCodeBlock = getTemplateCodeBlockAtOffset(documentText, offset);
-      if (!block && !templateCodeBlock) {
+      if (!block && !getTemplateCodeBlockAtOffset(documentText, offset)) {
         return null;
       }
-
-      const analysisText = block ? block.content : buildTemplateVirtualText(documentText);
-      const analysisOffset = block ? offset - block.contentStart : offset;
-      const resolvedModuleMemberContext = getResolvedModuleMemberContext(analysisText, analysisOffset);
-      if (!resolvedModuleMemberContext) {
-        return null;
-      }
-
-      return {
-        ...resolvedModuleMemberContext,
-        source: "resolved-module-member",
-        start: block ? block.contentStart + resolvedModuleMemberContext.start : resolvedModuleMemberContext.start,
-        end: block ? block.contentStart + resolvedModuleMemberContext.end : resolvedModuleMemberContext.end,
-      };
-    }
-
-    if (!isScriptFile(filePath)) {
+      analysisText = block ? block.content : buildTemplateVirtualText(documentText);
+      offsetBase = block ? block.contentStart : 0;
+    } else if (!isScriptFile(filePath)) {
       return null;
     }
 
-    const resolvedModuleMemberContext = getResolvedModuleMemberContext(documentText, offset);
-    if (!resolvedModuleMemberContext) {
-      return null;
-    }
-
-    return {
-      ...resolvedModuleMemberContext,
-      source: "resolved-module-member",
-    };
-  }
-
-  getRequiredModuleMemberContextForNavigation(filePath, documentText, offset) {
-    if (isEjsFile(filePath)) {
-      const block = getServerBlockAtOffset(documentText, offset);
-      const templateCodeBlock = getTemplateCodeBlockAtOffset(documentText, offset);
-      if (!block && !templateCodeBlock) {
-        return null;
-      }
-
-      const analysisText = block ? block.content : buildTemplateVirtualText(documentText);
-      const analysisOffset = block ? offset - block.contentStart : offset;
-      const requiredModuleMemberContext = getRequiredModuleMemberContext(analysisText, analysisOffset);
-      if (!requiredModuleMemberContext) {
-        return null;
-      }
-
-      return {
-        ...requiredModuleMemberContext,
-        source: "required-module-member",
-        start: block ? block.contentStart + requiredModuleMemberContext.start : requiredModuleMemberContext.start,
-        end: block ? block.contentStart + requiredModuleMemberContext.end : requiredModuleMemberContext.end,
-      };
-    }
-
-    if (!isScriptFile(filePath)) {
-      return null;
-    }
-
-    const requiredModuleMemberContext = getRequiredModuleMemberContext(documentText, offset);
-    if (!requiredModuleMemberContext) {
-      return null;
-    }
-
-    return {
-      ...requiredModuleMemberContext,
-      source: "required-module-member",
-    };
-  }
-
-  getRequiredModuleMemberDefinitionInfo(filePath, requiredModuleMemberContext) {
-    if (!requiredModuleMemberContext) {
-      return null;
-    }
-
-    const moduleFilePath = this.projectIndex.resolveRequireTarget(
-      filePath,
-      requiredModuleMemberContext.modulePath,
-      requiredModuleMemberContext
+    const analysisOffset = offset - offsetBase;
+    const context = collectModuleMemberContexts(analysisText).find((entry) =>
+      analysisOffset >= entry.start && analysisOffset <= entry.end
     );
+    return context ? { ...context, start: context.start + offsetBase, end: context.end + offsetBase } : null;
+  }
+
+  resolveModuleMemberFile(filePath, context) {
+    return context.kind === "required-module-member"
+      ? this.projectIndex.resolveRequireTarget(filePath, context.modulePath, context)
+      : this.projectIndex.resolveResolveTarget(filePath, context.modulePath);
+  }
+
+  getModuleMemberDefinitionInfo(filePath, context) {
+    const moduleFilePath = context && this.resolveModuleMemberFile(filePath, context);
     if (!moduleFilePath) {
       return null;
     }
 
     return this.projectIndex
       .getModuleExportedMembers(moduleFilePath, this.getDocumentOverride(moduleFilePath))
-      .find((entry) => entry.memberName === requiredModuleMemberContext.memberName) || null;
+      .find((entry) => entry.memberName === context.memberName) || null;
   }
 
   getModuleExportRenameContext(filePath, documentText, offset) {
@@ -9418,27 +9259,7 @@ class ProjectLanguageService {
     return requestPath;
   }
 
-  collectResolvedModuleMemberUsageLocations(targetModuleFilePath, memberName, overrides = {}, options = {}) {
-    return this.collectModuleMemberUsageLocations(
-      collectResolvedModuleMemberContexts,
-      targetModuleFilePath,
-      memberName,
-      overrides,
-      options
-    );
-  }
-
-  collectRequiredModuleMemberUsageLocations(targetModuleFilePath, memberName, overrides = {}, options = {}) {
-    return this.collectModuleMemberUsageLocations(
-      collectRequiredModuleMemberContexts,
-      targetModuleFilePath,
-      memberName,
-      overrides,
-      options
-    );
-  }
-
-  collectModuleMemberUsageLocations(collectContexts, targetModuleFilePath, memberName, overrides, options) {
+  collectModuleMemberUsageLocations(targetModuleFilePath, memberName, overrides = {}, options = {}) {
     const normalizedTargetFilePath = normalizePath(targetModuleFilePath);
     const uniqueLocations = new Map();
 
@@ -9448,11 +9269,12 @@ class ProjectLanguageService {
       }
 
       const codeFilePath = normalizePath(entry.filePath);
-      const documentText = Object.prototype.hasOwnProperty.call(overrides, codeFilePath)
-        ? overrides[codeFilePath]
-        : this.getDocumentText(codeFilePath);
-      const analysisText = toAnalysisText(codeFilePath, documentText);
-      const contexts = collectContexts(analysisText);
+      const documentText = overrides[codeFilePath] ?? this.getDocumentText(codeFilePath);
+      // Escaped identifiers and quoted binding keys can spell the member without its literal name.
+      if (!documentText.includes(memberName) && !documentText.includes("\\")) {
+        continue;
+      }
+      const contexts = collectModuleMemberContexts(toAnalysisText(codeFilePath, documentText));
 
       for (const context of contexts) {
         if (this.shouldCancelOperation(options)) {
@@ -9463,10 +9285,7 @@ class ProjectLanguageService {
           continue;
         }
 
-        const resolvedModuleFilePath =
-          context.kind === "required-module-member"
-            ? this.projectIndex.resolveRequireTarget(codeFilePath, context.modulePath, context)
-            : this.projectIndex.resolveResolveTarget(codeFilePath, context.modulePath);
+        const resolvedModuleFilePath = this.resolveModuleMemberFile(codeFilePath, context);
         if (!resolvedModuleFilePath || normalizePath(resolvedModuleFilePath) !== normalizedTargetFilePath) {
           continue;
         }
@@ -9490,30 +9309,8 @@ class ProjectLanguageService {
     return [...uniqueLocations.values()];
   }
 
-  collectRequiredModuleMemberUsageEdits(targetModuleFilePath, memberName, newName, overrides = {}, options = {}) {
-    return this.collectModuleMemberUsageEdits(
-      collectRequiredModuleMemberContexts,
-      targetModuleFilePath,
-      memberName,
-      newName,
-      overrides,
-      options
-    );
-  }
-
-  collectResolvedModuleMemberUsageEdits(targetModuleFilePath, memberName, newName, overrides = {}, options = {}) {
-    return this.collectModuleMemberUsageEdits(
-      collectResolvedModuleMemberContexts,
-      targetModuleFilePath,
-      memberName,
-      newName,
-      overrides,
-      options
-    );
-  }
-
-  collectModuleMemberUsageEdits(collectContexts, targetModuleFilePath, memberName, newName, overrides, options) {
-    return this.collectModuleMemberUsageLocations(collectContexts, targetModuleFilePath, memberName, overrides, {
+  collectModuleMemberUsageEdits(targetModuleFilePath, memberName, newName, overrides = {}, options = {}) {
+    return this.collectModuleMemberUsageLocations(targetModuleFilePath, memberName, overrides, {
       includeRenameMetadata: true,
       shouldCancel: options.shouldCancel,
     })

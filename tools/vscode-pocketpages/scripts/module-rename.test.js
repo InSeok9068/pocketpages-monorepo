@@ -189,3 +189,134 @@ test('IPC workout: findBackups reaches all vault pages without opening the calle
     assert.equal(updated[file], text.replaceAll('findBackups', 'listBackups'), file)
   }
 })
+
+test(
+  'IPC __hooks: mixed loaders, destructuring and reassignment use the correct module root',
+  { timeout: 30000 },
+  async (t) => {
+    const js = '_private/mixed.js'
+    const page = 'index.ejs'
+    const mixed = (name, shorthand) => `const service = require((__hooks) + '/pages/_private/lib.js')
+service.${name}()
+const { ${name}, ${name}: read } = require(\`\${__hooks}/pages/_private/lib.js\`)
+const obj = { ${shorthand}, read }
+require(__hooks + '/pages/_private/lib.js').${name}()
+let other = require('./other')
+other.load()
+other = require(__hooks + '/pages/_private/lib.js')
+other.${name}()
+other = require('./other')
+other.load()
+require('/pages/_private/lib.js').load()
+require(__hooks + dynamic).load()
+require(\`\${__hooks}/pages/\${dynamic}\`).load()
+function shadow(__hooks) { return require(__hooks + '/pages/_private/lib.js').load() }`
+    const caller = (name) => `<script server>
+const a = resolve('lib')
+const b = require(__hooks + '/pages/_private/lib.js')
+a.${name}(); b.${name}()
+</script><%= b.${name}() %><script>require(__hooks + '/pages/_private/lib.js').load()</script>`
+    const text = mixed('load', 'load')
+    const server = await startServer(t, {
+      [lib]: source,
+      '_private/other.js': source,
+      [js]: text,
+      [page]: caller('load'),
+    })
+    const refs = await server.references(lib, source.indexOf('load'))
+    const expected = {
+      [lib]: renamedSource,
+      [js]: mixed('fetchData', 'load: fetchData'),
+      [page]: caller('fetchData'),
+    }
+    assert.deepEqual(await server.rename(lib, source.indexOf('load'), 'fetchData'), expected)
+    const reassigned = text.indexOf('other.load()', text.indexOf('other = require(__hooks'))
+    assert.deepEqual(
+      refs[js],
+      [
+        ...matches(text.slice(0, text.indexOf('let other')), /\b(?:load|read)\b/g),
+        `${reassigned + 'other.'.length}:load`,
+      ].sort()
+    )
+    assert.deepEqual(refs[page], matches(caller('load').split('<script>')[0], /\bload\b/g))
+    for (const [file, offset] of [
+      [js, text.indexOf('load')],
+      [js, text.indexOf('load:')],
+      [page, caller('load').indexOf('load() %>')],
+    ]) {
+      assert.deepEqual(await server.references(file, offset), refs)
+      assert.deepEqual(await server.rename(file, offset, 'fetchData'), expected)
+      const definition = await server.request('definition', file, offset)
+      assert.ok([definition].flat()[0].uri.endsWith('/_private/lib.js'))
+    }
+  }
+)
+
+test(
+  'IPC booklog: getMainTitle includes __hooks consumers alongside resolve callers',
+  { timeout: 30000 },
+  async (t) => {
+    const pages = path.resolve(__dirname, '../../../apps/booklog/pb_hooks/pages')
+    const moduleFile = '_private/book-title.js'
+    const files = {}
+    for (const file of [
+      moduleFile,
+      '(site)/admin/books.ejs',
+      '_private/book-audio-archive-service.js',
+      '_private/book-audio-data.js',
+      '_private/book-audio-recommendation-service.js',
+      '_private/book-recommendation-data.js',
+      '_private/popular-books-data.js',
+    ]) {
+      files[file] = fs.readFileSync(path.join(pages, file), 'utf8')
+    }
+    const server = await startServer(t, files)
+    const offset = files[moduleFile].indexOf('getMainTitle')
+    const refs = await server.references(moduleFile, offset)
+    const edits = await server.rename(moduleFile, offset, 'readMainTitle')
+    for (const [file, text] of Object.entries(files)) {
+      assert.deepEqual(refs[file], matches(text, /\bgetMainTitle\b/g), file)
+      assert.equal(edits[file], text.replaceAll('getMainTitle', 'readMainTitle'), file)
+    }
+  }
+)
+
+test('module references and rename read closed callers once and respect unsaved overrides', (t) => {
+  const { PocketPagesLanguageServiceManager } = require('../packages/language-service/language-service')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-member-reads-'))
+  const app = path.join(root, 'apps', 'demo')
+  const pages = path.join(app, 'pb_hooks', 'pages')
+  const file = path.join(pages, lib)
+  const caller = path.join(pages, 'index.ejs')
+  const open = path.join(pages, '_private', 'open.js')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(path.join(app, 'pb_schema.json'), '[]')
+  fs.writeFileSync(file, source)
+  fs.writeFileSync(
+    caller,
+    `<script server>resolve('lib').load(); require(__hooks + '/pages/_private/lib.js').load()</script>`
+  )
+  fs.writeFileSync(open, '')
+  const service = new PocketPagesLanguageServiceManager().getServiceForFile(file)
+  t.after(() => {
+    service.dispose()
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+  service.setDocumentOverride(file, source)
+  service.setDocumentOverride(open, "require('./lib').load()")
+  const args = [file, source, source.indexOf('load')]
+  service.getReferenceTargets(...args, { includeDeclaration: true })
+  const reads = t.mock.method(fs, 'readFileSync')
+  for (const query of [
+    () => service.getReferenceTargets(...args, { includeDeclaration: true }),
+    () => service.getRenameEdits(...args, 'fetchData').edits,
+  ]) {
+    reads.mock.resetCalls()
+    const locations = query()
+    const names = reads.mock.calls.map(({ arguments: [name] }) => path.basename(name))
+    assert.equal(names.filter((name) => name === 'index.ejs').length, 1)
+    assert.ok(!names.includes('open.js'))
+    assert.equal(locations.filter((entry) => entry.filePath.endsWith('/index.ejs')).length, 2)
+    assert.equal(locations.filter((entry) => entry.filePath.endsWith('/open.js')).length, 1)
+  }
+})

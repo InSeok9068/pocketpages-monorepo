@@ -68,6 +68,27 @@ test('scope files have their own impact, with page-local loads and directory bou
   }
 })
 
+test('require member references distinguish app and __hooks roots with identical path text', (t) => {
+  const report = fixture(t, {
+    '_private/caller.js': [
+      "require('/pages/_private/lib.js').appOnly()",
+      "require(__hooks + '/pages/_private/lib.js').hooksOnly()",
+      'require(`${__hooks}/pages/_private/lib.js`).fromTemplate()',
+    ].join('\n'),
+    '_private/lib.js': 'module.exports = {}',
+  })
+  const edges = report.resolveGraph.edges.filter((edge) => edge.sourceRelativePath === '_private/caller.js')
+  assert.equal(edges.length, 2)
+  assert.deepEqual(
+    edges.find((edge) => edge.unresolved).referencedMembers.map((m) => m.memberName),
+    ['appOnly']
+  )
+  assert.deepEqual(
+    edges.find((edge) => !edge.unresolved).referencedMembers.map((m) => m.memberName),
+    ['fromTemplate', 'hooksOnly']
+  )
+})
+
 test('local require requests include members, side effects, hooks roots, and missing targets', (t) => {
   const report = fixture(t, {
     'index.ejs': "<script server>const parent = resolve('parent'); parent.run()</script>",

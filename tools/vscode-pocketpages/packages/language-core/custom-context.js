@@ -1,6 +1,7 @@
 'use strict'
 
 const ts = require('typescript')
+const { getStaticRequireCallContext } = require('./static-require')
 const { extractTemplateCodeBlocks } = require('./ejs-template')
 const { extractScriptBlocks, extractServerBlocks } = require('./script-server')
 
@@ -308,28 +309,6 @@ function readResolveRequestPath(node) {
   }
 
   if (!isCalleeNamed(target.expression, 'resolve')) {
-    return null
-  }
-
-  if (!target.arguments.length) {
-    return null
-  }
-
-  const firstArgument = target.arguments[0]
-  if (!ts.isStringLiteralLike(firstArgument)) {
-    return null
-  }
-
-  return firstArgument.text
-}
-
-function readRequireRequestPath(node) {
-  const target = skipParenthesizedExpression(node)
-  if (!target || !ts.isCallExpression(target)) {
-    return null
-  }
-
-  if (!ts.isIdentifier(target.expression) || target.expression.text !== 'require') {
     return null
   }
 
@@ -2580,14 +2559,6 @@ function getScriptSchemaContextAtOffset(scriptText, offset, options = {}) {
   return getSchemaContextAtOffset(scriptText, offset, options)
 }
 
-function getResolvedModuleMemberContext(scriptText, offset) {
-  return collectResolvedModuleMemberContexts(scriptText).find((context) => offset >= context.start && offset <= context.end) || null
-}
-
-function getRequiredModuleMemberContext(scriptText, offset) {
-  return collectRequiredModuleMemberContexts(scriptText).find((context) => offset >= context.start && offset <= context.end) || null
-}
-
 function collectResolveRequestPaths(scriptText, options = {}) {
   const sourceFile = options.sourceFile || ts.createSourceFile('pocketpages-resolve-paths.ts', scriptText, ts.ScriptTarget.Latest, true)
   const requestPaths = []
@@ -2609,23 +2580,30 @@ function collectResolveRequestPaths(scriptText, options = {}) {
   return requestPaths
 }
 
-function collectResolvedModuleMemberContexts(scriptText) {
-  return collectModuleMemberContexts(scriptText, 'resolved-module-member', readResolveRequestPath)
-}
-
-function collectRequiredModuleMemberContexts(scriptText) {
-  return collectModuleMemberContexts(scriptText, 'required-module-member', readRequireRequestPath)
-}
-
-function collectModuleMemberContexts(scriptText, kind, readRequestPath) {
-  const sourceFile = ts.createSourceFile('pocketpages-module-member.ts', scriptText, ts.ScriptTarget.Latest, true)
+/** resolve와 require에서 가져온 멤버의 선언과 사용 위치를 수집한다. */
+function collectModuleMemberContexts(scriptText, options = {}) {
+  const sourceFile = options.sourceFile || ts.createSourceFile('pocketpages-module-member.ts', scriptText, ts.ScriptTarget.Latest, true)
   const contexts = []
   const scopes = new Map()
+
+  const readModule = (node, scope) => {
+    const modulePath = readResolveRequestPath(node)
+    if (modulePath) {
+      return { kind: 'resolved-module-member', modulePath }
+    }
+    const request = getStaticRequireCallContext(skipParenthesizedExpression(node), sourceFile)
+    if (!request || getModuleBindings(scope, 'require').has('require')) {
+      return null
+    }
+    if (request.rootKind === '__hooks' && (!request.value.startsWith('/') || getModuleBindings(scope, '__hooks').has('__hooks'))) {
+      return null
+    }
+    return { kind: 'required-module-member', modulePath: request.value, rootKind: request.rootKind }
+  }
 
   const addContext = (node, binding, rangeKind) => {
     const quote = ts.isStringLiteralLike(node) ? 1 : 0
     contexts.push({
-      kind,
       ...binding,
       start: node.getStart(sourceFile) + quote,
       end: node.getEnd() - quote,
@@ -2635,16 +2613,16 @@ function collectModuleMemberContexts(scriptText, kind, readRequestPath) {
 
   const declareVariable = (node, scope) => {
     const bindings = isFunctionScopedVariableDeclaration(node) ? scope.functionBindings : scope.bindings
-    const modulePath = readRequestPath(node.initializer)
+    const moduleBinding = readModule(node.initializer, scope)
     if (ts.isIdentifier(node.name)) {
-      bindings.set(node.name.text, modulePath ? { modulePath } : null)
+      bindings.set(node.name.text, moduleBinding)
       return
     }
 
     for (const name of collectBindingIdentifierNames(node.name)) {
       bindings.set(name, null)
     }
-    if (!modulePath || !ts.isObjectBindingPattern(node.name)) {
+    if (!moduleBinding || !ts.isObjectBindingPattern(node.name)) {
       return
     }
 
@@ -2657,9 +2635,9 @@ function collectModuleMemberContexts(scriptText, kind, readRequestPath) {
         continue
       }
       if (element.propertyName) {
-        addContext(element.propertyName, { modulePath, memberName, canRenameModuleMember: true }, 'property')
+        addContext(element.propertyName, { ...moduleBinding, memberName, canRenameModuleMember: true }, 'property')
       }
-      const binding = { modulePath, memberName, canRenameModuleMember: element.name.text === memberName }
+      const binding = { ...moduleBinding, memberName, canRenameModuleMember: element.name.text === memberName }
       bindings.set(element.name.text, binding)
       addContext(element.name, binding, 'binding')
     }
@@ -2701,17 +2679,16 @@ function collectModuleMemberContexts(scriptText, kind, readRequestPath) {
       ts.isIdentifier(node.left)
     ) {
       visit(node.right, scope)
-      const modulePath = readRequestPath(node.right)
-      getModuleBindings(scope, node.left.text).set(node.left.text, modulePath ? { modulePath } : null)
+      getModuleBindings(scope, node.left.text).set(node.left.text, readModule(node.right, scope))
       return
     }
 
     if (ts.isPropertyAccessExpression(node)) {
       const target = skipParenthesizedExpression(node.expression)
       const binding = ts.isIdentifier(target) && getModuleBindings(scope, target.text).get(target.text)
-      const modulePath = binding && !binding.memberName ? binding.modulePath : readRequestPath(target)
-      if (modulePath) {
-        addContext(node.name, { modulePath, memberName: node.name.text, canRenameModuleMember: true }, 'property')
+      const moduleBinding = binding && !binding.memberName ? binding : readModule(target, scope)
+      if (moduleBinding) {
+        addContext(node.name, { ...moduleBinding, memberName: node.name.text, canRenameModuleMember: true }, 'property')
         return
       }
     }
@@ -2810,13 +2787,10 @@ function collectSchemaContexts(scriptText, options = {}) {
 
 module.exports = {
   collectResolveRequestPaths,
-  collectRequiredModuleMemberContexts,
-  collectResolvedModuleMemberContexts,
+  collectModuleMemberContexts,
   collectSchemaContexts,
   collectPathContexts,
   getPathContextAtOffset,
-  getRequiredModuleMemberContext,
-  getResolvedModuleMemberContext,
   getScriptCollectionContext,
   getScriptFieldContext,
   getScriptSchemaContextAtOffset,
