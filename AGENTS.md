@@ -163,7 +163,8 @@
 - Single-file, low-impact -> open the file directly
 - Multi-file or unclear impact -> targeted `./task.sh index <service> --section <name>` first
 - Full index only when multiple sections are needed
-- Service change -> run `./task.sh lint <service>` from **Windows Git Bash**
+- Service code change -> run `./task.sh verify <service>` (lint + tsc + diag) once after the edits are complete, from **Windows Git Bash**
+- Shared `packages/*` change -> run `./task.sh verify` without a service to check all apps
 - PocketBase or `scripts/patches/*` change -> run `npm run test:pocketpages-compat`; patch change -> also run `npm run test:pocketpages-patches`
 - MUST: When fixing behavior in `scripts/patches/*`, add a regression test: real PocketBase interaction -> `apps/sample/__tests__`, pure logic -> `scripts/pocketpages-*.test.mjs`; temporarily revert the fix to confirm the test fails, then restore it
 
