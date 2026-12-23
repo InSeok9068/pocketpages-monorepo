@@ -1589,6 +1589,9 @@ connection.onCompletion((params, token) => {
   }
 
   const result = typeScriptFeatureService.provideCompletionItems(params, token);
+  if (shouldAbortDocumentRequest(document.uri, requestedVersion, token)) {
+    return null;
+  }
   setCachedCompletionItems(cacheKey, result || null, context.service);
   rememberReusableCompletionItems(document.uri, document, offset, result || null, context.service);
   return result;

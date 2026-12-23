@@ -3852,6 +3852,7 @@ class ProjectLanguageService {
     this.documentOverrides = new Map();
     this.includeContractCache = new Map();
     this.includeContractSourceFileCache = new Map();
+    this.includeContractSourceFileAmbientKey = null;
     this.includeCallEntriesCache = new Map();
     this.includePreludeCache = new Map();
     this.includeLocalsRevisionByTarget = new Map();
@@ -4034,6 +4035,7 @@ class ProjectLanguageService {
   resetCaches() {
     this.includeContractCache.clear();
     this.includeContractSourceFileCache.clear();
+    this.includeContractSourceFileAmbientKey = null;
     this.includeCallEntriesCache.clear();
     this.includePreludeCache.clear();
     this.includePreludeStack.clear();
@@ -5692,7 +5694,11 @@ class ProjectLanguageService {
     };
   }
 
-  getIncludeContractSourceFile(normalizedFileName, languageVersion, createSourceFile) {
+  getIncludeContractSourceFile(normalizedFileName, languageVersion, createSourceFile, shouldCreateNewSourceFile) {
+    if (shouldCreateNewSourceFile) {
+      return createSourceFile();
+    }
+
     let stats = null;
     try {
       stats = fs.statSync(normalizedFileName);
@@ -5736,6 +5742,10 @@ class ProjectLanguageService {
     }
 
     if (!baseLocals) {
+      if (this.includeContractSourceFileAmbientKey !== ambientSnapshotKey) {
+        this.includeContractSourceFileCache.clear();
+        this.includeContractSourceFileAmbientKey = ambientSnapshotKey;
+      }
       const preludeText = this.buildPrelude(normalizedTargetFilePath, analysisText, {
         skipIncludeLocals: true,
         skipResolveTypePrelude: true,
@@ -5772,8 +5782,11 @@ class ProjectLanguageService {
           return ts.createSourceFile(fileName, tempText, languageVersion, true);
         }
 
-        return this.getIncludeContractSourceFile(normalizedFileName, languageVersion, () =>
-          defaultGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile)
+        return this.getIncludeContractSourceFile(
+          normalizedFileName,
+          languageVersion,
+          () => defaultGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile),
+          shouldCreateNewSourceFile
         );
       };
 
