@@ -7332,7 +7332,9 @@ window.fetch('/feedback')
         verifyDefinitions({ service, fixture, mjsConsumerText, indexService })
       )
       await runSubtest(t, 'References and rename workflows', () =>
-        verifyReferenceAndRenameWorkflows({ service, fixture, mjsConsumerText })
+        verifyReferenceAndRenameWorkflows({ service, fixture, mjsConsumerText }).finally(() =>
+          service.clearDocumentOverride(fixture.typedPanelFilePath)
+        )
       )
       await runSubtest(t, 'Partial extraction and route navigation', () =>
         verifyPartialAndRouteWorkflows({ service, fixture, core, indexService, authService })
@@ -18441,6 +18443,18 @@ const pageData = { boardName: 'Boards', boardCount: 1 }
         `Expected custom rename info for resolve()-derived member. Got: ${JSON.stringify(customRenameInfo)}`
       )
     }
+
+    // typed-panel.ejs는 include로 받은 boardService의 멤버를 호출하므로 이름을 바꾸면 이 호출이 빠진다.
+    const partialCallerRename = service.getRenameEdits(
+      fixture.renameCheckFilePath,
+      renameText,
+      renameOffset,
+      'readSessionState'
+    )
+    if (partialCallerRename.canRename || !partialCallerRename.localizedErrorMessage.includes('typed-panel.ejs')) {
+      throw new Error(`Expected rename to refuse a missed partial caller. Got: ${JSON.stringify(partialCallerRename)}`)
+    }
+    service.setDocumentOverride(fixture.typedPanelFilePath, '<div><%= authState.email %></div>\n')
 
     const renameEdits = service.getRenameEdits(
       fixture.renameCheckFilePath,

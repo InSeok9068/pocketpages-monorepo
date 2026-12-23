@@ -401,6 +401,31 @@ function isModuleMemberReferenceIdentifier(node) {
   return parent.propertyName !== node && parent.label !== node
 }
 
+function getUnwrappedParent(node) {
+  let child = node
+  while (ts.isParenthesizedExpression(child.parent)) {
+    child = child.parent
+  }
+  return { child, parent: child.parent }
+}
+
+function isTrackedModuleUse(node) {
+  const { child, parent } = getUnwrappedParent(node)
+  return (
+    ts.isExpressionStatement(parent) ||
+    (ts.isVariableDeclaration(parent) && parent.initializer === child && !ts.isArrayBindingPattern(parent.name)) ||
+    (ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      parent.right === child &&
+      ts.isIdentifier(parent.left))
+  )
+}
+
+function isDynamicMemberAccess(node) {
+  const { child, parent } = getUnwrappedParent(node)
+  return ts.isElementAccessExpression(parent) && parent.expression === child && !ts.isStringLiteralLike(parent.argumentExpression)
+}
+
 function isStaticPathContext(context) {
   return !!context && !(context.quote === '`' && String(context.value || '').includes('${'))
 }
@@ -2580,11 +2605,20 @@ function collectResolveRequestPaths(scriptText, options = {}) {
   return requestPaths
 }
 
-/** resolve와 require에서 가져온 멤버의 선언과 사용 위치를 수집한다. */
+/**
+ * resolve와 require에서 가져온 멤버의 선언과 사용 위치를 수집한다.
+ * 모듈 객체가 별칭·인자처럼 추적할 수 없는 곳에 쓰이면 options.onModuleEscape로 알린다.
+ */
 function collectModuleMemberContexts(scriptText, options = {}) {
   const sourceFile = options.sourceFile || ts.createSourceFile('pocketpages-module-member.ts', scriptText, ts.ScriptTarget.Latest, true)
   const contexts = []
   const scopes = new Map()
+
+  const reportEscape = (binding, isDynamicAccess = false) => {
+    if (options.onModuleEscape) {
+      options.onModuleEscape({ ...binding, isDynamicAccess })
+    }
+  }
 
   const readModule = (node, scope) => {
     const modulePath = readResolveRequestPath(node)
@@ -2628,10 +2662,12 @@ function collectModuleMemberContexts(scriptText, options = {}) {
 
     for (const element of node.name.elements) {
       if (element.dotDotDotToken || !ts.isIdentifier(element.name)) {
+        reportEscape(moduleBinding)
         continue
       }
       const memberName = getPropertyNameText(element.propertyName || element.name)
       if (!memberName) {
+        reportEscape(moduleBinding, true)
         continue
       }
       if (element.propertyName) {
@@ -2693,8 +2729,18 @@ function collectModuleMemberContexts(scriptText, options = {}) {
       }
     }
 
+    if (options.onModuleEscape && ts.isCallExpression(node) && !isTrackedModuleUse(node)) {
+      const moduleBinding = readModule(node, scope)
+      if (moduleBinding) {
+        reportEscape(moduleBinding, isDynamicMemberAccess(node))
+      }
+    }
+
     if (isModuleMemberReferenceIdentifier(node)) {
       const binding = getModuleBindings(scope, node.text).get(node.text)
+      if (binding && !binding.memberName) {
+        reportEscape(binding, isDynamicMemberAccess(node))
+      }
       if (binding && binding.memberName) {
         const shorthand = ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
         addContext(node, binding, shorthand ? 'shorthand' : 'local')

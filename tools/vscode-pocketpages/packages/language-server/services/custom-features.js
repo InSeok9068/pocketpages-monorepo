@@ -1,5 +1,7 @@
 "use strict";
 
+const { LSPErrorCodes, ResponseError } = require("vscode-languageserver/node");
+
 function createCustomFeatureService(context) {
   const { URI, helpers } = context;
   const {
@@ -422,7 +424,8 @@ function createCustomFeatureService(context) {
         return null;
       }
       if (!renameResult.canRename) {
-        throw new Error(
+        throw new ResponseError(
+          LSPErrorCodes.RequestFailed,
           renameResult.localizedErrorMessage || "Unable to rename this symbol."
         );
       }

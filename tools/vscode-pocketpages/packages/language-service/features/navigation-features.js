@@ -53,7 +53,7 @@ function createNavigationFeatureHandlers(deps) {
 
       const context = service.getModuleMemberContextForNavigation(filePath, documentText, offset);
       if (!context) {
-        const moduleExportContext = service.getModuleExportRenameContext(filePath, documentText, offset);
+        const moduleExportContext = service.getModuleExportRenameContext(filePath, documentText, offset, options);
         return moduleExportContext ? { canRename: true, ...moduleExportContext } : null;
       }
       if (context.canRenameModuleMember === false && !options.includeModuleAliases) {
@@ -187,66 +187,49 @@ function createNavigationFeatureHandlers(deps) {
         };
       }
 
-      if (!deps.isValidIdentifierName(newName)) {
-        return {
-          canRename: false,
-          localizedErrorMessage: `Invalid identifier name "${newName}".`,
-          edits: [],
-        };
+      const newNameError = deps.getNewNameError(newName);
+      if (newNameError) {
+        return { canRename: false, localizedErrorMessage: newNameError, edits: [] };
       }
 
       const overrides = { [normalizePath(filePath)]: documentText };
-      const moduleRename = service.getModuleRenameLocations(renameInfo.moduleDefinitionInfo, overrides, options);
-      if (service.shouldCancelOperation(options)) {
-        return null;
+      const moduleFilePath = normalizePath(renameInfo.moduleDefinitionInfo.filePath);
+      const memberName = renameInfo.placeholder;
+      const refuse = (localizedErrorMessage) => ({ canRename: false, localizedErrorMessage, edits: [] });
+      const exportedMembers = service.projectIndex.getModuleExportedMembers(
+        moduleFilePath,
+        overrides[moduleFilePath] ?? service.getDocumentOverride(moduleFilePath)
+      );
+      if (newName !== memberName && exportedMembers.some((entry) => entry.memberName === newName)) {
+        return refuse(`This module already exports "${newName}".`);
       }
 
-      if (!moduleRename.canRename) {
-        return {
-          canRename: false,
-          localizedErrorMessage:
-            moduleRename.localizedErrorMessage || "Unable to rename this module member.",
-          edits: [],
-        };
-      }
-
-      const uniqueEdits = new Map();
-
-      for (const location of moduleRename.locations) {
-        if (service.shouldCancelOperation(options)) {
-          return null;
-        }
-
-        const editKey = `${normalizePath(location.fileName)}:${location.textSpan.start}:${location.textSpan.start + location.textSpan.length}`;
-        if (!uniqueEdits.has(editKey)) {
-          uniqueEdits.set(editKey, {
-            filePath: normalizePath(location.fileName),
-            start: location.textSpan.start,
-            end: location.textSpan.start + location.textSpan.length,
-            newText: `${location.prefixText || ""}${newName}${location.suffixText || ""}`,
-          });
-        }
-      }
-
-      // A shorthand expansion must replace, not overlap, a plain TypeScript edit at the same span.
-      for (const edit of service.collectModuleMemberUsageEdits(
-        renameInfo.moduleDefinitionInfo.filePath,
-        renameInfo.placeholder,
+      const definitionEdits = service.getModuleDefinitionRenameEdits(
+        renameInfo.moduleDefinitionInfo,
         newName,
         overrides,
         options
-      )) {
-        const editKey = `${edit.filePath}:${edit.start}:${edit.end}`;
-        uniqueEdits.set(editKey, edit);
-      }
+      );
       if (service.shouldCancelOperation(options)) {
         return null;
       }
+      if (!definitionEdits.length) {
+        return refuse("Unable to rename this module member.");
+      }
 
-      return {
-        canRename: true,
-        edits: [...uniqueEdits.values()],
-      };
+      const uniqueEdits = new Map(definitionEdits.map((edit) => [`${edit.filePath}:${edit.start}:${edit.end}`, edit]));
+      // A shorthand expansion must replace, not overlap, a plain TypeScript edit at the same span.
+      for (const edit of service.collectModuleMemberUsageEdits(moduleFilePath, memberName, newName, overrides, options)) {
+        uniqueEdits.set(`${edit.filePath}:${edit.start}:${edit.end}`, edit);
+      }
+      const edits = [...uniqueEdits.values()];
+      const blockMessage =
+        service.getUntrackedModuleUseMessage(moduleFilePath, memberName, edits, overrides, options) ||
+        service.getRenameConflictMessage(edits, memberName, newName, overrides);
+      if (service.shouldCancelOperation(options)) {
+        return null;
+      }
+      return blockMessage ? refuse(blockMessage) : { canRename: true, edits };
     },
 
     getTypeScriptRenameEdits(service, filePath, documentText, offset, newName, options = {}) {
@@ -267,12 +250,9 @@ function createNavigationFeatureHandlers(deps) {
         };
       }
 
-      if (!deps.isValidIdentifierName(newName)) {
-        return {
-          canRename: false,
-          localizedErrorMessage: `Invalid identifier name "${newName}".`,
-          edits: [],
-        };
+      const newNameError = deps.getNewNameError(newName);
+      if (newNameError) {
+        return { canRename: false, localizedErrorMessage: newNameError, edits: [] };
       }
 
       const virtualState = service.getVirtualStateAtOffset(filePath, documentText, offset, {
@@ -316,10 +296,13 @@ function createNavigationFeatureHandlers(deps) {
         }
       }
 
-      return {
-        canRename: true,
-        edits: [...uniqueEdits.values()],
-      };
+      const edits = [...uniqueEdits.values()];
+      const conflictMessage = service.getRenameConflictMessage(edits, renameInfo.placeholder, newName, {
+        [normalizePath(filePath)]: documentText,
+      });
+      return conflictMessage
+        ? { canRename: false, localizedErrorMessage: conflictMessage, edits: [] }
+        : { canRename: true, edits };
     },
 
     getReferenceTargets(service, filePath, documentText, offset, options = {}) {

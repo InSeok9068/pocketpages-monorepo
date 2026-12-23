@@ -33,6 +33,7 @@ const {
   getScriptSchemaContextAtOffset,
 } = require("../language-core/custom-context");
 const { collectParamsFlowDiagnostics } = require("./flow-analysis");
+const { changesVariableBindings, collectExportKeys, collectMemberReads, getNewNameError } = require("./rename-safety");
 const { collectHookHandlerCaptureDiagnostics } = require("./hook-handler-scope-analysis");
 const { createCompletionFeatureHandlers } = require("./features/completion-features");
 const { createDiagnosticsFeatureHandlers } = require("./features/diagnostics-features");
@@ -3852,7 +3853,7 @@ const navigationFeatureHandlers = createNavigationFeatureHandlers({
   collectStaticRequireCallContexts,
   getPathContextAtOffset,
   getRequirePathContextAtOffset,
-  isValidIdentifierName,
+  getNewNameError,
   normalizePath,
 });
 
@@ -7517,12 +7518,32 @@ class ProjectLanguageService {
       .find((entry) => entry.memberName === context.memberName) || null;
   }
 
-  getModuleExportRenameContext(filePath, documentText, offset) {
+  getModuleExportRenameContext(filePath, documentText, offset, options = {}) {
     if (!isScriptFile(filePath)) {
       return null;
     }
 
-    const exportedMembers = this.projectIndex.getModuleExportedMembers(filePath, documentText);
+    let exportedMembers = this.projectIndex.getModuleExportedMembers(filePath, documentText);
+    if (!options.includeModuleAliases) {
+      for (const exportedMember of exportedMembers) {
+        const key = collectExportKeys(documentText, exportedMember.memberName).ranges.find(
+          (range) => offset >= range.start && offset <= range.end
+        );
+        if (key) {
+          return {
+            source: "module-export",
+            start: key.start,
+            end: key.end,
+            placeholder: exportedMember.memberName,
+            moduleDefinitionInfo: exportedMember,
+          };
+        }
+      }
+      // A local exported under another name is renamed on its own; callers only know the export name.
+      exportedMembers = exportedMembers.filter(
+        (exportedMember) => documentText.slice(exportedMember.start, exportedMember.end) === exportedMember.memberName
+      );
+    }
     if (!exportedMembers.length) {
       return null;
     }
@@ -7548,7 +7569,10 @@ class ProjectLanguageService {
       return null;
     }
 
-    const locations = this.languageService.findRenameLocations(filePath, offset, false, false, {}) || [];
+    const locations =
+      this.languageService.findRenameLocations(filePath, offset, false, false, {
+        providePrefixAndSuffixTextForRename: !options.includeModuleAliases,
+      }) || [];
     for (const exportedMember of exportedMembers) {
       const hasDefinitionLocation = locations.some(
         (location) =>
@@ -7625,6 +7649,139 @@ class ProjectLanguageService {
       localizedErrorMessage: null,
       locations: [],
     });
+  }
+
+  /** Collects the edits that rename an exported key and its same-named local inside the module file. */
+  getModuleDefinitionRenameEdits(moduleDefinitionInfo, newName, overrides = {}, options = {}) {
+    const filePath = normalizePath(moduleDefinitionInfo.filePath);
+    const documentText = this.readRenameText(filePath, overrides);
+    const { ranges, localStart } = collectExportKeys(documentText, moduleDefinitionInfo.memberName);
+    const edits = new Map();
+    if (localStart !== null) {
+      this.upsertStaticFileText(filePath, documentText);
+      const locations = this.runCancellableTypeScriptOperation(
+        options,
+        () =>
+          this.languageService.findRenameLocations(filePath, localStart, false, false, {
+            providePrefixAndSuffixTextForRename: true,
+          }),
+        []
+      );
+      for (const location of locations || []) {
+        const target = this.mapTypeScriptReferenceToLocation(location, false);
+        if (target) {
+          edits.set(`${normalizePath(target.filePath)}:${target.start}`, {
+            filePath: normalizePath(target.filePath),
+            start: target.start,
+            end: target.end,
+            newText: `${location.prefixText || ""}${newName}${location.suffixText || ""}`,
+          });
+        }
+      }
+    }
+    // The exported key itself changes, so it replaces a shorthand that would keep the old key.
+    for (const range of ranges) {
+      edits.set(`${filePath}:${range.start}`, { filePath, ...range, newText: newName });
+    }
+    return ranges.length ? [...edits.values()] : [];
+  }
+
+  /** Explains why callers of a module member can't all be found, or returns null. */
+  getUntrackedModuleUseMessage(targetModuleFilePath, memberName, edits, overrides = {}, options = {}) {
+    const moduleName = path.basename(targetModuleFilePath, path.extname(targetModuleFilePath));
+    // `resolve('name')` spells the file name, except for index files and escaped strings.
+    const mayLoadModule = (text) => moduleName === "index" || text.includes(moduleName) || text.includes("\\");
+    const filePaths = this.getRequireCallerCodeFiles().map((entry) => normalizePath(entry.filePath));
+    let escapedFilePath = null;
+    for (const filePath of filePaths) {
+      if (this.shouldCancelOperation(options)) {
+        return null;
+      }
+      const documentText = this.readRenameText(filePath, overrides);
+      if (!mayLoadModule(documentText)) {
+        continue;
+      }
+      let dynamicAccess = false;
+      collectModuleMemberContexts(toAnalysisText(filePath, documentText), {
+        onModuleEscape: (binding) => {
+          const target = this.resolveModuleMemberFile(filePath, binding);
+          if (target && normalizePath(target) === targetModuleFilePath) {
+            escapedFilePath = escapedFilePath || filePath;
+            dynamicAccess = dynamicAccess || binding.isDynamicAccess;
+          }
+        },
+      });
+      if (dynamicAccess) {
+        return `${path.basename(filePath)} reads members of this module by a computed name. Renaming could miss them.`;
+      }
+    }
+    if (!escapedFilePath) {
+      return null;
+    }
+
+    const editedPositions = new Set(edits.map((edit) => `${edit.filePath}:${edit.start}`));
+    for (const filePath of filePaths) {
+      if (this.shouldCancelOperation(options)) {
+        return null;
+      }
+      const documentText = this.readRenameText(filePath, overrides);
+      if (!documentText.includes(memberName) && !documentText.includes("\\")) {
+        continue;
+      }
+      const analysisText = toAnalysisText(filePath, documentText);
+      const knownPositions = new Set(collectModuleMemberContexts(analysisText).map((context) => context.start));
+      const hasUnknownRead = collectMemberReads(analysisText, memberName).some(
+        ({ start }) => !knownPositions.has(start) && !editedPositions.has(`${filePath}:${start}`)
+      );
+      if (hasUnknownRead) {
+        return `This module is used indirectly in ${path.basename(escapedFilePath)}, so "${memberName}" in ${path.basename(filePath)} may belong to it. Renaming could miss it.`;
+      }
+    }
+    return null;
+  }
+
+  /** Reads a file once per rename; later steps of the same rename reuse the text kept in overrides. */
+  readRenameText(filePath, overrides) {
+    overrides[filePath] = overrides[filePath] ?? this.getDocumentText(filePath);
+    return overrides[filePath];
+  }
+
+  /** Explains why applying the edits would change what the code means, or returns null. */
+  getRenameConflictMessage(edits, oldName, newName, overrides = {}) {
+    if (oldName === newName) {
+      return null;
+    }
+    const editsByFile = new Map();
+    for (const edit of edits) {
+      const filePath = normalizePath(edit.filePath);
+      editsByFile.set(filePath, (editsByFile.get(filePath) || []).concat(edit));
+    }
+    for (const [filePath, fileEdits] of editsByFile) {
+      if (!isEjsFile(filePath) && !isScriptFile(filePath)) {
+        continue;
+      }
+      const documentText = this.readRenameText(filePath, overrides);
+      fileEdits.sort((left, right) => left.start - right.start);
+      let renamedText = "";
+      let position = 0;
+      for (const edit of fileEdits) {
+        renamedText += documentText.slice(position, edit.start) + edit.newText;
+        position = edit.end;
+      }
+      renamedText += documentText.slice(position);
+      if (
+        changesVariableBindings(
+          toAnalysisText(filePath, documentText),
+          toAnalysisText(filePath, renamedText),
+          fileEdits,
+          oldName,
+          newName
+        )
+      ) {
+        return `Renaming "${oldName}" to "${newName}" would conflict with another name in ${path.basename(filePath)}.`;
+      }
+    }
+    return null;
   }
 
   resolvePathContextTarget(filePath, pathContext) {
@@ -9395,13 +9552,14 @@ class ProjectLanguageService {
     const normalizedTargetFilePath = normalizePath(targetModuleFilePath);
     const uniqueLocations = new Map();
 
-    for (const entry of this.projectIndex.getPagesCodeFiles()) {
+    // Hook scripts outside pages, such as jobs, can load the same module.
+    for (const entry of this.getRequireCallerCodeFiles()) {
       if (this.shouldCancelOperation(options)) {
         return [];
       }
 
       const codeFilePath = normalizePath(entry.filePath);
-      const documentText = overrides[codeFilePath] ?? this.getDocumentText(codeFilePath);
+      const documentText = this.readRenameText(codeFilePath, overrides);
       // Escaped identifiers and quoted binding keys can spell the member without its literal name.
       if (!documentText.includes(memberName) && !documentText.includes("\\")) {
         continue;
