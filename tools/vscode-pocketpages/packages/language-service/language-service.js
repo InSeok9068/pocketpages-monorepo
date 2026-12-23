@@ -33,6 +33,7 @@ const {
   getScriptSchemaContextAtOffset,
 } = require("../language-core/custom-context");
 const { collectParamsFlowDiagnostics } = require("./flow-analysis");
+const { analyzeExtractSelection } = require("./extract-partial");
 const { changesVariableBindings, collectExportKeys, collectMemberReads, getNewNameError } = require("./rename-safety");
 const { collectHookHandlerCaptureDiagnostics } = require("./hook-handler-scope-analysis");
 const { createCompletionFeatureHandlers } = require("./features/completion-features");
@@ -116,8 +117,24 @@ const EXTRACT_PARTIAL_GLOBAL_NAMES = new Set([
   "String",
   "URL",
   "console",
+  "decodeURI",
+  "decodeURIComponent",
+  "encodeURI",
+  "encodeURIComponent",
   "globalThis",
+  "Infinity",
+  "isFinite",
+  "isNaN",
+  "Map",
+  "NaN",
+  "parseFloat",
+  "parseInt",
+  "RangeError",
+  "Symbol",
+  "TypeError",
   "undefined",
+  "WeakMap",
+  "WeakSet",
 ]);
 
 function normalizePath(filePath) {
@@ -900,97 +917,6 @@ function hasServerBlockOverlap(documentText, start, end) {
   return _extractServerBlocks(documentText).some((block) =>
     block.fullStart < end && block.fullEnd > start
   );
-}
-
-function collectBindingNames(name, targetSet) {
-  if (!name) {
-    return;
-  }
-
-  if (ts.isIdentifier(name)) {
-    targetSet.add(name.text);
-    return;
-  }
-
-  if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name)) {
-    for (const element of name.elements || []) {
-      if (ts.isBindingElement(element)) {
-        collectBindingNames(element.name, targetSet);
-      }
-    }
-  }
-}
-
-function isIdentifierDeclarationName(node) {
-  const parent = node.parent;
-  if (!parent) {
-    return false;
-  }
-
-  return (
-    (ts.isVariableDeclaration(parent) && parent.name === node) ||
-    (ts.isParameter(parent) && parent.name === node) ||
-    (ts.isFunctionDeclaration(parent) && parent.name === node) ||
-    (ts.isFunctionExpression(parent) && parent.name === node) ||
-    (ts.isClassDeclaration(parent) && parent.name === node) ||
-    (ts.isBindingElement(parent) && parent.name === node)
-  );
-}
-
-function isPropertyNameOnlyIdentifier(node) {
-  const parent = node.parent;
-  if (!parent) {
-    return false;
-  }
-
-  return (
-    (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-    (ts.isPropertyAssignment(parent) && parent.name === node) ||
-    (ts.isMethodDeclaration(parent) && parent.name === node) ||
-    (ts.isPropertyDeclaration && ts.isPropertyDeclaration(parent) && parent.name === node)
-  );
-}
-
-function collectExtractPartialLocalNames(selectionText) {
-  const analysisText = buildTemplateVirtualText(selectionText);
-  const sourceFile = ts.createSourceFile("pocketpages-extract-partial.ts", analysisText, ts.ScriptTarget.Latest, true);
-  const usedNames = new Set();
-  const declaredNames = new Set();
-
-  const visitDeclarations = (node) => {
-    if (ts.isVariableDeclaration(node)) {
-      collectBindingNames(node.name, declaredNames);
-    } else if (ts.isParameter(node)) {
-      collectBindingNames(node.name, declaredNames);
-    } else if ((ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) && node.name) {
-      declaredNames.add(node.name.text);
-    } else if (ts.isClassDeclaration(node) && node.name) {
-      declaredNames.add(node.name.text);
-    }
-
-    ts.forEachChild(node, visitDeclarations);
-  };
-
-  const visitUsages = (node) => {
-    if (ts.isIdentifier(node)) {
-      if (
-        !isIdentifierDeclarationName(node) &&
-        !isPropertyNameOnlyIdentifier(node) &&
-        !EXTRACT_PARTIAL_GLOBAL_NAMES.has(node.text)
-      ) {
-        usedNames.add(node.text);
-      }
-    }
-
-    ts.forEachChild(node, visitUsages);
-  };
-
-  visitDeclarations(sourceFile);
-  visitUsages(sourceFile);
-
-  return [...usedNames]
-    .filter((name) => !declaredNames.has(name) && isValidIdentifierName(name))
-    .sort((left, right) => left.localeCompare(right));
 }
 
 function routeParamRenamePairs(oldEntries, newEntries) {
@@ -3430,7 +3356,7 @@ function collectUnresolvedPathDiagnostics(projectIndex, filePath, documentText, 
       continue;
     }
 
-    if (context.kind === "route-path" && context.isDynamic) {
+    if (context.kind === "route-path" && (context.isDynamic || context.value.startsWith("//"))) {
       continue;
     }
 
@@ -8264,6 +8190,12 @@ class ProjectLanguageService {
       setUniqueTextEdit(uniqueEdits, edit);
     }
 
+    if (isChildPath(path.join(this.appRoot, "pb_hooks"), normalizedOldFilePath)) {
+      for (const edit of this.getRequireFileRenameEdits(normalizedOldFilePath, normalizedNewFilePath, overrides)) {
+        setUniqueTextEdit(uniqueEdits, edit);
+      }
+    }
+
     const referenceQuery = this.getFileReferenceQuery(normalizedOldFilePath);
     if (!referenceQuery) {
       if (uniqueEdits.size > 0) {
@@ -8282,16 +8214,6 @@ class ProjectLanguageService {
 
     if (referenceQuery.kind === "private-module") {
       for (const edit of this.getResolveFileRenameEdits(normalizedOldFilePath, normalizedNewFilePath, overrides)) {
-        setUniqueTextEdit(uniqueEdits, edit);
-      }
-
-      for (const edit of this.getRequireFileRenameEdits(normalizedOldFilePath, normalizedNewFilePath, overrides)) {
-        setUniqueTextEdit(uniqueEdits, edit);
-      }
-    }
-
-    if (referenceQuery.kind === "hook-script-module") {
-      for (const edit of this.getRequireFileRenameEdits(normalizedOldFilePath, normalizedNewFilePath, overrides)) {
         setUniqueTextEdit(uniqueEdits, edit);
       }
     }
@@ -8749,8 +8671,19 @@ class ProjectLanguageService {
       };
     }
 
+    if (this.projectIndex.resolveIncludeTarget(normalizedFilePath, requestPath)) {
+      return {
+        ok: false,
+        message: "A parent _private directory already has a partial with this name.",
+      };
+    }
+
     const selectedText = sourceText.slice(start, end);
-    const localNames = collectExtractPartialLocalNames(selectedText);
+    const { message, localNames } = analyzeExtractSelection(sourceText, start, end, EXTRACT_PARTIAL_GLOBAL_NAMES);
+    if (message) {
+      return { ok: false, message };
+    }
+
     const localsText = localNames.length ? `, { ${localNames.join(", ")} }` : "";
     const replacementText = `<%- include('${requestPath}'${localsText}) %>`;
     const partialText = selectedText.endsWith("\n") ? selectedText : `${selectedText}\n`;
@@ -8839,25 +8772,48 @@ class ProjectLanguageService {
     return edits;
   }
 
-  getRequireFileRenameEdits(oldTargetFilePath, newTargetFilePath, overrides = {}) {
+  /** Updates static require() paths between moved and unmoved files, including the moved files' own paths. */
+  getRequireFileRenameEdits(oldPath, newPath, overrides = {}) {
     const edits = [];
+    const toNewPath = (filePath) => rewriteDirectoryChildPath(filePath, oldPath, newPath);
+    const moveFile = (filePath) => (normalizePath(filePath) === oldPath ? newPath : toNewPath(filePath));
+    const toOldPath = (filePath) => (filePath === newPath ? oldPath : rewriteDirectoryChildPath(filePath, newPath, oldPath));
+
     for (const entry of this.getRequireCallerCodeFiles()) {
       const filePath = normalizePath(entry.filePath);
+      // The files may already have moved on disk. Then the paths in them still belong to the old location.
+      const pathBeforeMove = toOldPath(filePath);
+      const oldCallerPath = fileExists(pathBeforeMove) ? filePath : pathBeforeMove;
+      const newCallerPath = moveFile(oldCallerPath);
+      const isCallerMoved = newCallerPath !== oldCallerPath;
       const documentText = this.getCallerDocumentText(filePath, overrides);
-      const requireContexts = collectStaticRequireCallContexts(documentText, { filePath });
 
-      for (const requireContext of requireContexts) {
-        if (!this.isRequireRequestForTarget(filePath, requireContext.value, oldTargetFilePath, requireContext)) {
+      for (const requireContext of collectStaticRequireCallContexts(documentText, { filePath })) {
+        const oldTargetPath = this.projectIndex
+          .getRequireCandidatePaths(oldCallerPath, requireContext.value, requireContext)
+          .map((candidatePath) => normalizePath(candidatePath))
+          .find((candidatePath) =>
+            candidatePath === oldPath ||
+            fileExists(candidatePath) ||
+            (isChildPath(oldPath, candidatePath) && fileExists(moveFile(candidatePath)))
+          );
+        const newTargetPath = oldTargetPath ? moveFile(oldTargetPath) : null;
+        if (!newTargetPath || (!isCallerMoved && newTargetPath === oldTargetPath)) {
           continue;
         }
 
-        const newValue = this.buildUpdatedRequireRequestPath(filePath, requireContext.value, newTargetFilePath, requireContext);
+        const isStillResolved = isCallerMoved && this.projectIndex
+          .getRequireCandidatePaths(newCallerPath, requireContext.value, requireContext)
+          .some((candidatePath) => normalizePath(candidatePath) === newTargetPath);
+        const newValue = isStillResolved
+          ? null
+          : this.buildUpdatedRequireRequestPath(newCallerPath, requireContext.value, newTargetPath, requireContext);
         if (!newValue || newValue === requireContext.value) {
           continue;
         }
 
         edits.push({
-          filePath,
+          filePath: newCallerPath,
           start: requireContext.start,
           end: requireContext.end,
           newText: newValue,
@@ -9121,7 +9077,9 @@ class ProjectLanguageService {
       pathContext.routeSource,
       { excludeFilePaths }
     );
-    return !bestEntryWithoutOld;
+    // Links stay only when another file serves the same route. A broader dynamic route such as
+    // [id].ejs would open a different page.
+    return !bestEntryWithoutOld || bestEntryWithoutOld.dynamicSegmentCount > bestEntryWithOld.dynamicSegmentCount;
   }
 
   getRouteFileRenameEdits(routeRenameContext, overrides = {}) {
@@ -9281,16 +9239,6 @@ class ProjectLanguageService {
         for (const edit of this.getResolveFileRenameEdits(oldChildFilePath, newChildFilePath, overrides)) {
           setUniqueTextEdit(uniqueEdits, edit);
         }
-        for (const edit of this.getRequireFileRenameEdits(oldChildFilePath, newChildFilePath, overrides)) {
-          setUniqueTextEdit(uniqueEdits, edit);
-        }
-        continue;
-      }
-
-      if (referenceQuery.kind === "hook-script-module") {
-        for (const edit of this.getRequireFileRenameEdits(oldChildFilePath, newChildFilePath, overrides)) {
-          setUniqueTextEdit(uniqueEdits, edit);
-        }
         continue;
       }
 
@@ -9330,22 +9278,6 @@ class ProjectLanguageService {
   isResolveRequestForTarget(filePath, requestPath, targetFilePath) {
     const normalizedTargetFilePath = normalizePath(targetFilePath);
     for (const candidatePath of this.projectIndex.getResolveCandidatePaths(filePath, requestPath)) {
-      const normalizedCandidatePath = normalizePath(candidatePath);
-      if (normalizedCandidatePath === normalizedTargetFilePath) {
-        return true;
-      }
-
-      if (fileExists(normalizedCandidatePath)) {
-        return false;
-      }
-    }
-
-    return false;
-  }
-
-  isRequireRequestForTarget(filePath, requestPath, targetFilePath, options = {}) {
-    const normalizedTargetFilePath = normalizePath(targetFilePath);
-    for (const candidatePath of this.projectIndex.getRequireCandidatePaths(filePath, requestPath, options)) {
       const normalizedCandidatePath = normalizePath(candidatePath);
       if (normalizedCandidatePath === normalizedTargetFilePath) {
         return true;

@@ -423,6 +423,10 @@ EJS code block 내부에 semantic token을 제공합니다.
 - asset path
 - route path
 
+`pb_hooks/jobs` 같은 pages 밖 폴더의 이름 변경과, 옮긴 파일 자신의 상대 `require()`도 함께 고칩니다. `[param]` 폴더 밖으로 옮겨 넣을 값이 없어진 링크는 그대로 두므로 진단에서 확인합니다.
+
+Extract Partial은 태그나 블록 중간을 선택했을 때, 선택 안에서 만들거나 바꾼 값을 밖에서도 쓸 때, 상위 `_private`에 같은 이름이 있을 때 이유를 표시하고 거부합니다.
+
 지원 범위는 정적으로 해석 가능한 문자열입니다. 런타임 문자열 조합은 안전하게 rewrite할 수 있는 경우에만 처리합니다.
 
 ## 패키지 구성

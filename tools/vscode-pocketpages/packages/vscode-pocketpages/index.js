@@ -426,6 +426,7 @@ function isManagedRenameTargetPath(filePath) {
 
   if (
     !normalizedPath.includes("/pb_hooks/pages/") &&
+    path.extname(normalizedPath) &&
     !/\.(js|cjs|mjs)$/i.test(normalizedPath)
   ) {
     return false;
