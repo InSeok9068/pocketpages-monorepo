@@ -177,6 +177,9 @@ const pocketPagesGlobals = {
   ...pocketPagesContextGlobals,
 }
 
+const browserAssetFiles = ['apps/*/pb_hooks/pages/assets/**/*.{js,mjs}']
+const serviceWorkerFiles = ['apps/booklog/pb_hooks/pages/assets/booklog-offline-worker.js']
+
 const ejsProcessor = {
   meta: {
     name: 'pocketpages-ejs-processor',
@@ -213,7 +216,8 @@ module.exports = [
       '**/*.min.js',
       '**/pb_migrations/**',
       '**/pb_hooks/pages/_private/vendor/**',
-      '**/pb_hooks/pages/assets/**',
+      '**/pb_hooks/pages/assets/**/vendor/**',
+      '**/pb_hooks/pages/assets/**/*.{cjs,ejs}',
       '**/pb_public/**',
       'packages/pwa-install-guide/**',
       'scripts/**',
@@ -230,6 +234,7 @@ module.exports = [
   },
   {
     files: ['apps/**/pb_hooks/**/*.js', 'packages/**/*.js'],
+    ignores: browserAssetFiles,
     languageOptions: {
       ecmaVersion: 2015,
       sourceType: 'commonjs',
@@ -288,15 +293,43 @@ module.exports = [
   },
   {
     files: ['apps/**/pb_hooks/**/*.js'],
+    ignores: browserAssetFiles,
     languageOptions: {
       globals: pocketBaseHookGlobals,
     },
   },
   {
     files: ['apps/**/pb_hooks/pages/**/*.js'],
+    ignores: browserAssetFiles,
     languageOptions: {
       globals: pocketPagesGlobals,
     },
+  },
+  {
+    files: browserAssetFiles,
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'script' },
+    rules: {
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-unused-vars': ['warn', { vars: 'local', argsIgnorePattern: '^_', caughtErrors: 'none' }],
+      'no-useless-assignment': 'off',
+    },
+  },
+  {
+    files: browserAssetFiles,
+    ignores: serviceWorkerFiles,
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: serviceWorkerFiles,
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
+    files: ['apps/workout/pb_hooks/pages/assets/**/*.js', 'apps/*/pb_hooks/pages/assets/**/*.mjs'],
+    languageOptions: { sourceType: 'module' },
+  },
+  {
+    files: ['apps/todo/pb_hooks/pages/assets/app-toast.js'],
+    languageOptions: { globals: { Alpine: 'readonly' } },
   },
   {
     files: ['apps/**/playwright.config.mjs', 'apps/**/tests/**/*.spec.mjs'],
@@ -327,6 +360,7 @@ module.exports = [
   },
   {
     files: ['**/*.ejs.js'],
+    ignores: browserAssetFiles,
     languageOptions: {
       ecmaVersion: 2015,
       sourceType: 'script',

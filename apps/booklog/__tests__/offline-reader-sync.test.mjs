@@ -16,6 +16,7 @@ const OFFLINE_STANDINS = new Set([
   'traceReader',
   'isReaderTraceOn',
   'markReadingSessionActivity',
+  'markProgrammaticScroll',
   'scheduleFinishPromptIfNeeded',
 
   'activeComponent',

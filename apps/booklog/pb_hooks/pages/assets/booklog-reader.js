@@ -1664,7 +1664,6 @@ window.booklogReaderLogic = (function () {
     var synth = getSpeechSynthesisInstance()
     var queueItem = speechQueue[speechQueueIndex]
     var voice = findSelectedVoice(component)
-    var utterance = null
     var rate = Number(component && component.readAloudRate ? component.readAloudRate : 1)
     var pieces = queueItem ? splitReadAloudText(queueItem.text) : []
     var currentPiece = pieceIndex || 0
@@ -1691,20 +1690,19 @@ window.booklogReaderLogic = (function () {
       return
     }
 
-    utterance = new window.SpeechSynthesisUtterance(pieces[currentPiece])
-    utterance.lang = voice && voice.lang ? String(voice.lang) : 'ko-KR'
-    utterance.rate = isFinite(rate) ? Math.max(0.8, Math.min(1.6, rate)) : 1
+    speechCurrentUtterance = new window.SpeechSynthesisUtterance(pieces[currentPiece])
+    speechCurrentUtterance.lang = voice && voice.lang ? String(voice.lang) : 'ko-KR'
+    speechCurrentUtterance.rate = isFinite(rate) ? Math.max(0.8, Math.min(1.6, rate)) : 1
 
     if (voice) {
-      utterance.voice = voice
+      speechCurrentUtterance.voice = voice
     }
 
-    utterance.onstart = function () {
+    speechCurrentUtterance.onstart = function () {
       if (token !== speechActiveToken) {
         return
       }
 
-      speechCurrentUtterance = utterance
       speechCurrentComponent = component
       component.readAloudBusy = false
       component.readAloudPlaying = true
@@ -1712,7 +1710,7 @@ window.booklogReaderLogic = (function () {
       component.readAloudMessage = '현재 챕터를 읽는 중입니다.'
     }
 
-    utterance.onend = function () {
+    speechCurrentUtterance.onend = function () {
       var nextPiece = currentPiece + 1
 
       if (token !== speechActiveToken) {
@@ -1732,7 +1730,7 @@ window.booklogReaderLogic = (function () {
       }, 40)
     }
 
-    utterance.onerror = function (event) {
+    speechCurrentUtterance.onerror = function (event) {
       if (token !== speechActiveToken) {
         return
       }
@@ -1744,7 +1742,7 @@ window.booklogReaderLogic = (function () {
       component.readAloudMessage = '책 듣기 재생에 실패했습니다.'
     }
 
-    synth.speak(utterance)
+    synth.speak(speechCurrentUtterance)
   }
 
   function registerTocItems(items) {

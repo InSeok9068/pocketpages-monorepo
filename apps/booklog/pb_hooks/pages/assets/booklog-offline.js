@@ -35,6 +35,8 @@ window.booklogOfflineReader = (function () {
 
   function markReadingSessionActivity() {}
 
+  function markProgrammaticScroll() {}
+
   function scheduleFinishPromptIfNeeded() {}
 
   // ---- 옮겨 온 리더 스크롤 (booklog-reader.js) ----
@@ -70,8 +72,6 @@ window.booklogOfflineReader = (function () {
   var DISPLAY_SETTLE_TIMEOUT_MS = 1500
   var DISPLAY_SETTLE_RETRY_MS = 80
   var VISIBLE_TOP_TOLERANCE_PX = 4
-  var PROGRAMMATIC_SCROLL_MS = 1500
-  var programmaticScrollUntil = 0
   var DEFAULT_FONT_SIZE_PERCENT = 100
   var FONT_SIZE_OPTIONS = [90, 100, 110, 120, 130, 140, 150]
   var DEFAULT_READER_THEME = 'paper'
@@ -200,10 +200,6 @@ window.booklogOfflineReader = (function () {
 
     lastEdgeSkipTraceAt = Date.now()
     traceReader('edge-skip', Object.assign({ direction: direction }, reasons))
-  }
-
-  function markProgrammaticScroll() {
-    programmaticScrollUntil = Date.now() + PROGRAMMATIC_SCROLL_MS
   }
 
   // 줄이 시작하는 자리의 폭 없는 범위를 Chrome은 윗줄 끝으로 재므로, 그 자리 바로 뒤 글자로 줄 위치를 잽니다.

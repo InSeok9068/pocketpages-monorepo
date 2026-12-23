@@ -1,5 +1,4 @@
 ;(function () {
-  const realtimeSubscriptions = ['notifications/*', 'works/*']
   const pocketBase = window.__todoPocketBase || new window.PocketBase(window.location.origin)
   const unreadIndicator = document.getElementById('notification-unread-indicator')
   let unreadSyncInFlight = false
