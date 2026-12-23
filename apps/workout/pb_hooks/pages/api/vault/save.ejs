@@ -1,4 +1,5 @@
 <script server>
+  const { dateutil } = require('@pocketpages/utils')
   const { findBackups, toVaultId } = resolve('vault-data')
   const MAX_DATA_LENGTH = 300000
   const MAX_BACKUPS = 5
@@ -33,7 +34,7 @@
   }
 
   const now = new Date()
-  const today = now.toISOString().slice(0, 10)
+  const todayStart = dateutil.dbStartOfDay(now)
   const logFields = { vault: vault.slice(0, 8), length: data.length }
   let rejection = null
   let savedAt = ''
@@ -49,10 +50,10 @@
     txApp
       .db()
       .newQuery(
-        'SELECT COUNT(*) AS total, COALESCE(SUM(first_created >= {:today}), 0) AS created_today'
+        'SELECT COUNT(*) AS total, COALESCE(SUM(first_created >= {:todayStart}), 0) AS created_today'
           + ' FROM (SELECT MIN(created) AS first_created FROM backups GROUP BY vault)'
       )
-      .bind({ today: today })
+      .bind({ todayStart: todayStart })
       .one(counts)
     return counts.total < MAX_VAULTS && counts.created_today < MAX_NEW_VAULTS_PER_DAY
   }
@@ -74,7 +75,7 @@
         return
       }
 
-      const replacesToday = latest && String(latest.get('created')).slice(0, 10) === today
+      const replacesToday = latest && dateutil.isSameDay(String(latest.get('created')), now)
       const record = replacesToday ? latest : new Record(txApp.findCollectionByNameOrId('backups'))
       record.set('vault', vault)
       record.set('data', data)

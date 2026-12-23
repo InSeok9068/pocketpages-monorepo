@@ -11,68 +11,69 @@
 // 5) 서버 코드에서 브라우저/Web API 전역 사용
 // 6) 서버 코드에서 ESM import/export/import.meta 사용
 // 7) 서버 코드에서 Node.js built-in require() 사용
+// 8) 서버 코드에서 toISOString() 값을 filter/SQL 바인딩에 사용
 //
 // [apps/<service>/pb_hooks/* - pages 밖 hooks/jobs]
-// 8) pages 밖 pb_hooks 코드에서 PocketPages 전역(env/dbg/info/warn/error) 사용
-// 9) pages 밖 pb_hooks 코드에서 PocketPages Datastar request helper 사용
-// 10) pages 밖 pb_hooks 코드에서 PocketPages route helper 사용
-// 11) 격리 실행되는 hook handler에서 바깥 lexical declaration 캡처
+// 9) pages 밖 pb_hooks 코드에서 PocketPages 전역(env/dbg/info/warn/error) 사용
+// 10) pages 밖 pb_hooks 코드에서 PocketPages Datastar request helper 사용
+// 11) pages 밖 pb_hooks 코드에서 PocketPages route helper 사용
+// 12) 격리 실행되는 hook handler에서 바깥 lexical declaration 캡처
 //
 // [apps/<service>/pb_hooks/pages/**/* - pages 서버 코드]
-// 12) resolve('/_private/...') 같이 _private 기준 규칙에 어긋나는 resolve 사용
-// 13) include('/_private/...') 같이 _private 절대 경로 include 사용
-// 14) EJS/JS에서 PocketBase Record field 직접 접근
-// 15) redirect flash를 쓰면서 __flash 쿼리스트링을 수동 조립하는 패턴
-// 16) 허용 범위를 벗어난 raw EJS 출력(<%- ... %>)
-// 17) auth helper 사용 시 pocketpages-plugin-auth 누락
-// 18) JS helper/로컬 바인딩에서 params 이름 사용
-// 19) include()에 full context(api/request/response/resolve/params/data) 전달
-// 20) 로컬 @typedef 사용
-// 21) pages 내부 코드에서 process.env 사용
-// 22) pb_hooks/pages 아래에 *.pb.js 파일 배치
-// 23) pb_hooks/pages 안에서 PocketBase hook 등록 API 사용
-// 24) resolve/include/asset/route 경로가 실제로 없는 정적 경로
-// 25) 존재하지 않는 PocketBase collection 문자열 사용
-// 26) 존재하지 않는 PocketBase Record field 문자열 사용
-// 27) params를 query처럼 읽는 패턴
-// 28) redirect() 뒤 return 누락
-// 29) redirect option에서 flash 사용
-// 30) Datastar attribute key에 camelCase 사용
-// 31) pages 안에서 PocketBase backend Datastar realtime utility 사용
+// 13) resolve('/_private/...') 같이 _private 기준 규칙에 어긋나는 resolve 사용
+// 14) include('/_private/...') 같이 _private 절대 경로 include 사용
+// 15) EJS/JS에서 PocketBase Record field 직접 접근
+// 16) redirect flash를 쓰면서 __flash 쿼리스트링을 수동 조립하는 패턴
+// 17) 허용 범위를 벗어난 raw EJS 출력(<%- ... %>)
+// 18) auth helper 사용 시 pocketpages-plugin-auth 누락
+// 19) JS helper/로컬 바인딩에서 params 이름 사용
+// 20) include()에 full context(api/request/response/resolve/params/data) 전달
+// 21) 로컬 @typedef 사용
+// 22) pages 내부 코드에서 process.env 사용
+// 23) pb_hooks/pages 아래에 *.pb.js 파일 배치
+// 24) pb_hooks/pages 안에서 PocketBase hook 등록 API 사용
+// 25) resolve/include/asset/route 경로가 실제로 없는 정적 경로
+// 26) 존재하지 않는 PocketBase collection 문자열 사용
+// 27) 존재하지 않는 PocketBase Record field 문자열 사용
+// 28) params를 query처럼 읽는 패턴
+// 29) redirect() 뒤 return 누락
+// 30) redirect option에서 flash 사용
+// 31) Datastar attribute key에 camelCase 사용
+// 32) pages 안에서 PocketBase backend Datastar realtime utility 사용
 //
 // [apps/<service>/pb_hooks/pages/+* - route/config/middleware/load 구조]
-// 32) +middleware.js 에서 인자로 받은 resolve 대신 전역 resolve() 직접 사용
-// 33) api/xapi 아래에 +layout.ejs 를 두는 잘못된 레이아웃 구성
-// 34) 중첩 +config.js 사용
-// 35) PocketPages가 알지 못하는 +special 파일명 사용
-// 36) next 인자를 받는 middleware가 next()나 response.* 호출 없이 끝나는 패턴
-// 37) 상위/하위 경로에 중첩 +load.js 배치
-// 38) pocketpages-plugin-auth 사용 시 pocketpages-plugin-js-sdk 누락 또는 순서 역전
-// 39) +config.js plugin이 package.json 직접 의존성에 없는 경우
+// 33) +middleware.js 에서 인자로 받은 resolve 대신 전역 resolve() 직접 사용
+// 34) api/xapi 아래에 +layout.ejs 를 두는 잘못된 레이아웃 구성
+// 35) 중첩 +config.js 사용
+// 36) PocketPages가 알지 못하는 +special 파일명 사용
+// 37) next 인자를 받는 middleware가 next()나 response.* 호출 없이 끝나는 패턴
+// 38) 상위/하위 경로에 중첩 +load.js 배치
+// 39) pocketpages-plugin-auth 사용 시 pocketpages-plugin-js-sdk 누락 또는 순서 역전
+// 40) +config.js plugin이 package.json 직접 의존성에 없는 경우
 //
 // [apps/<service>/pb_hooks/pages/api|xapi/**/*]
-// 40) xapi 엔드포인트에서 <!DOCTYPE>, <html>, <body> 같은 전체 문서 응답 반환
-// 41) xapi 엔드포인트에서 response.json(...) 사용
-// 42) api 엔드포인트에서 redirect(...) 사용
-// 43) api 엔드포인트에서 HTML 응답 반환
+// 41) xapi 엔드포인트에서 <!DOCTYPE>, <html>, <body> 같은 전체 문서 응답 반환
+// 42) xapi 엔드포인트에서 response.json(...) 사용
+// 43) api 엔드포인트에서 redirect(...) 사용
+// 44) api 엔드포인트에서 HTML 응답 반환
 //
 // [apps/<service>/pb_hooks/pages/*.js - static JS 오용]
-// 44) pages 일반 .js(static js) 안에 서버 코드 사용
+// 45) pages 일반 .js(static js) 안에 서버 코드 사용
 //
 // [apps/<service>/pb_hooks/pages/_private/**/*]
-// 45) _private 내부에 +layout, +load, +middleware 같은 특수 PocketPages 파일 배치
-// 46) _private 내부 .js/.ejs 파일에서 resolve() 사용
-// 47) _private/*.js 에서 plain module 대신 factory/function export 사용
-// 48) module.exports.foo = ... 형태의 분산 export 사용
-// 49) _private/*.ejs 에서 <script server> 사용
-// 50) _private/*.ejs 에서 $app 기반 DB 접근 사용
-// 51) _private/*.js 에서 PocketPages globalApi를 require/destructure 없이 사용
+// 46) _private 내부에 +layout, +load, +middleware 같은 특수 PocketPages 파일 배치
+// 47) _private 내부 .js/.ejs 파일에서 resolve() 사용
+// 48) _private/*.js 에서 plain module 대신 factory/function export 사용
+// 49) module.exports.foo = ... 형태의 분산 export 사용
+// 50) _private/*.ejs 에서 <script server> 사용
+// 51) _private/*.ejs 에서 $app 기반 DB 접근 사용
+// 52) _private/*.js 에서 PocketPages globalApi를 require/destructure 없이 사용
 //
 // [apps/<service>/pb_hooks/pages/_private/roles/*.js]
-// 52) roles/*.js 내부에서 부작용/DB 조회/요청 문맥 접근 사용
+// 53) roles/*.js 내부에서 부작용/DB 조회/요청 문맥 접근 사용
 //
 // [apps/<service>/pb_hooks/pages/**/* - entry files]
-// 53) 엔트리에서 resolve('roles/...') 조립이 과도하게 많음
+// 54) 엔트리에서 resolve('roles/...') 조립이 과도하게 많음
 
 const fs = require('fs')
 const path = require('path')
@@ -158,7 +159,7 @@ const RE = {
   roleSideEffect: /\bredirect\s*\(|\bresponse\.[A-Za-z_][A-Za-z0-9_]*\s*\(|\bbody\s*\(|\$app\.(save|saveNoValidate|delete|deleteRecord|deleteRecords|dao)\b/,
   roleDbQuery:
     /\$app\.(findAllRecords|findAuthRecordByToken|findCollectionByNameOrId|findCollectionsByFilter|findFirstRecordByData|findFirstRecordByFilter|findRecordById|findRecordsByExpr|findRecordsByFilter)\b/,
-  roleRequestContext: /(^|[^A-Za-z0-9_])(request|params|query)\b|\bresolve\s*\(/,
+  roleRequestContext: /(^|[^A-Za-z0-9_$.])(request|params|query)\b|\bapi\s*\.\s*(?:request|params)\b|\bresolve\s*\(/,
   roleResolvePath: /resolve\(\s*["']roles\//g,
   privateModuleFunctionExport: /module\.exports\s*=\s*function\b/,
   privateModuleFactoryExport: /module\.exports\s*=\s*[A-Za-z_$][A-Za-z0-9_$]*\s*\(/,
@@ -1404,6 +1405,123 @@ function getLintAnalysisText(file) {
   return file.isEjs ? buildTemplateVirtualText(file.content) : file.content
 }
 
+function collectCodeLineMatches(files, regex) {
+  const matches = []
+
+  for (const file of files) {
+    const codeLines = maskStringsAndComments(getLintAnalysisText(file)).split('\n')
+    for (let lineIndex = 0; lineIndex < codeLines.length; lineIndex += 1) {
+      regex.lastIndex = 0
+      if (regex.test(codeLines[lineIndex])) {
+        matches.push(formatLintLineMatch(file, lineIndex + 1))
+      }
+    }
+  }
+
+  return matches
+}
+
+function isIsoDerivedExpression(node, isoNames) {
+  while (ts.isParenthesizedExpression(node)) {
+    node = node.expression
+  }
+
+  if (ts.isIdentifier(node)) {
+    return isoNames.has(node.text)
+  }
+
+  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+    return node.expression.name.text === 'toISOString' || isIsoDerivedExpression(node.expression.expression, isoNames)
+  }
+
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    return isIsoDerivedExpression(node.left, isoNames) || isIsoDerivedExpression(node.right, isoNames)
+  }
+
+  if (ts.isTemplateExpression(node)) {
+    return node.templateSpans.some((span) => isIsoDerivedExpression(span.expression, isoNames))
+  }
+
+  if (ts.isConditionalExpression(node)) {
+    return isIsoDerivedExpression(node.whenTrue, isoNames) || isIsoDerivedExpression(node.whenFalse, isoNames)
+  }
+
+  return false
+}
+
+function collectIsoVariableNames(sourceFile) {
+  const isoNames = new Set()
+  let previousSize = -1
+
+  while (isoNames.size !== previousSize) {
+    previousSize = isoNames.size
+    const visit = (node) => {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && isIsoDerivedExpression(node.initializer, isoNames)) {
+        isoNames.add(node.name.text)
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(sourceFile)
+  }
+
+  return isoNames
+}
+
+function getDateBindingArgumentIndexes(callExpression) {
+  if (!ts.isPropertyAccessExpression(callExpression.expression)) {
+    return []
+  }
+
+  const methodName = callExpression.expression.name.text
+  const receiver = callExpression.expression.expression
+  if (methodName === 'findRecordsByFilter') return [1, 5]
+  if (methodName === 'findFirstRecordByFilter') return [1, 2]
+  if (methodName === 'newQuery') return [0]
+  if (methodName === 'exp' && ts.isIdentifier(receiver) && receiver.text === '$dbx') return [0, 1]
+  if (methodName === 'bind' && callExpression.arguments[0] && ts.isObjectLiteralExpression(callExpression.arguments[0])) return [0]
+  return []
+}
+
+function collectIsoBindingNodes(argument, isoNames) {
+  if (!ts.isObjectLiteralExpression(argument)) {
+    return isIsoDerivedExpression(argument, isoNames) ? [argument] : []
+  }
+
+  return argument.properties.filter(
+    (property) =>
+      (ts.isPropertyAssignment(property) && isIsoDerivedExpression(property.initializer, isoNames)) ||
+      (ts.isShorthandPropertyAssignment(property) && isoNames.has(property.name.text))
+  )
+}
+
+function collectIsoDateBindingMatches(context) {
+  const matches = []
+
+  for (const file of context.hooksCodeFiles.filter(isServerRuntimeFile)) {
+    const analysisText = getLintAnalysisText(file)
+    if (!analysisText.includes('toISOString')) {
+      continue
+    }
+
+    const sourceFile = ts.createSourceFile(`${file.absPath}.__date_binding__.js`, analysisText, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+    const isoNames = collectIsoVariableNames(sourceFile)
+    const visit = (node) => {
+      if (ts.isCallExpression(node)) {
+        for (const index of getDateBindingArgumentIndexes(node)) {
+          const argument = node.arguments[index]
+          for (const bindingNode of argument ? collectIsoBindingNodes(argument, isoNames) : []) {
+            matches.push(formatLintLineMatch(file, lineNumberAt(file.content, bindingNode.getStart(sourceFile))))
+          }
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(sourceFile)
+  }
+
+  return unique(matches)
+}
+
 function formatLintLineMatch(file, lineNumber) {
   const safeLineNumber = Math.max(1, lineNumber)
   const lineText = file.lines[safeLineNumber - 1] || ''
@@ -1798,6 +1916,13 @@ function lintService(context) {
   const nodeBuiltinRequireMatches = collectNodeBuiltinRequireMatches(context)
   printMatches(context.serviceName, 'Invalid JSVM require(). Node.js built-in modules are not available in PocketBase JSVM.', nodeBuiltinRequireMatches)
 
+  const isoDateBindingMatches = collectIsoDateBindingMatches(context)
+  printMatches(
+    context.serviceName,
+    'Invalid PocketBase date binding. Do not bind toISOString() output in filters or SQL; use dateutil.dbStartOfDay()/dbEndOfDay() for day ranges and dateutil.toDbDateTime() for other instants.',
+    isoDateBindingMatches
+  )
+
   const localeApiMatches = collectLocaleApiMatches(context)
   printMatches(
     context.serviceName,
@@ -1826,7 +1951,7 @@ function lintService(context) {
     pagesHookRegistrationMatches
   )
 
-  const privateResolveMatches = collectLineMatches(context.privateCodeFiles, RE.resolveCall)
+  const privateResolveMatches = collectCodeLineMatches(context.privateCodeFiles, RE.resolveCall)
   printMatches(
     context.serviceName,
     'Invalid _private resolve() usage. Resolve dependencies only from request entry files such as EJS, <script server>, loaders, and middleware.',
@@ -1933,13 +2058,13 @@ function lintService(context) {
   const localTypedefMatches = collectLineMatches(context.lintCodeFiles, RE.localTypedef)
   printWarnings(context.serviceName, 'Discouraged local @typedef usage. Prefer moving named shapes to apps/<service>/types.d.ts and reference them as types.*.', localTypedefMatches)
 
-  const roleSideEffectMatches = collectLineMatches(context.roleFiles, RE.roleSideEffect)
+  const roleSideEffectMatches = collectCodeLineMatches(context.roleFiles, RE.roleSideEffect)
   printMatches(context.serviceName, 'Invalid role side effect. Keep roles/*.js pure and move redirect/response/body/save/delete work to entry or service code.', roleSideEffectMatches)
 
-  const roleDbQueryMatches = collectLineMatches(context.roleFiles, RE.roleDbQuery)
+  const roleDbQueryMatches = collectCodeLineMatches(context.roleFiles, RE.roleDbQuery)
   printMatches(context.serviceName, 'Invalid role DB lookup. Fetch records in entry or service code and pass them into the role.', roleDbQueryMatches)
 
-  const roleRequestContextMatches = collectLineMatches(context.roleFiles, RE.roleRequestContext)
+  const roleRequestContextMatches = collectCodeLineMatches(context.roleFiles, RE.roleRequestContext)
   printMatches(context.serviceName, 'Invalid role request-context access. Do not use request, params, query, or resolve() inside roles/*.js.', roleRequestContextMatches)
 
   const xapiJsonMatches = collectLineMatches(context.xapiFiles, RE.responseJson)
