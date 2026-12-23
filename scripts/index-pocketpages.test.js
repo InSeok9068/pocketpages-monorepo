@@ -34,6 +34,13 @@ const records = $app.findRecordsByFilter('entries', 'title != ""', '-title', 10,
 )
 fs.writeFileSync(path.join(pagesRoot, 'entries/index.ejs'), '<p>Entries</p>')
 fs.writeFileSync(path.join(pagesRoot, 'other/index.ejs'), '<p>Other</p>')
+fs.mkdirSync(path.join(fixture, 'pb_hooks', 'jobs'))
+fs.mkdirSync(path.join(pagesRoot, '_private'))
+fs.writeFileSync(path.join(pagesRoot, '_private/entry-data.js'), 'exports.load = function () {}\n')
+fs.writeFileSync(
+  path.join(fixture, 'pb_hooks/jobs/entry-job.js'),
+  "require(__hooks + '/pages/_private/entry-data.js').load()\n$app.findRecordById('entries', 'example')\n"
+)
 after(() => fs.rmSync(fixture, { recursive: true, force: true }))
 
 function runCli(args) {
@@ -246,4 +253,23 @@ test('실제 CLI: schemaUsage와 impactByFile이 필드 접근 종류와 메서�
     assert.equal(sectionPayload.mode, 'section-file')
     assert.deepEqual(sectionPayload[section][key], fields)
   }
+})
+
+test('실제 CLI: pages 밖의 job을 여러 경로 표기로 조회하고 영향 목록에 표시', () => {
+  const file = '../jobs/entry-job.js'
+  for (const specifier of [
+    file,
+    'jobs/entry-job.js',
+    'pb_hooks/jobs/entry-job.js',
+    path.join(fixture, 'pb_hooks/jobs/entry-job.js'),
+  ]) {
+    const payload = readPayload(runCli([fixture, '--section', 'schemaUsage', '--file', specifier, '--json']))
+    assert.equal(payload.file, file)
+    assert.deepEqual(payload.schemaUsage.collections.map((entry) => entry.collectionName), ['entries'])
+  }
+  const target = readPayload(runCli([fixture, '--section', 'impactByFile', '--file', '_private/entry-data.js', '--json']))
+  assert.deepEqual(target.impactByFile.directCallers.map((caller) => caller.file), [file])
+  assert.deepEqual(target.impactByFile.affectedHookScripts, [file])
+  const list = readPayload(runCli([fixture, '--section', 'impactByFile', '--json'])).impactByFile
+  assert.equal(list.find((entry) => entry.file === '_private/entry-data.js').affectedHookScriptCount, 1)
 })

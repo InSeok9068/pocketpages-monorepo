@@ -203,6 +203,37 @@ function collectRelevantCodeFiles(projectIndex) {
 }
 
 /**
+ * pages 밖의 hook script(jobs, *.pb.js 등) 목록을 정리합니다.
+ * @param {PocketPagesProjectIndex} projectIndex PocketPages 인덱스입니다.
+ * @returns {Array<{ filePath: string, relativePath: string, sourceText: string, analysisText: string, isHookScript: boolean }>} hook script 목록입니다.
+ */
+function collectHookScriptFiles(projectIndex) {
+  const hooksRoot = path.dirname(projectIndex.pagesRoot)
+  const pagesRoot = normalizePath(projectIndex.pagesRoot)
+  const files = []
+
+  const visit = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const filePath = normalizePath(path.join(directory, entry.name))
+      if (entry.isDirectory()) {
+        if (filePath !== pagesRoot && entry.name !== 'node_modules') visit(filePath)
+      } else if (/\.(?:js|cjs|mjs)$/i.test(entry.name)) {
+        const sourceText = fs.readFileSync(filePath, 'utf8')
+        files.push({
+          filePath,
+          relativePath: toRelativePath(projectIndex.pagesRoot, filePath),
+          sourceText,
+          analysisText: sourceText,
+          isHookScript: true,
+        })
+      }
+    }
+  }
+  if (fs.existsSync(hooksRoot)) visit(hooksRoot)
+  return files.sort((left, right) => left.filePath.localeCompare(right.filePath))
+}
+
+/**
  * routeLinks 전용 asset script 파일 목록을 정리합니다.
  * @param {PocketPagesProjectIndex} projectIndex PocketPages 인덱스입니다.
  * @param {Array<{ filePath: string }>} codeFiles 일반 코드 파일 목록입니다.
@@ -348,7 +379,9 @@ function buildResolveGraph(projectIndex, codeFiles) {
 
   for (const entry of codeFiles) {
     const sourceFile = ts.createSourceFile('index-modules.ts', entry.analysisText, ts.ScriptTarget.Latest, true)
-    const requests = collectResolveRequestPaths(entry.analysisText, { sourceFile })
+    // resolve()는 PocketPages 요청에서만 제공되므로 hook script에서는 require만 봅니다.
+    const resolveRequestPaths = entry.isHookScript ? [] : collectResolveRequestPaths(entry.analysisText, { sourceFile })
+    const requests = resolveRequestPaths
       .map((requestPath) => ({ requestPath, sourceType: 'resolve' }))
       .concat(collectLocalRequireRequests(sourceFile).map((request) => ({ ...request, sourceType: 'require' })))
     const memberContexts = collectModuleMemberContexts(entry.analysisText, { sourceFile })
@@ -649,12 +682,13 @@ function buildRoutesByPath(routes) {
 
 /**
  * 파일 기준 영향 요약 섹션을 만듭니다.
- * @param {{ codeFiles: Array<object>, routes: Array<object>, partials: Array<object>, resolveGraph: { edges: Array<object>, targets: Array<object> }, routeLinks: Array<object>, schemaUsage: { collections: Array<object>, fields: Array<object> } }} sections 기존 보고서 섹션입니다.
+ * @param {{ codeFiles: Array<object>, hookScriptFiles: Array<object>, routes: Array<object>, partials: Array<object>, resolveGraph: { edges: Array<object>, targets: Array<object> }, routeLinks: Array<object>, schemaUsage: { collections: Array<object>, fields: Array<object> } }} sections 기존 보고서 섹션입니다.
  * @returns {Array<object>} 파일 기준 영향 요약입니다.
  */
 function buildImpactByFile(sections) {
   const impacts = new Map()
   const routesByPath = buildRoutesByPath(sections.routes)
+  const hookScriptPaths = new Set(sections.hookScriptFiles.map((entry) => entry.filePath))
 
   function ensureImpact(filePath, fileKind) {
     let state = impacts.get(filePath)
@@ -662,10 +696,11 @@ function buildImpactByFile(sections) {
       state = {
         filePath,
         relativePath: null,
-        fileKind,
+        fileKind: hookScriptPaths.has(filePath) ? 'hook-script' : fileKind,
         routeInfo: null,
         directCallers: new Map(),
         affectedRoutes: new Map(),
+        affectedHookScripts: new Map(),
         inboundRouteLinks: new Map(),
         resolveTargetsUsed: new Map(),
         schemaCollections: new Map(),
@@ -845,6 +880,12 @@ function buildImpactByFile(sections) {
     }
   }
 
+  for (const state of impacts.values()) {
+    if (state.fileKind === 'hook-script') {
+      state.affectedHookScripts.set(state.filePath, { filePath: state.filePath, relativePath: state.relativePath })
+    }
+  }
+
   // 파일 의존성만 역전파합니다. URL 링크는 코드 의존성이 아니므로 포함하지 않습니다.
   const dependenciesByCaller = new Map()
   for (const target of impacts.values()) {
@@ -860,6 +901,12 @@ function buildImpactByFile(sections) {
       let changed = false
       for (const route of caller.affectedRoutes.values()) {
         if (addAffectedRoute(target, route)) changed = true
+      }
+      for (const [filePath, hookScript] of caller.affectedHookScripts) {
+        if (!target.affectedHookScripts.has(filePath)) {
+          target.affectedHookScripts.set(filePath, hookScript)
+          changed = true
+        }
       }
       if (changed) pending.push(target)
     }
@@ -885,6 +932,9 @@ function buildImpactByFile(sections) {
 
         return String(left.method || '').localeCompare(String(right.method || ''))
       }),
+      affectedHookScripts: [...state.affectedHookScripts.values()].sort((left, right) =>
+        left.filePath.localeCompare(right.filePath)
+      ),
       inboundRouteLinks: [...state.inboundRouteLinks.values()].sort((left, right) => {
         if (left.sourceFilePath !== right.sourceFilePath) {
           return left.sourceFilePath.localeCompare(right.sourceFilePath)
@@ -922,12 +972,14 @@ function buildProjectIndexReport(options) {
   const appRoot = normalizePath(options.appRoot)
   const projectIndex = new PocketPagesProjectIndex(appRoot)
   const codeFiles = collectRelevantCodeFiles(projectIndex)
+  const hookScriptFiles = collectHookScriptFiles(projectIndex)
+  const dependencyFiles = codeFiles.concat(hookScriptFiles)
   const routeLinkCodeFiles = codeFiles.concat(collectRouteLinkAssetScriptFiles(projectIndex, codeFiles))
   const routes = buildRoutes(projectIndex, codeFiles)
   const partials = buildPartials(projectIndex, codeFiles)
-  const resolveGraph = buildResolveGraph(projectIndex, codeFiles)
+  const resolveGraph = buildResolveGraph(projectIndex, dependencyFiles)
   const routeLinks = buildRouteLinks(projectIndex, routeLinkCodeFiles)
-  const schemaUsage = buildSchemaUsage(projectIndex, codeFiles)
+  const schemaUsage = buildSchemaUsage(projectIndex, dependencyFiles)
 
   return {
     service: path.basename(appRoot),
@@ -941,6 +993,7 @@ function buildProjectIndexReport(options) {
     schemaUsage,
     impactByFile: buildImpactByFile({
       codeFiles,
+      hookScriptFiles,
       routes,
       partials,
       resolveGraph,

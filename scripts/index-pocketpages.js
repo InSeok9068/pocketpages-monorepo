@@ -204,10 +204,10 @@ function resolveRelativePath(report, fileSpecifier) {
     normalizePath(path.relative(ROOT_DIR, report.appRoot)) + '/',
   ]
   const prefix = prefixes.find((value) => normalizedInput.startsWith(value))
-  const portableInput = (prefix ? normalizedInput.slice(prefix.length) : normalizedInput).replace(
-    /^pb_hooks\/pages\//,
-    ''
-  )
+  // pages 밖의 hook script는 보고서에서 pages 기준 상대 경로(../jobs/...)로 표시한다.
+  const portableInput = (prefix ? normalizedInput.slice(prefix.length) : normalizedInput)
+    .replace(/^pb_hooks\/pages\//, '')
+    .replace(/^pb_hooks\//, '../')
 
   if (knownPaths.includes(portableInput)) {
     return portableInput
@@ -530,6 +530,7 @@ function buildImpactByFileView(report, relativePath) {
       routePath: item.routeInfo ? item.routeInfo.routePath : null,
       directCallerCount: uniqueSorted((item.directCallers || []).map((caller) => caller.relativePath)).length,
       affectedRouteCount: uniqueSorted((item.affectedRoutes || []).map((route) => route.routePath)).length,
+      affectedHookScriptCount: (item.affectedHookScripts || []).length,
       inboundLinkCount: (item.inboundRouteLinks || []).length,
       resolveTargetRequestCount: uniqueSorted((item.resolveTargetsUsed || []).map((entry) => entry.requestPath)).length,
       schemaCollectionCount: uniqueSorted((item.schemaCollections || []).map((entry) => entry.collectionName)).length,
@@ -562,6 +563,7 @@ function buildImpactByFileView(report, relativePath) {
       referencedMemberNames: caller.referencedMemberNames || [],
     })),
     affectedRoutePaths: uniqueSorted((item.affectedRoutes || []).map((route) => route.routePath)),
+    affectedHookScripts: uniqueSorted((item.affectedHookScripts || []).map((entry) => entry.relativePath)),
     inboundRouteLinks: (item.inboundRouteLinks || []).map((link) => ({
       sourceFile: link.sourceRelativePath,
       kind: link.sourceKind,
