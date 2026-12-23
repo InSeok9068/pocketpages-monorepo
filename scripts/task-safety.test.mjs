@@ -281,6 +281,32 @@ for (const kind of ['file', 'directory', 'symlink', 'ancestor-file', 'ancestor-s
   })
 }
 
+for (const [command, option] of [
+  ['deploy', '--skip-verify'],
+  ['rollback', '1'],
+]) {
+  for (const missingConfig of [true, false]) {
+    test(`${command}: ${missingConfig ? '설정 파일' : '배포 대상'}이 없으면 실패한다`, (t) => {
+      const f = fixture(t)
+      copyFileSync(taskFile, path.join(f.repo, 'task.sh'))
+      mkdirSync(path.join(f.repo, servicePath), { recursive: true })
+      if (!missingConfig) put(f.repo, '.vscode/sftp.json', '[]')
+      const result = f.task(command, service, option)
+      assert.match(result.stderr, missingConfig ? /Missing deploy config/ : /Unknown deploy service/)
+      failure(result, '배포 대상 조회 실패를 종료 코드로 전달해야 한다.')
+    })
+  }
+}
+
+test('new: 서비스명 뒤의 --만 제거하고 생성 옵션을 전달한다', (t) => {
+  const f = fixture(t)
+  copyFileSync(taskFile, path.join(f.repo, 'task.sh'))
+  put(f.repo, 'scripts/new-pocketpages-service.mjs', 'console.log(JSON.stringify(process.argv.slice(2)))')
+  const result = f.task('new', service, '--', '--dry-run', '--no-auth')
+  success(result, 'new 옵션 전달')
+  assert.deepEqual(JSON.parse(result.stdout), [service, '--dry-run', '--no-auth'])
+})
+
 function deployBody() {
   const start = taskSource.indexOf('deploy_target() {')
   assert.notEqual(start, -1, 'deploy_target 함수가 필요하다.')

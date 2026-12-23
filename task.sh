@@ -1891,6 +1891,7 @@ EOF
 run_deploy() {
   local service="$1"
   local skip_verify="${2:-false}"
+  local target_names=""
   local deploy_targets=()
   local target_name=""
 
@@ -1903,9 +1904,10 @@ run_deploy() {
 
   run_css_if_needed "$service"
 
-  if ! mapfile -t deploy_targets < <(resolve_deploy_targets "$service"); then
+  if ! target_names="$(resolve_deploy_targets "$service")"; then
     exit 1
   fi
+  mapfile -t deploy_targets <<< "$target_names"
 
   for target_name in "${deploy_targets[@]}"; do
     deploy_target "$target_name"
@@ -2230,12 +2232,14 @@ EOF
 run_rollback() {
   local service="$1"
   local version_index="$2"
+  local target_names=""
   local deploy_targets=()
   local target_name=""
 
-  if ! mapfile -t deploy_targets < <(resolve_deploy_targets "$service"); then
+  if ! target_names="$(resolve_deploy_targets "$service")"; then
     exit 1
   fi
+  mapfile -t deploy_targets <<< "$target_names"
 
   for target_name in "${deploy_targets[@]}"; do
     rollback_target "$target_name" "$version_index"
@@ -2633,7 +2637,11 @@ case "${1:-help}" in
     ;;
   new)
     shift || true
-    [[ "${1:-}" == "--" ]] && shift
+    if [[ "${1:-}" == "--" ]]; then
+      shift
+    elif [[ "${1:-}" != -* && "${2:-}" == "--" ]]; then
+      set -- "$1" "${@:3}"
+    fi
     run_new "$@"
     ;;
   css)
