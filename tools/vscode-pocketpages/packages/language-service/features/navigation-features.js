@@ -124,22 +124,38 @@ function createNavigationFeatureHandlers(deps) {
       if (!renameInfo || service.shouldCancelOperation(options)) {
         return null;
       }
+      // TypeScript reports no trigger span for symbols that cannot be renamed.
+      if (!renameInfo.canRename) {
+        return {
+          canRename: false,
+          localizedErrorMessage: renameInfo.localizedErrorMessage,
+        };
+      }
 
-      const start = service.mapVirtualOffsetToDocumentOffset(
+      const span = service.mapVirtualSpanToDocumentSpan(
         virtualState.virtual.fileName,
-        renameInfo.triggerSpan.start
+        renameInfo.triggerSpan.start,
+        renameInfo.triggerSpan.length
       );
-      const end = service.mapVirtualOffsetToDocumentOffset(
-        virtualState.virtual.fileName,
-        renameInfo.triggerSpan.start + renameInfo.triggerSpan.length
-      );
-      if (start === null || end === null) {
+      if (!span) {
         return null;
+      }
+      const { start, end } = span;
+      const sharedNameMessage = service.getSharedRenameBlockMessage(
+        filePath,
+        virtualState,
+        documentText.slice(start, end)
+      );
+      if (sharedNameMessage) {
+        return {
+          canRename: false,
+          isSharedName: true,
+          localizedErrorMessage: sharedNameMessage,
+        };
       }
 
       return {
-        canRename: renameInfo.canRename,
-        localizedErrorMessage: renameInfo.localizedErrorMessage,
+        canRename: true,
         start,
         end,
         placeholder: documentText.slice(start, end),

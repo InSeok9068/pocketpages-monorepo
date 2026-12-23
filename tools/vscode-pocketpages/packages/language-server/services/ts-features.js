@@ -1,5 +1,7 @@
 "use strict";
 
+const { LSPErrorCodes, ResponseError } = require("vscode-languageserver/node");
+
 const {
   createStableCompletionTextEdit,
   getCompletionTriggerCharacter,
@@ -462,11 +464,12 @@ function createTypeScriptFeatureService(context) {
       if (shouldAbortDocumentRequest(document.uri, requestedVersion, token)) {
         return null;
       }
-      if (!renameInfo) {
-        return null;
+      if (renameInfo && renameInfo.isSharedName) {
+        throw new ResponseError(LSPErrorCodes.RequestFailed, renameInfo.localizedErrorMessage);
       }
-      if (!renameInfo.canRename) {
-        throw new Error(renameInfo.localizedErrorMessage || "Unable to rename this symbol.");
+      // A null result makes the editor say that the element can't be renamed.
+      if (!renameInfo || !renameInfo.canRename) {
+        return null;
       }
 
       return {
@@ -514,7 +517,8 @@ function createTypeScriptFeatureService(context) {
         return null;
       }
       if (!renameResult.canRename) {
-        throw new Error(
+        throw new ResponseError(
+          LSPErrorCodes.RequestFailed,
           renameResult.localizedErrorMessage || "Unable to rename this symbol."
         );
       }

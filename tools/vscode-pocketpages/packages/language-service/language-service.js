@@ -216,6 +216,7 @@ function getMappingSegments(mappings, options = {}) {
         generatedStart,
         generatedEnd: generatedStart + length,
         data: mapping.data,
+        generatedOnly: mapping.generatedOnly === true,
       });
     }
   }
@@ -227,13 +228,14 @@ function getMappingSegments(mappings, options = {}) {
   );
 }
 
-function mapGeneratedOffsetToSourceOffset(mappings, generatedOffset) {
+// At a boundary shared by two segments, a span end belongs to the first and a span start to the second.
+function mapGeneratedOffsetToSourceOffset(mappings, generatedOffset, isSpanStart = false) {
   if (!Number.isFinite(generatedOffset) || generatedOffset < 0) {
     return null;
   }
 
-  const segments = getMappingSegments(mappings);
-  for (const segment of segments) {
+  let mappedOffset = null;
+  for (const segment of getMappingSegments(mappings)) {
     if (
       generatedOffset < segment.generatedStart ||
       generatedOffset > segment.generatedEnd
@@ -241,10 +243,13 @@ function mapGeneratedOffsetToSourceOffset(mappings, generatedOffset) {
       continue;
     }
 
-    return segment.sourceStart + Math.min(generatedOffset - segment.generatedStart, segment.sourceEnd - segment.sourceStart);
+    mappedOffset = segment.sourceStart + Math.min(generatedOffset - segment.generatedStart, segment.sourceEnd - segment.sourceStart);
+    if (!isSpanStart || generatedOffset < segment.generatedEnd) {
+      break;
+    }
   }
 
-  return null;
+  return mappedOffset;
 }
 
 function mapSourceOffsetToGeneratedOffset(mappings, sourceOffset) {
@@ -255,6 +260,7 @@ function mapSourceOffsetToGeneratedOffset(mappings, sourceOffset) {
   const segments = getMappingSegments(mappings, { sortBy: "source" });
   for (const segment of segments) {
     if (
+      segment.generatedOnly ||
       sourceOffset < segment.sourceStart ||
       sourceOffset > segment.sourceEnd
     ) {
@@ -1444,6 +1450,16 @@ function collectTypeScriptInsertionMappings(sourceText, insertions, sourceBaseOf
   for (const insertion of sortedInsertions) {
     appendOriginalSlice(originalCursor, insertion.position);
     chunks.push(insertion.text);
+    // Map inserted text back to the JSDoc it was copied from, but never from source to generated code.
+    if (Number.isFinite(insertion.sourceStart)) {
+      const copiedStart = insertion.text.length - insertion.sourceLength;
+      copiedSegments.push({
+        originalStart: insertion.sourceStart,
+        originalEnd: insertion.sourceStart + insertion.sourceLength,
+        generatedStart: generatedCursor + copiedStart,
+        generatedOnly: true,
+      });
+    }
     generatedCursor += insertion.text.length;
     originalCursor = insertion.position;
   }
@@ -1466,6 +1482,7 @@ function collectTypeScriptInsertionMappings(sourceText, insertions, sourceBaseOf
         generatedOffsets: [copiedSegment.generatedStart + (overlapStart - copiedSegment.originalStart)],
         lengths: [overlapEnd - overlapStart],
         data: segment.data,
+        ...(copiedSegment.generatedOnly ? { generatedOnly: true } : {}),
       });
     }
   }
@@ -1488,6 +1505,8 @@ function transformJSDocTypedDeclarationsForTypeScript(sourceText, sourceBaseOffs
         insertions.push({
           position: node.name.end,
           text: `: ${typeText}`,
+          sourceStart: ts.getJSDocType(node).getStart(sourceFile),
+          sourceLength: typeText.length,
         });
       }
     }
@@ -7073,7 +7092,7 @@ class ProjectLanguageService {
     return null;
   }
 
-  mapVirtualStateOffsetToDocumentOffset(state, offset) {
+  mapVirtualStateOffsetToDocumentOffset(state, offset, isSpanStart = false) {
     if (!state || typeof offset !== "number") {
       return null;
     }
@@ -7083,18 +7102,19 @@ class ProjectLanguageService {
     }
 
     const relativeOffset = offset - state.preludeLength;
-    const linkedMappings =
-      state.associatedScriptMappings instanceof Map
-        ? state.associatedScriptMappings.get("root")
-        : null;
-    const mappedLinkedOffset = mapGeneratedOffsetToSourceOffset(linkedMappings, relativeOffset);
-    if (mappedLinkedOffset !== null) {
-      return mappedLinkedOffset;
-    }
-
-    const mappedOffset = mapGeneratedOffsetToSourceOffset(state.mappings, relativeOffset);
+    // state.mappings accounts for inserted JSDoc types; the linked "root" mappings describe the text before that.
+    const mappedOffset = mapGeneratedOffsetToSourceOffset(state.mappings, relativeOffset, isSpanStart);
     if (mappedOffset !== null) {
       return mappedOffset;
+    }
+
+    if (state.kind !== "template-document") {
+      const precedingSegment = getMappingSegments(state.mappings)
+        .filter((segment) => !segment.generatedOnly && segment.generatedEnd < relativeOffset)
+        .pop();
+      if (precedingSegment && getMappingSegments(state.mappings).some((segment) => segment.generatedStart > relativeOffset)) {
+        return precedingSegment.sourceEnd;
+      }
     }
 
     if (state.kind === "template-document" || state.kind === "script-document") {
@@ -7122,13 +7142,19 @@ class ProjectLanguageService {
     return state.block.contentStart + relativeOffset;
   }
 
-  mapVirtualOffsetToDocumentOffset(virtualFileName, offset) {
+  mapVirtualOffsetToDocumentOffset(virtualFileName, offset, isSpanStart = false) {
     const state = this.virtualFiles.get(virtualFileName);
     if (!state) {
       return null;
     }
 
-    return this.mapVirtualStateOffsetToDocumentOffset(state, offset);
+    return this.mapVirtualStateOffsetToDocumentOffset(state, offset, isSpanStart);
+  }
+
+  mapVirtualSpanToDocumentSpan(virtualFileName, spanStart, spanLength) {
+    const start = this.mapVirtualOffsetToDocumentOffset(virtualFileName, spanStart, true);
+    const end = this.mapVirtualOffsetToDocumentOffset(virtualFileName, spanStart + spanLength);
+    return start === null || end === null ? null : { start, end: Math.max(start, end) };
   }
 
   mapDocumentOffsetToVirtualOffset(virtualFileName, documentOffset, fallbackRelativeOffset) {
@@ -7176,7 +7202,7 @@ class ProjectLanguageService {
     const virtualState = this.virtualFiles.get(definitionFileName);
 
     if (virtualState) {
-      const targetOffset = this.mapVirtualOffsetToDocumentOffset(definitionFileName, definitionInfo.textSpan.start);
+      const targetOffset = this.mapVirtualOffsetToDocumentOffset(definitionFileName, definitionInfo.textSpan.start, true);
       if (targetOffset === null) {
         return null;
       }
@@ -7257,19 +7283,19 @@ class ProjectLanguageService {
     const referenceFileName = normalizePath(referenceEntry.fileName);
     const virtualState = this.virtualFiles.get(referenceFileName);
     if (virtualState) {
-      const start = this.mapVirtualOffsetToDocumentOffset(referenceFileName, referenceEntry.textSpan.start);
-      const end = this.mapVirtualOffsetToDocumentOffset(
+      const span = this.mapVirtualSpanToDocumentSpan(
         referenceFileName,
-        referenceEntry.textSpan.start + referenceEntry.textSpan.length
+        referenceEntry.textSpan.start,
+        referenceEntry.textSpan.length
       );
-      if (start === null || end === null) {
+      if (!span) {
         return null;
       }
 
       return {
         filePath: normalizePath(virtualState.filePath),
-        start,
-        end,
+        start: span.start,
+        end: span.end,
         isDefinition,
       };
     }
@@ -9897,12 +9923,11 @@ class ProjectLanguageService {
               continue;
             }
 
-            const start = this.mapVirtualOffsetToDocumentOffset(virtual.fileName, diagnostic.start);
-            const end = this.mapVirtualOffsetToDocumentOffset(virtual.fileName, diagnostic.start + diagnostic.length);
-
-            if (start === null || end === null) {
+            const span = this.mapVirtualSpanToDocumentSpan(virtual.fileName, diagnostic.start, diagnostic.length);
+            if (!span) {
               continue;
             }
+            const { start, end } = span;
 
             diagnostics.push({
               code: diagnostic.code,
@@ -10619,6 +10644,50 @@ class ProjectLanguageService {
       newName,
       options
     );
+  }
+
+  // TypeScript only sees files that are already loaded, so it would rename shared names partially.
+  // Variables and functions declared in this file are complete; module exports are handled separately.
+  getSharedRenameBlockMessage(filePath, virtualState, name) {
+    const normalizedFilePath = normalizePath(filePath);
+    const program = this.languageService.getProgram();
+    const sourceFile = program && program.getSourceFile(virtualState.virtual.fileName);
+    const node = sourceFile && ts.getTouchingPropertyName(sourceFile, virtualState.virtualOffset);
+    if (!node) {
+      return null;
+    }
+
+    const checker = program.getTypeChecker();
+    const symbol = ts.isShorthandPropertyAssignment(node.parent)
+      ? checker.getShorthandAssignmentValueSymbol(node.parent)
+      : checker.getSymbolAtLocation(node);
+    const declarations = ((symbol && symbol.declarations) || []).map((declaration) => {
+      const fileName = normalizePath(declaration.getSourceFile().fileName);
+      const virtualFile = this.virtualFiles.get(fileName);
+      return {
+        filePath: virtualFile ? normalizePath(virtualFile.filePath) : fileName,
+        // Include locals are declared in the generated prelude, which has no source position.
+        isInSource: !virtualFile || this.mapVirtualOffsetToDocumentOffset(fileName, declaration.getStart()) !== null,
+      };
+    });
+    const outsideDeclaration = declarations.find((declaration) => declaration.filePath !== normalizedFilePath);
+    if (outsideDeclaration) {
+      return `"${name}" is declared in ${path.basename(outsideDeclaration.filePath)}. Renaming it here could miss other files.`;
+    }
+
+    const isMember = !!symbol && (symbol.flags & (ts.SymbolFlags.ClassMember | ts.SymbolFlags.EnumMember)) !== 0;
+    if (!isMember && declarations.length && declarations.every((declaration) => declaration.isInSource)) {
+      return null;
+    }
+
+    const namePattern = new RegExp(`(?<![\\w$])${name.replace(/[^\w]/g, "\\$&")}(?![\\w$])`);
+    const otherFiles = this.projectIndex
+      .getPagesCodeFiles()
+      .map((entry) => normalizePath(entry.filePath))
+      .filter((otherFilePath) => otherFilePath !== normalizedFilePath && namePattern.test(this.getDocumentText(otherFilePath) || ""));
+    return otherFiles.length
+      ? `"${name}" is also used in ${path.basename(otherFiles[0])}${otherFiles.length > 1 ? ` and ${otherFiles.length - 1} more file(s)` : ""}. Renaming it here could miss them.`
+      : null;
   }
 
   getTypeScriptRenameEdits(filePath, documentText, offset, newName, options = {}) {

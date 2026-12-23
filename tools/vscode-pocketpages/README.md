@@ -410,6 +410,8 @@ EJS code block 내부에 semantic token을 제공합니다.
 
 ## Rename
 
+변수·함수와 `_private` module export는 쓰이는 곳을 모두 함께 바꿉니다. include로 넘기는 값, 객체 속성, `types.d.ts`의 타입처럼 다른 파일에서도 쓰여 일부만 바뀔 수 있는 이름은 이유를 표시하고 거부합니다.
+
 파일 rename 시 다음 호출부를 함께 고칠 수 있습니다.
 
 - `include('...')`

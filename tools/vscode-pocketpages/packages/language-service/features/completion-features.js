@@ -154,14 +154,13 @@ function createCompletionFeatureHandlers(deps) {
 
       let replacementSpan = null;
       if (info.optionalReplacementSpan) {
-        const start = service.mapVirtualOffsetToDocumentOffset(
+        const mappedSpan = service.mapVirtualSpanToDocumentSpan(
           virtual.fileName,
-          info.optionalReplacementSpan.start
+          info.optionalReplacementSpan.start,
+          info.optionalReplacementSpan.length
         );
-        const end = service.mapVirtualOffsetToDocumentOffset(
-          virtual.fileName,
-          info.optionalReplacementSpan.start + info.optionalReplacementSpan.length
-        );
+        const start = mappedSpan ? mappedSpan.start : null;
+        const end = mappedSpan ? mappedSpan.end : null;
 
         if (start !== null && end !== null) {
           replacementSpan = { start, end };
@@ -360,14 +359,13 @@ function createCompletionFeatureHandlers(deps) {
         return null;
       }
 
-      const start = service.mapVirtualOffsetToDocumentOffset(
+      const mappedSpan = service.mapVirtualSpanToDocumentSpan(
         virtual.fileName,
-        quickInfo.textSpan.start
+        quickInfo.textSpan.start,
+        quickInfo.textSpan.length
       );
-      const end = service.mapVirtualOffsetToDocumentOffset(
-        virtual.fileName,
-        quickInfo.textSpan.start + quickInfo.textSpan.length
-      );
+      const start = mappedSpan ? mappedSpan.start : null;
+      const end = mappedSpan ? mappedSpan.end : null;
 
       return {
         displayText: deps.ts.displayPartsToString(quickInfo.displayParts || []),
