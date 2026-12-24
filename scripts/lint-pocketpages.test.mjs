@@ -55,7 +55,7 @@ function lintFixture(t, files, nodeArgs = []) {
       continue
     }
 
-    const entry = /^ {2}.*?pb_hooks\/pages\/([^:]+?)(?::(\d+))?(?::|$)/.exec(line)
+    const entry = /^ {2}.*?pb_hooks\/(?:pages\/)?([^:\s]+)(?::(\d+))?(?:[:\s]|$)/.exec(line)
     if (current && entry) {
       findings.get(current).push(entry[2] ? `${entry[1]}:${entry[2]}` : entry[1])
     } else if (!line.startsWith('  ')) {
@@ -71,6 +71,11 @@ function locations(findings, messagePrefix) {
   const keys = [...findings.keys()].filter((key) => key.includes(messagePrefix))
   assert.ok(keys.length <= 1, `규칙 메시지가 여러 개와 일치함: ${messagePrefix}`)
   return keys.length ? findings.get(keys[0]) : []
+}
+
+/** 규칙별 위반 위치가 예상과 같은지 한꺼번에 확인한다. */
+function assertLocations(findings, expected) {
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map((message) => [message, locations(findings, message)])), expected)
 }
 
 test('위반 샘플은 규칙별로 정확한 위치에서 보고된다', (t) => {
@@ -272,4 +277,184 @@ test('타입 별칭으로 주입한 앱의 트랜잭션에서 바깥 앱 사용�
     ].join('\n'),
   })
   assert.deepEqual(locations(findings, 'Invalid runInTransaction usage'), ['_private/store.js:5'])
+})
+
+test('pages 파일의 경로·출력·params 규칙 위반을 찾는다', (t) => {
+  const { status, findings, stdout } = lintFixture(t, {
+    'pb_hooks/pages/index.ejs': [
+      '<script server>',
+      "const good = resolve('book-service')",
+      "const prefixed = resolve('/_private/book-service')",
+      "const missing = resolve('no-such-service')",
+      'const page = params.page',
+      'const flash = params.__flash',
+      "const token = env('TOKEN')",
+      'const secret = process.env.SECRET',
+      '/** @typedef {{ id: string }} LocalBook */',
+      "const target = '/?__flash=done'",
+      "const sender = createRealtimeSender('books')",
+      'const run = (params) => params.id',
+      '</script>',
+      "<%- include('card', { title: page }) %>",
+      "<%- include('no-such-card', { title: page }) %>",
+      '<link href="<%= asset(\'/assets/app.css\') %>">',
+      '<link href="<%= asset(\'/assets/none.css\') %>">',
+      '<input data-bind:item-text>',
+      '<input data-bind:itemText>',
+      '',
+    ].join('\n'),
+    'pb_hooks/pages/assets/app.css': '',
+    'pb_hooks/pages/_private/book-service.js': 'module.exports = {}\n',
+  })
+
+  assert.equal(status, 1, stdout)
+  assertLocations(findings, {
+    'Invalid resolve() path': ['index.ejs:3'],
+    'Invalid resolve() target': ['index.ejs:4'],
+    'Discouraged params query access': ['index.ejs:5'],
+    'Invalid process.env usage': ['index.ejs:8'],
+    'Discouraged local @typedef usage': ['index.ejs:9'],
+    'Invalid flash handling': ['index.ejs:10'],
+    'Discouraged Datastar backend realtime utility': ['index.ejs:11'],
+    'Discouraged JS params binding': ['index.ejs:12'],
+    'Invalid include() target': ['index.ejs:15'],
+    'Invalid asset() target': ['index.ejs:17'],
+    'Invalid Datastar attribute key': ['index.ejs:19'],
+  })
+})
+
+test('pages의 파일 배치와 응답 규칙 위반을 찾는다', (t) => {
+  const { status, findings, stdout } = lintFixture(t, {
+    'pb_hooks/pages/+layout.ejs': '<html><body><%- slot %></body></html>\n',
+    'pb_hooks/pages/+load.js': 'module.exports = function () { return {} }\n',
+    'pb_hooks/pages/+middleware.js': ['module.exports = function (api, next) {', "  resolve('x')", '  next()', '}', ''].join('\n'),
+    'pb_hooks/pages/books/+middleware.js': ['module.exports = function ({ resolve }, next) {', "  resolve('x')", '  next()', '}', ''].join('\n'),
+    'pb_hooks/pages/books/+load.js': 'module.exports = function () { return {} }\n',
+    'pb_hooks/pages/books/+config.js': 'module.exports = {}\n',
+    'pb_hooks/pages/books/+page.js': 'module.exports = {}\n',
+    'pb_hooks/pages/books/job.pb.js': "cronAdd('job', '* * * * *', () => {})\n",
+    'pb_hooks/pages/books/helper.js': ['const label = 1', "const lib = require('./lib')", ''].join('\n'),
+    'pb_hooks/pages/api/+layout.ejs': '<%- slot %>\n',
+    'pb_hooks/pages/api/books.ejs': ['<script server>', 'response.json(200, {})', "response.html(200, '')", '</script>', ''].join('\n'),
+    'pb_hooks/pages/xapi/books.ejs': ['<p>partial</p>', '<body></body>', ''].join('\n'),
+    'pb_hooks/pages/_private/+get.js': 'module.exports = {}\n',
+  })
+
+  assert.equal(status, 1, stdout)
+  assertLocations(findings, {
+    'Invalid middleware resolve() usage': ['+middleware.js'],
+    'Invalid nested +load.js layout': ['books/+load.js'],
+    'Invalid +config.js placement': ['books/+config.js'],
+    'Invalid +special file name': ['books/+page.js'],
+    'Invalid pages file name': ['books/job.pb.js'],
+    'Invalid PocketBase hook registration in pages code': ['books/job.pb.js:1'],
+    'Invalid pages static .js usage': ['books/helper.js:2'],
+    'Invalid layout placement': ['api/+layout.ejs'],
+    'Invalid api response shape': ['api/books.ejs:3'],
+    'Invalid xapi response shape': ['xapi/books.ejs:2'],
+    'Invalid _private file placement': ['_private/+get.js'],
+  })
+})
+
+test('_private 모듈과 partial의 규칙 위반을 찾는다', (t) => {
+  const { status, findings, stdout } = lintFixture(t, {
+    'pb_hooks/pages/_private/book-service.js': [
+      "const { globalApi } = require('pocketpages')",
+      'const { dbg } = globalApi',
+      "dbg('ok')",
+      "warn('전역을 바로 사용')",
+      "const card = resolve('card')",
+      "const response = fetch('/api')",
+      'const local = (window) => window.id',
+      'module.exports = { card, response, local }',
+      '',
+    ].join('\n'),
+    'pb_hooks/pages/_private/esm.js': ["import value from './book-service'", 'module.exports = { value }', ''].join('\n'),
+    'pb_hooks/pages/_private/function-export.js': 'module.exports = function () {}\n',
+    'pb_hooks/pages/_private/factory-export.js': ['const create = () => ({})', 'module.exports = create()', ''].join('\n'),
+    'pb_hooks/pages/_private/scattered.js': ['const first = 1', 'module.exports.first = first', ''].join('\n'),
+    'pb_hooks/pages/_private/list.ejs': [
+      "<% const books = $app.findRecordsByFilter('books', '') %>",
+      '<script server>',
+      '</script>',
+      '<script>const label = 1</script>',
+      '',
+    ].join('\n'),
+  })
+
+  assert.equal(status, 1, stdout)
+  assertLocations(findings, {
+    'Invalid _private globalApi usage': ['_private/book-service.js:4'],
+    'Invalid _private resolve() usage': ['_private/book-service.js:5'],
+    'Invalid JSVM browser API usage': ['_private/book-service.js:6'],
+    'Invalid JSVM module syntax': ['_private/esm.js:1'],
+    'avoid function/factory exports': ['_private/function-export.js:1', '_private/factory-export.js:2'],
+    'instead of scattered module.exports.foo': ['_private/scattered.js:2'],
+    'Invalid _private EJS DB access': ['_private/list.ejs:1'],
+    'Invalid _private <script server> usage': ['_private/list.ejs:2'],
+  })
+})
+
+test('pages 밖 hook에서 PocketPages 기능과 바깥 변수 사용을 찾는다', (t) => {
+  const { status, findings, stdout } = lintFixture(t, {
+    'pb_hooks/job.pb.js': [
+      "const label = 'job'",
+      "cronAdd('ok', '* * * * *', () => {",
+      "  const label = 'inside'",
+      '  console.log(label)',
+      '})',
+      "cronAdd('bad', '* * * * *', () => {",
+      '  console.log(label)',
+      "  info('실행')",
+      "  resolve('book-service')",
+      '  datastar.patchElements()',
+      '})',
+      '',
+    ].join('\n'),
+  })
+
+  assert.equal(status, 1, stdout)
+  assertLocations(findings, {
+    'Invalid isolated hook handler capture': ['job.pb.js:7'],
+    'Invalid PocketPages global usage outside pb_hooks/pages': ['job.pb.js:8'],
+    'Invalid PocketPages route helper usage outside pb_hooks/pages': ['job.pb.js:9'],
+    'Invalid Datastar request helper usage outside pb_hooks/pages': ['job.pb.js:10'],
+  })
+})
+
+test('플러그인 설정이 빠지거나 순서가 틀리면 찾는다', (t) => {
+  const login = { 'pb_hooks/pages/login.ejs': ['<script server>', 'signOut()', '</script>', ''].join('\n') }
+  const config = (...plugins) => ({ 'pb_hooks/pages/+config.js': `module.exports = { plugins: ${JSON.stringify(plugins)} }\n` })
+  const packageJson = {
+    'package.json': JSON.stringify({ dependencies: { 'pocketpages-plugin-auth': '1.0.0', 'pocketpages-plugin-js-sdk': '1.0.0' } }),
+  }
+  const auth = 'pocketpages-plugin-auth'
+  const sdk = 'pocketpages-plugin-js-sdk'
+  const setup = 'Invalid auth helper setup'
+  const order = 'Invalid auth plugin order'
+  const dependency = 'Invalid plugin dependency setup'
+
+  const cases = [
+    [login, { [setup]: ['login.ejs:2'], [order]: [], [dependency]: [] }],
+    [{ ...login, ...packageJson, ...config(auth) }, { [setup]: [], [order]: ['+config.js'], [dependency]: [] }],
+    [{ ...login, ...packageJson, ...config(auth, sdk) }, { [setup]: [], [order]: ['+config.js'], [dependency]: [] }],
+    [{ ...login, ...packageJson, ...config(sdk, auth) }, { [setup]: [], [order]: [], [dependency]: [] }],
+    [config('pocketpages-plugin-ejs', 'pocketpages-plugin-datastar'), { [setup]: [], [order]: [], [dependency]: ['+config.js'] }],
+  ]
+  for (const [files, expected] of cases) {
+    assertLocations(lintFixture(t, files).findings, expected)
+  }
+})
+
+test('한 엔트리에서 role을 10개 넘게 조립할 때만 경고하고 실패로 처리하지 않는다', (t) => {
+  const entry = (count) => ['<script server>', ...Array.from({ length: count }, () => "resolve('roles/can-edit')"), '</script>', ''].join('\n')
+  const { status, findings, stdout } = lintFixture(t, {
+    'pb_hooks/pages/_private/roles/can-edit.js': 'module.exports = {}\n',
+    'pb_hooks/pages/ten.ejs': entry(10),
+    'pb_hooks/pages/eleven.ejs': entry(11),
+  })
+
+  assert.equal(status, 0, stdout)
+  assert.deepEqual([...findings.keys()].length, 1, stdout)
+  assertLocations(findings, { 'Heavy role composition in one entry': ['eleven.ejs'] })
 })
