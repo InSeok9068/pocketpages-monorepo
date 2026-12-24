@@ -1423,7 +1423,61 @@ function collectTypeScriptInsertionMappings(sourceText, insertions, sourceBaseOf
   };
 }
 
-function transformJSDocTypedDeclarationsForTypeScript(sourceText, sourceBaseOffset, baseMappings) {
+/** Collects the JSDoc parameter and return types of one function as TypeScript annotations. */
+function collectFunctionTypeInsertions(node, sourceFile) {
+  const closeParen = node.getChildren(sourceFile).find((child) => child.kind === ts.SyntaxKind.CloseParenToken);
+  // `value => value` has no place for an annotation.
+  if (!closeParen) {
+    return [];
+  }
+
+  const insertions = [];
+  const addType = (position, typeNode, marker = "") => {
+    const sourceTypeText = typeNode.getText(sourceFile);
+    // TypeScript reads these names as `any` in JavaScript files, so tsc accepts them there.
+    const typeText = ["object", "Object", "*", "?"].includes(sourceTypeText)
+      ? "any"
+      : sourceTypeText.replace(/=$/, "").replace(/(?<![\w$.])Record\b(?!\s*<)/g, "any");
+    if (!isValidTypeAnnotationText(typeText)) {
+      return;
+    }
+    insertions.push({
+      position,
+      text: `${marker}: ${typeText}`,
+      ...(typeText === sourceTypeText
+        ? { sourceStart: typeNode.getStart(sourceFile), sourceLength: typeText.length }
+        : {}),
+    });
+  };
+  const canOmit = (parameter) => {
+    const [tag] = ts.getJSDocParameterTags(parameter);
+    const type = tag && tag.typeExpression && tag.typeExpression.type;
+    return !!(
+      parameter.initializer ||
+      parameter.dotDotDotToken ||
+      (tag && tag.isBracketed) ||
+      (type && ts.isJSDocOptionalType(type))
+    );
+  };
+
+  node.parameters.forEach((parameter, index) => {
+    const type = ts.getJSDocType(parameter);
+    if (!type) {
+      return;
+    }
+    // TypeScript allows `?` only when every later parameter can be omitted too.
+    const needsMarker =
+      !parameter.initializer && !parameter.dotDotDotToken && node.parameters.slice(index).every(canOmit);
+    addType(parameter.name.end, type, needsMarker ? "?" : "");
+  });
+  const returnType = ts.getJSDocReturnType(node);
+  if (returnType) {
+    addType(closeParen.end, returnType);
+  }
+  return insertions;
+}
+
+function transformJSDocTypedDeclarationsForTypeScript(sourceText, sourceBaseOffset, baseMappings, options = {}) {
   const text = String(sourceText || "");
   const sourceFile = ts.createSourceFile("pocketpages-script.js", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const insertions = [];
@@ -1439,6 +1493,10 @@ function transformJSDocTypedDeclarationsForTypeScript(sourceText, sourceBaseOffs
           sourceLength: typeText.length,
         });
       }
+    }
+
+    if (options.includeFunctionTypes && ts.isFunctionLike(node) && node.body) {
+      insertions.push(...collectFunctionTypeInsertions(node, sourceFile));
     }
 
     ts.forEachChild(node, visit);
@@ -5063,7 +5121,7 @@ class ProjectLanguageService {
     }
 
     schemaLines.push("}");
-    schemaLines.push("type PocketPagesCollectionModel<C extends PocketPagesCollectionName> = Omit<pocketbase.Collection, \"name\"> & { name: C };");
+    schemaLines.push("type PocketPagesCollectionModel<C extends PocketPagesCollectionName> = core.Collection & { name: C };");
     schemaLines.push("type PocketPagesCollectionRef<C extends PocketPagesCollectionName> = C | PocketPagesCollectionModel<C>;");
     schemaLines.push("type PocketPagesRecordInitData = { [key: string]: any };");
     schemaLines.push("type PocketPagesFieldMap<C extends PocketPagesCollectionName> = PocketPagesSchemaByCollection[C];");
@@ -6474,7 +6532,8 @@ class ProjectLanguageService {
       const transformedBlock = transformJSDocTypedDeclarationsForTypeScript(
         block.content,
         block.contentStart,
-        sourceMappings
+        sourceMappings,
+        { includeFunctionTypes: true }
       );
       previous.block = block;
       previous.mappings = transformedBlock.mappings;
@@ -6498,7 +6557,8 @@ class ProjectLanguageService {
     const transformedBlock = transformJSDocTypedDeclarationsForTypeScript(
       block.content,
       block.contentStart,
-      sourceMappings
+      sourceMappings,
+      { includeFunctionTypes: true }
     );
     const prelude = this.buildPrelude(resolvedPath, block.content);
     // Recursive includes can rewrite this virtual file while its prelude is being built.

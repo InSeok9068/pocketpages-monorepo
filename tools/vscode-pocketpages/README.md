@@ -146,11 +146,11 @@ EJS block 끝 위치는 사용자가 커서를 자주 멈추는 위치이므로 
 | References     | TypeScript references, `_private`/route/static require caller 추적               |
 | Rename         | TypeScript rename, `_private` module member rename, file rename rewrite          |
 | Signature Help | TypeScript signature help, `include()` signature help                            |
-| Diagnostics    | TypeScript diagnostics, schema diagnostics, PocketPages project-rule diagnostics |
+| Diagnostics    | schema diagnostics, PocketPages project-rule diagnostics                         |
 | Document Links | route/include/resolve/asset/require target link                                  |
 | CodeLens       | route label, include target, lazy caller references                              |
 
-일반 JavaScript hover는 VS Code의 기본 JS/TS 경험에 맡기고, 이 확장은 PocketPages path hover를 추가합니다.
+일반 JavaScript hover와 타입 오류 표시는 VS Code의 기본 JS/TS 경험에 맡기고, 이 확장은 PocketPages path hover를 추가합니다. CLI에서는 `./task.sh tsc`가 `.js` 파일의 타입을 검사합니다.
 
 ### Schema-Only Hook Script
 
@@ -312,9 +312,8 @@ PocketPages 전용 diagnostics는 `pp-*` 코드로 표시됩니다.
 
 이외에도 다음 진단이 함께 표시될 수 있습니다.
 
-- EJS server/template 영역의 TypeScript diagnostics
+- EJS server/template 영역의 TypeScript diagnostics (`<script server>` 안 함수의 JSDoc `@param`, `@returns` 타입 포함)
 - CLI에서 인라인 브라우저 `<script>`의 JavaScript 구문 검사 (본문에 EJS가 섞인 블록은 오탐 방지를 위해 제외)
-- JavaScript/CJS/MJS 문서의 TypeScript diagnostics
 
 대표 Code Actions:
 

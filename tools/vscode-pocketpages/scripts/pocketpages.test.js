@@ -5663,6 +5663,8 @@ ${stressMarkupRows}</main>
     writeFile(
       path.join(appRoot, 'pb_data', 'types.d.ts'),
       `declare namespace core {
+  interface Collection extends pocketbase.Collection {}
+
   interface Record {
     id: string
     get(name: string): any
