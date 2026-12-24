@@ -746,6 +746,20 @@ test('Home counts every shelf book and points to the library when the chosen sta
     await link.waitFor({ state: 'visible', timeout: 10000 })
     assert.equal(await link.getAttribute('href'), '/library?status=finished')
     assert.equal(await page.getByText('선택한 상태의 책이 없습니다.').isVisible(), false)
+
+    const allContext = await homeBrowser.newContext({ viewport: { width: 390, height: 844 } })
+    await allContext.route('https://**/*', (route) => route.abort())
+    await allContext.addCookies(await context.cookies())
+    const allPage = await allContext.newPage()
+    await allPage.goto(service.baseUrl + '/')
+    const endCard = allPage.getByRole('link', { name: '도서함에서 모두 보기' })
+    await endCard.waitFor({ state: 'visible', timeout: 10000 })
+    assert.equal(await endCard.getAttribute('href'), '/library')
+    await endCard.scrollIntoViewIfNeeded()
+    const cardBox = await endCard.boundingBox()
+    const lastBookBox = await allPage.locator('article[data-shelf-status]').last().boundingBox()
+    assert.ok(cardBox.x >= lastBookBox.x + lastBookBox.width, 'the card follows the last book')
+    assert.ok(Math.abs(cardBox.height - lastBookBox.height) < 1, 'the card is as tall as a book')
   } finally {
     await homeBrowser.close()
   }

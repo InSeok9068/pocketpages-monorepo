@@ -467,6 +467,12 @@
     hasShelfBooksOnlyInLibrary() {
       return !this.hasVisibleShelfBooks() && this.countEnabledShelfBooks(this.shelfStatusCounts) > 0
     },
+    hasMoreShelfBooksInLibrary() {
+      return (
+        this.hasVisibleShelfBooks() &&
+        this.countEnabledShelfBooks(this.shelfStatusCounts) > this.countEnabledShelfBooks(this.loadedShelfStatusCounts)
+      )
+    },
     get shelfLibraryHref() {
       const enabled = ['queued', 'reading', 'finished'].filter((status) => this.isShelfFilterEnabled(status))
 
@@ -605,6 +611,17 @@
               도서함에서 모두 보기
             </a>
           </div>
+          <a
+            x-show="hasMoreShelfBooksInLibrary()"
+            x-cloak
+            x-bind:href="shelfLibraryHref"
+            href="/library"
+            class="box-border flex aspect-[2/3] w-[7.35rem] flex-none flex-col items-center justify-center gap-2 self-start rounded-[0.35rem] bg-white/72 px-3 text-center text-sm leading-5 font-semibold break-keep text-stone-800 no-underline shadow-[inset_0_0_0_1px_rgba(118,87,52,0.12)] transition hover:bg-white sm:w-[7.8rem]">
+            <span
+              class="i-lucide-arrow-right h-5 w-5"
+              aria-hidden="true"></span>
+            도서함에서 모두 보기
+          </a>
         </div>
       </div>
     </section>
