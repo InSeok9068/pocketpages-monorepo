@@ -27,11 +27,11 @@ const ROUTE_ATTRIBUTE_NAMES = new Set([
 const DATASTAR_ROUTE_ACTION_RE = /@(get|post|put|patch|delete)\s*\(\s*(['"`])([^'"`]*)\2/g
 const DATASTAR_ROUTE_ACTION_OPEN_RE = /@(get|post|put|patch|delete)\s*\(\s*(['"`])([^'"`]*)$/s
 const FILTER_COLLECTION_METHOD_NAMES = new Set(['findRecordsByFilter', 'findFirstRecordByFilter'])
-const FILTER_FIELD_CANDIDATE_RE = /(^|[(&|]\s*|&&\s*|\|\|\s*)([A-Za-z_][A-Za-z0-9_]*)(?::(?:length|each|lower))?\s*(\?!~|\?!=|\?>=|\?<=|\?~|\?=|\?>|\?<|!~|!=|>=|<=|~|=|>|<)/g
+const FILTER_FIELD_CANDIDATE_RE = /(^|[(&|]\s*|&&\s*|\|\|\s*)([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)(?::(?:length|each|lower))?\s*(\?!~|\?!=|\?>=|\?<=|\?~|\?=|\?>|\?<|!~|!=|>=|<=|~|=|>|<)/g
 const FILTER_PARAM_PLACEHOLDER_RE = /\{:\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}/g
 const FILTER_MASKED_CHAR = ' '
 const SORT_COLLECTION_METHOD_NAMES = new Set(['findRecordsByFilter'])
-const SORT_FIELD_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
+const SORT_FIELD_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/
 const CLIENT_SCRIPT_FETCH_SIGNAL_RE = /\b(?:fetch|window\.fetch|globalThis\.fetch)\s*\(/
 const JAVASCRIPT_SCRIPT_TYPES = new Set([
   '',
@@ -2280,7 +2280,7 @@ function collectSortFieldCandidates(sortText) {
       sortField = sortField.slice(1)
     }
 
-    if (!sortField || sortField[0] === '@' || sortField.includes('.') || !SORT_FIELD_NAME_RE.test(sortField)) {
+    if (!sortField || sortField[0] === '@' || !SORT_FIELD_NAME_RE.test(sortField)) {
       continue
     }
 

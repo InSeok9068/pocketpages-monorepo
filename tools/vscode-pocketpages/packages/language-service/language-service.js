@@ -5580,25 +5580,31 @@ class ProjectLanguageService {
       analysisSourceFile: options.analysisSourceFile || options.sourceFile || null,
     });
 
-    if (!reference || this.projectIndex.hasField(reference.collectionName, context.value)) {
+    if (!reference || reference.confidence !== "high") {
       return null;
     }
 
-    if (reference.confidence !== "high") {
+    const field = this.projectIndex
+      .resolveFieldPath(reference.collectionName, context.value)
+      .find((entry) => !entry.exists);
+    if (!field) {
       return null;
     }
+
+    const start = analysisStart + context.start + field.start;
+    const end = analysisStart + context.start + field.end;
 
     return {
       code: "pp-schema-field",
       category: ts.DiagnosticCategory.Warning,
-      message: `Unknown field "${context.value}" for collection "${reference.collectionName}" in ${context.methodName}() filter.`,
-      start: analysisStart + context.start,
-      end: analysisStart + context.end,
+      message: `Unknown field "${field.fieldName}" for collection "${field.collectionName}" in ${context.methodName}() filter.`,
+      start,
+      end,
       fixes: createSchemaReplacementFixes(
-        context.value,
-        this.projectIndex.getFieldNames(reference.collectionName),
-        analysisStart + context.start,
-        analysisStart + context.end
+        field.fieldName,
+        this.projectIndex.getFieldNames(field.collectionName),
+        start,
+        end
       ),
     };
   }
@@ -5670,25 +5676,31 @@ class ProjectLanguageService {
       analysisSourceFile: options.analysisSourceFile || options.sourceFile || null,
     });
 
-    if (!reference || this.projectIndex.hasField(reference.collectionName, context.value)) {
+    if (!reference || reference.confidence !== "high") {
       return null;
     }
 
-    if (reference.confidence !== "high") {
+    const field = this.projectIndex
+      .resolveFieldPath(reference.collectionName, context.value)
+      .find((entry) => !entry.exists);
+    if (!field) {
       return null;
     }
+
+    const start = analysisStart + context.start + field.start;
+    const end = analysisStart + context.start + field.end;
 
     return {
       code: "pp-schema-field",
       category: ts.DiagnosticCategory.Warning,
-      message: `Unknown field "${context.value}" for collection "${reference.collectionName}" in ${context.methodName}() sort.`,
-      start: analysisStart + context.start,
-      end: analysisStart + context.end,
+      message: `Unknown field "${field.fieldName}" for collection "${field.collectionName}" in ${context.methodName}() sort.`,
+      start,
+      end,
       fixes: createSchemaReplacementFixes(
-        context.value,
-        this.projectIndex.getFieldNames(reference.collectionName),
-        analysisStart + context.start,
-        analysisStart + context.end
+        field.fieldName,
+        this.projectIndex.getFieldNames(field.collectionName),
+        start,
+        end
       ),
     };
   }

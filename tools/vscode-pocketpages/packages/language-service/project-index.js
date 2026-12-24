@@ -1578,22 +1578,50 @@ function processExplicitInferenceForOfStatement(statement, sourceFile, beforeOff
     })
   }
 
-  if (ts.isBlock(statement.statement)) {
-    processExplicitInferenceScopedBlock(
-      statement.statement,
-      sourceFile,
-      beforeOffset,
-      state,
-      loopDeclaredNames,
-      applyLoopBinding
-    )
+  enterExplicitInferenceBody(statement.statement, sourceFile, beforeOffset, state, loopDeclaredNames, applyLoopBinding)
+}
+
+/** 찾는 위치가 들어 있는 본문의 범위를 엽니다. 중괄호가 없는 한 문장도 같은 범위로 다룹니다. */
+function enterExplicitInferenceBody(body, sourceFile, beforeOffset, state, declaredNames = [], setupCallback = null) {
+  if (ts.isBlock(body)) {
+    processExplicitInferenceScopedBlock(body, sourceFile, beforeOffset, state, declaredNames, setupCallback)
     return
   }
 
-  withExplicitInferenceFrame(state, loopDeclaredNames, () => {
-    applyLoopBinding()
-    processExplicitInferenceStatement(statement.statement, sourceFile, beforeOffset, state)
-  })
+  state.frames.push(createExplicitInferenceFrame(declaredNames))
+  if (setupCallback) {
+    setupCallback()
+  }
+  processExplicitInferenceStatement(body, sourceFile, beforeOffset, state)
+}
+
+function processExplicitInferenceLoopStatement(statement, sourceFile, beforeOffset, state) {
+  if (!nodeContainsOffset(sourceFile, statement.statement, beforeOffset)) {
+    return
+  }
+
+  const initializer = statement.initializer
+  const declarationList = initializer && ts.isVariableDeclarationList(initializer) ? initializer : null
+  enterExplicitInferenceBody(
+    statement.statement,
+    sourceFile,
+    beforeOffset,
+    state,
+    declarationList ? getForOfLoopDeclaredNames(declarationList) : [],
+    () => {
+      if (declarationList && ts.isForStatement(statement)) {
+        processExplicitInferenceVariableStatement({ declarationList }, sourceFile, beforeOffset, state)
+      }
+    }
+  )
+}
+
+function processExplicitInferenceSwitchStatement(statement, sourceFile, beforeOffset, state) {
+  const clause = statement.caseBlock.clauses.find((entry) => nodeContainsOffset(sourceFile, entry, beforeOffset))
+  if (clause) {
+    state.frames.push(createExplicitInferenceFrame([]))
+    walkExplicitInferenceStatements(clause.statements, sourceFile, beforeOffset, state)
+  }
 }
 
 function processExplicitInferenceStatement(statement, sourceFile, beforeOffset, state) {
@@ -1628,6 +1656,21 @@ function processExplicitInferenceStatement(statement, sourceFile, beforeOffset, 
 
   if (ts.isForOfStatement(statement)) {
     processExplicitInferenceForOfStatement(statement, sourceFile, beforeOffset, state)
+    return
+  }
+
+  if (ts.isIterationStatement(statement, false)) {
+    processExplicitInferenceLoopStatement(statement, sourceFile, beforeOffset, state)
+    return
+  }
+
+  if (ts.isSwitchStatement(statement)) {
+    processExplicitInferenceSwitchStatement(statement, sourceFile, beforeOffset, state)
+    return
+  }
+
+  if (ts.isLabeledStatement(statement)) {
+    processExplicitInferenceStatement(statement.statement, sourceFile, beforeOffset, state)
     return
   }
 
@@ -3000,6 +3043,40 @@ class PocketPagesProjectIndex {
 
   hasField(collectionName, fieldName) {
     return this.getFieldNames(collectionName).includes(fieldName)
+  }
+
+  /**
+   * `author.email`처럼 관계를 거치는 필드 경로를 컬렉션별 필드로 나눕니다.
+   * 없는 필드나 관계가 아닌 필드를 만나면 거기까지만 돌려줍니다.
+   * @param {string} collectionName 경로가 시작하는 컬렉션 이름입니다.
+   * @param {string} fieldPath 필드 경로입니다.
+   * @returns {Array<{ collectionName: string, fieldName: string, start: number, end: number, exists: boolean }>} 경로 순서대로 나눈 필드입니다.
+   */
+  resolveFieldPath(collectionName, fieldPath) {
+    const segments = []
+    let currentName = collectionName
+    let start = 0
+
+    for (const name of String(fieldPath).split('.')) {
+      const end = start + name.length
+      const field = this.getFields(currentName).find((entry) => entry.name === name)
+      const backRelation = field ? null : /^(\w+?)_via_(\w+)$/.exec(name)
+
+      if (backRelation && this.hasField(backRelation[1], backRelation[2])) {
+        currentName = backRelation[1]
+        segments.push({ collectionName: currentName, fieldName: backRelation[2], start, end, exists: true })
+      } else {
+        segments.push({ collectionName: currentName, fieldName: name, start, end, exists: !!field })
+        currentName = field && field.type === 'relation' ? field.relationCollectionName : null
+      }
+
+      if (!currentName || !this.hasCollection(currentName)) {
+        break
+      }
+      start = end + 1
+    }
+
+    return segments
   }
 
   getFieldTypeText(collectionName, fieldName) {

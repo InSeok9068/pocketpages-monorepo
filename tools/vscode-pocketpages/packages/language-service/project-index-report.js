@@ -612,9 +612,8 @@ function buildSchemaUsage(projectIndex, codeFiles) {
     }
 
     for (const context of contexts) {
-      const location = toLocation(entry.filePath, entry.sourceText, context.start, context.end)
-
       if (context.kind === 'collection-name') {
+        const location = toLocation(entry.filePath, entry.sourceText, context.start, context.end)
         collections.push({
           sourceFilePath: entry.filePath,
           sourceRelativePath: entry.relativePath,
@@ -627,7 +626,16 @@ function buildSchemaUsage(projectIndex, codeFiles) {
       }
 
       if (context.kind === 'filter-field' || context.kind === 'sort-field') {
-        addFieldUsage(entry, context, inferCollectionArgumentReference(entry, context), context.kind)
+        const reference = inferCollectionArgumentReference(entry, context)
+        // 관계를 거치는 경로는 지나가는 컬렉션마다 필드 사용으로 남깁니다.
+        const segments = reference ? projectIndex.resolveFieldPath(reference.collectionName, context.value) : []
+        for (const { collectionName, fieldName, start, end } of segments) {
+          const fieldContext = { ...context, value: fieldName, start: context.start + start, end: context.start + end }
+          addFieldUsage(entry, fieldContext, { ...reference, collectionName }, context.kind)
+        }
+        if (!reference) {
+          addFieldUsage(entry, context, null, context.kind)
+        }
         continue
       }
 

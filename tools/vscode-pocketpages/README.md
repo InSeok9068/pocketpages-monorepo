@@ -246,7 +246,7 @@ schema 기능은 `pb_schema.json`을 기준으로 동작합니다.
 - static filter/sort string field completion
 - collection/field schema hover
 - unknown collection diagnostics
-- unknown field diagnostics
+- unknown field diagnostics (반복문 안의 레코드, `author.email`처럼 관계를 거친 filter/sort 필드 포함)
 - unknown collection/field suggested replacement quick fix
 - `$app.findRecordsByFilter()` / `$app.findFirstRecordByFilter()` 정적 filter 문자열 field diagnostics
 - `$app.findRecordsByFilter()` 정적 sort 문자열 field diagnostics
