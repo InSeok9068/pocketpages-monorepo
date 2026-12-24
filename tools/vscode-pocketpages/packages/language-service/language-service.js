@@ -5817,7 +5817,8 @@ class ProjectLanguageService {
       ];
 
       for (const diagnostic of diagnostics) {
-        if (![2304, 2552].includes(diagnostic.code)) {
+        // 18004: `{ name }` shorthand whose value is not declared.
+        if (![2304, 2552, 18004].includes(diagnostic.code)) {
           continue;
         }
 

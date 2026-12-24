@@ -15,7 +15,7 @@ function fixture(t) {
   const files = {
     [path.join(app, 'pb_schema.json')]: '[]',
     [path.join(app, 'pb_data', 'types.d.ts')]: '',
-    [path.join(app, 'pocketpages-globals.d.ts')]: 'declare function resolve(name: string): any;',
+    [path.join(app, 'pocketpages-globals.d.ts')]: 'declare function resolve(name: string): any;\ndeclare function include(name: string, locals?: object): string;',
     [typesPath]: 'declare const firstName: string;\n',
     [partialPath]: '<%= firstName %>\n<%= otherName %>\n',
   }
@@ -49,4 +49,27 @@ test('같은 크기·수정 시각으로 바뀐 ambient 타입도 include 계약
   assert.equal(after.mtimeMs, before.mtimeMs)
 
   assert.deepEqual(localNames(service, partialPath), ['firstName'])
+})
+
+test('partial이 축약형으로만 쓰는 값도 include 계약에 포함한다', (t) => {
+  const { service, partialPath } = fixture(t)
+  const pagePath = path.join(path.dirname(partialPath), '..', 'index.ejs')
+  const codes = (partialText, locals) => {
+    fs.writeFileSync(partialPath, partialText)
+    const text = `<script server>\nconst title = 'a'\nconst other = 'b'\n</script>\n<%- include('card.ejs', { ${locals} }) %>`
+    return service
+      .getDiagnostics(pagePath, text)
+      .map((entry) => entry.code)
+      .filter((code) => String(code).startsWith('pp-include-'))
+  }
+  for (const usage of ["<%- include('leaf.ejs', { title }) %>", '<% const view = { title } %><%= view.title %>']) {
+    const partialText = `<%= other %>${usage}`
+    fs.writeFileSync(path.join(path.dirname(partialPath), 'leaf.ejs'), '<%= title %>')
+    assert.deepEqual(codes(partialText, 'title, other'), [])
+    assert.deepEqual(codes(partialText, 'other'), ['pp-include-missing-local'])
+  }
+
+  const ownValue = "<%= other %><% const title = 'own' %><% const view = { title } %><%= view.title %>"
+  assert.deepEqual(codes(ownValue, 'other'), [])
+  assert.deepEqual(codes(ownValue, 'title, other'), ['pp-include-unknown-local'])
 })
