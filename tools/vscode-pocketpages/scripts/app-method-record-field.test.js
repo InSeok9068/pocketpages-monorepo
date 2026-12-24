@@ -131,3 +131,48 @@ test('앱 선언이 바뀌면 같은 서비스에서도 반영한다', (t) => {
   service.invalidateManagedFile(typesPath)
   assert.deepEqual(getTypos(script, '$app.backup()\n', service), [])
 })
+
+test('앱과 트랜잭션 앱의 const 별칭에서 메서드와 스키마를 검사한다', () => {
+  const body = `const db = value
+const store = db
+store.savee({})
+store.findRecordById('boooks', '1')
+const book = db.findRecordById('books', '1')
+book.get('titel')
+db.runInTransaction(function (tx) {
+  const writer = tx
+  writer.savee(book)
+  writer.save(book)
+})`
+  const js = typed('types.DemoApp', body)
+  for (const [file, text] of [[script, js], [page, inPage(js.replace(/module.*/, ''))], [hook, js]]) {
+    const diagnostics = sharedService.getDiagnostics(file, text)
+    const errors = diagnostics.filter((d) => ['pp-app-method', 'pp-schema-collection', 'pp-schema-field', 'pp-transaction-app'].includes(d.code))
+    assert.deepEqual(errors.map((d) => text.slice(d.start, d.end)).sort(), ['boooks', 'savee', 'savee', 'titel'], file)
+  }
+  assert.deepEqual(getTypos(script, 'const db = $app\ndb.savee()\nfunction run(db) { db.custom() }'), ['savee'])
+})
+
+test('주입된 앱과 별칭의 트랜잭션에서 바깥 앱만 경고한다', () => {
+  const js = typed('types.DemoApp', `const db = value
+db.runInTransaction(function (tx) {
+  const writer = tx
+  writer.save({})
+  value.save({})
+  db.save({})
+  function other(db) { db.save({}) }
+  function shadow({ db }) { db.save({}) }
+  for (const db of []) { db.save({}) }
+  try {} catch (db) { db.save({}) }
+  { const db = writer; db.save({}) }
+  writer.runInTransaction(inner => { tx.save({}); inner.save({}) })
+  { const tx = {}; db.save({}) }
+})`)
+  for (const [file, text] of [[script, js], [page, inPage(js.replace(/module.*/, ''))], [hook, js]]) {
+    const diagnostics = sharedService.getDiagnostics(file, text).filter((d) => d.code === 'pp-transaction-app')
+    assert.deepEqual(diagnostics.map((d) => [text.slice(d.start, d.end), d.fixes?.[0].edits[0].newText]),
+      [['value', 'tx'], ['db', 'tx'], ['tx', 'inner'], ['db', undefined]], file)
+  }
+  const other = typed('types.Settings', 'value.runInTransaction(tx => { value.save({}) })')
+  assert.ok(!sharedService.getDiagnostics(script, other).some((d) => d.code === 'pp-transaction-app'))
+})

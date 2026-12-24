@@ -312,3 +312,21 @@ test('데몬은 진단 코드가 바뀌면 스스로 종료하고 그대로면 �
   fs.appendFileSync(path.join(root, 'scripts', 'diag-pocketpages-core.js'), '\n// changed\n')
   assert.deepEqual(await closed, [0, null])
 })
+
+test('파일과 서비스 진단은 수정 후보를 표시하고 hook 트랜잭션도 검사한다', async (t) => {
+  const { page, service, schema, check, compareLocal } = createFixture(t)
+  write(schema, JSON.stringify([{ id: 'books', name: 'books', fields: [{ name: 'title', type: 'text' }] }]))
+  write(page, "<script server>\nconst book = $app.findRecordById('books', '1')\nbook.get('titel')\n</script>")
+  const hook = path.join(service, 'pb_hooks', 'job.pb.js')
+  write(hook, '/** @param {core.App} app */\nfunction run(app) { app.runInTransaction(tx => app.save({})) }')
+  for (const target of [page, service]) {
+    const output = await check(target, 1)
+    assert.match(output, /pp-schema-field.*Quick fix: Replace with "title"/)
+    if (target === service) {
+      assert.match(output, /pp-transaction-app.*Use tx\.save\(\)/)
+      assert.doesNotMatch(output, /pp-transaction-app.*Quick fix/)
+    }
+    compareLocal(target, output, 1)
+    assert.match(await check(target, 1, true), /Quick fix: Replace with "title"/)
+  }
+})

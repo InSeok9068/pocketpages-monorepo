@@ -5,7 +5,7 @@
 //
 // [apps/<service>/pb_hooks/**/* - 서버 런타임 공통]
 // 1) module.exports = { ... } 에서 축약 가능한 foo: foo 사용
-// 2) runInTransaction 콜백 안에서 바깥 $app 사용
+// 2) runInTransaction 콜백 안에서 바깥 앱 사용
 // 3) 서버 코드에서 async/await/Promise/.then() 사용
 // 4) 서버 코드에서 JSVM locale API(Intl/toLocale*) 사용
 // 5) 서버 코드에서 브라우저/Web API 전역 사용
@@ -362,7 +362,13 @@ function collectLintDependencyFiles() {
 
 function collectLintCacheFiles(serviceDir) {
   const hooksRoot = path.join(serviceDir, 'pb_hooks')
-  const candidates = [...walkFiles(hooksRoot), path.join(serviceDir, 'pb_schema.json'), path.join(serviceDir, 'package.json'), ...collectLintDependencyFiles()]
+  const candidates = [
+    ...walkFiles(hooksRoot),
+    path.join(serviceDir, 'pb_schema.json'),
+    path.join(serviceDir, 'types.d.ts'),
+    path.join(serviceDir, 'package.json'),
+    ...collectLintDependencyFiles(),
+  ]
 
   return unique(candidates.map((filePath) => path.resolve(filePath))).filter((filePath) => {
     try {
@@ -1903,7 +1909,7 @@ function lintService(context) {
   const transactionOuterAppMatches = collectTransactionOuterAppMatches(context)
   printMatches(
     context.serviceName,
-    'Invalid runInTransaction usage. Inside $app.runInTransaction(...) always use the callback txApp argument instead of the outer $app instance.',
+    'Invalid runInTransaction usage. Inside runInTransaction(...) use the callback transaction app instead of the outer app.',
     transactionOuterAppMatches
   )
 

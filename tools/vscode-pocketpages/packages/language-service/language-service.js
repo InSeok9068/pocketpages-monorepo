@@ -35,7 +35,7 @@ const {
 const { collectParamsFlowDiagnostics } = require("./flow-analysis");
 const { analyzeExtractSelection } = require("./extract-partial");
 const { changesVariableBindings, collectExportKeys, collectMemberReads, getNewNameError } = require("./rename-safety");
-const { collectAppMethodCalls, isParameterOfType, isTransactionAppParameter } = require("./pocketbase-parameter-type");
+const { collectAppMethodCalls, getConstAliasSource, isParameterOfType, isTransactionAppParameter } = require("./pocketbase-parameter-type");
 const { collectHookHandlerCaptureDiagnostics } = require("./hook-handler-scope-analysis");
 const { createCompletionFeatureHandlers } = require("./features/completion-features");
 const { createDiagnosticsFeatureHandlers } = require("./features/diagnostics-features");
@@ -329,6 +329,7 @@ function isSchemaSupportOnlyHookScriptFile(appRoot, filePath) {
 
 function isSchemaSupportOnlyDiagnosticCode(code) {
   return (
+    code === "pp-transaction-app" ||
     code === "pp-app-method" ||
     code === "pp-schema-collection" ||
     code === "pp-schema-field" ||
@@ -2456,211 +2457,118 @@ function getTransactionAppMethodNames(projectIndex) {
   return methodNames;
 }
 
-function isTransactionAppReceiverExpression(node, state) {
-  const target = skipExpressionWrappers(node);
-  if (!target || !ts.isIdentifier(target)) {
-    return false;
-  }
-
-  if (target.text === "$app") {
-    return !state.dollarAppShadowed;
-  }
-
-  return !!(state.appReceiverNames && state.appReceiverNames.has(target.text));
-}
-
-function getRunInTransactionCallbackAppName(functionNode, state) {
-  const parent = functionNode && functionNode.parent;
-  if (!parent || !ts.isCallExpression(parent) || parent.arguments[0] !== functionNode) {
-    return null;
-  }
-
-  const target = skipExpressionWrappers(parent.expression);
-  if (
-    !target ||
-    !ts.isPropertyAccessExpression(target) ||
-    target.name.text !== "runInTransaction" ||
-    !isTransactionAppReceiverExpression(target.expression, state)
-  ) {
-    return null;
-  }
-
-  const firstParameter = functionNode.parameters && functionNode.parameters[0];
-  return firstParameter && ts.isIdentifier(firstParameter.name) ? firstParameter.name.text : "";
-}
-
 function isTransactionAppMethodName(methodName, methodNames) {
   return methodNames.has(methodName) || /^find[A-Z]/.test(methodName);
 }
 
-function isDollarAppMethodCall(callExpression, methodNames, state) {
-  if (!callExpression || !ts.isCallExpression(callExpression)) {
-    return null;
-  }
-
-  const target = skipExpressionWrappers(callExpression.expression);
-  if (!target || !ts.isPropertyAccessExpression(target) || !isTransactionAppMethodName(target.name.text, methodNames)) {
-    return null;
-  }
-
-  const receiver = skipExpressionWrappers(target.expression);
-  if (!receiver || !ts.isIdentifier(receiver) || receiver.text !== "$app" || state.dollarAppShadowed) {
-    return null;
-  }
-
-  return {
-    methodName: target.name.text,
-    start: receiver.getStart(state.sourceFile),
-    end: receiver.getEnd(),
-  };
-}
-
-function collectStatementListLexicalDeclarationNames(statements) {
-  const names = [];
-  for (const statement of statements || []) {
-    names.push(...collectLexicalDeclarationNames(statement));
-  }
-  return names;
-}
-
-function applyTransactionLexicalShadowing(state, declaredNames) {
-  if (!declaredNames || !declaredNames.length) {
-    return state;
-  }
-
-  let appReceiverNames = state.appReceiverNames;
-  let dollarAppShadowed = state.dollarAppShadowed;
-  let transactionAppName = state.transactionAppName;
-
-  for (const declaredName of declaredNames) {
-    if (declaredName === "$app") {
-      dollarAppShadowed = true;
-    }
-
-    if (appReceiverNames && appReceiverNames.has(declaredName)) {
-      if (appReceiverNames === state.appReceiverNames) {
-        appReceiverNames = new Set(state.appReceiverNames);
-      }
-      appReceiverNames.delete(declaredName);
-    }
-
-    if (transactionAppName && declaredName === transactionAppName) {
-      transactionAppName = "";
-    }
-  }
-
-  if (
-    appReceiverNames === state.appReceiverNames &&
-    dollarAppShadowed === state.dollarAppShadowed &&
-    transactionAppName === state.transactionAppName
-  ) {
-    return state;
-  }
-
-  return {
-    ...state,
-    appReceiverNames,
-    dollarAppShadowed,
-    transactionAppName,
-  };
-}
-
+/** Tracks app bindings by declaration so aliases keep their identity across nested scopes. */
 function collectTransactionAppDiagnostics(projectIndex, scriptText, options = {}) {
   const sourceText = String(scriptText || "");
-  if (!sourceText || sourceText.indexOf("runInTransaction") === -1 || sourceText.indexOf("$app") === -1) {
+  if (!sourceText.includes("runInTransaction")) {
     return [];
   }
 
-  const sourceFile = options.sourceFile || createSourceFileForText("pocketpages-transaction-app.ts", sourceText);
+  const sourceFile = options.sourceFile || createSourceFileForText("pocketpages-transaction-app.js", sourceText);
   const methodNames = getTransactionAppMethodNames(projectIndex);
+  const appTypes = projectIndex.getPocketBaseTypeNames().app;
   const diagnostics = [];
 
-  const visit = (node, state) => {
+  const visit = (node, apps, transaction) => {
     if (ts.isSourceFile(node) || ts.isBlock(node)) {
-      const scopedState = applyTransactionLexicalShadowing(
-        state,
-        collectStatementListLexicalDeclarationNames(node.statements)
-      );
-      for (const statement of node.statements || []) {
-        visit(statement, scopedState);
+      const scoped = new Map(apps);
+      for (const statement of node.statements) {
+        for (const name of collectLexicalDeclarationNames(statement)) {
+          scoped.delete(name);
+        }
+      }
+      for (const statement of node.statements) {
+        visit(statement, scoped, transaction);
       }
       return;
     }
 
     if (ts.isFunctionLike(node)) {
-      const parameterNames = getFunctionParameterNames(node);
-      const callbackAppName = getRunInTransactionCallbackAppName(node, state);
-      const appReceiverNames = new Set(state.appReceiverNames);
-      for (const parameterName of parameterNames) {
-        appReceiverNames.delete(parameterName);
+      const scoped = new Map(apps);
+      if (node.name && ts.isIdentifier(node.name) && ts.isFunctionExpression(node)) {
+        scoped.delete(node.name.text);
       }
-
-      let inTransaction = state.inTransaction;
-      let transactionAppName = state.transactionAppName;
-      if (callbackAppName !== null) {
-        inTransaction = true;
-        if (callbackAppName) {
-          transactionAppName = callbackAppName;
-          appReceiverNames.add(callbackAppName);
+      for (const parameter of node.parameters) {
+        for (const name of collectBindingIdentifierNames(parameter.name)) {
+          scoped.delete(name);
         }
-      } else if (transactionAppName && parameterNames.includes(transactionAppName)) {
-        transactionAppName = "";
+        if (isParameterOfType(parameter, appTypes)) {
+          scoped.set(parameter.name.text, parameter);
+        }
       }
 
-      const nextState = {
-        ...state,
-        appReceiverNames,
-        dollarAppShadowed: state.dollarAppShadowed || parameterNames.includes("$app"),
-        inTransaction,
-        transactionAppName,
-      };
-      ts.forEachChild(node, (child) => visit(child, nextState));
+      const call = node.parent;
+      if (ts.isCallExpression(call) && call.arguments[0] === node) {
+        const target = skipExpressionWrappers(call.expression);
+        if (ts.isPropertyAccessExpression(target) && target.name.text === "runInTransaction") {
+          const receiver = skipExpressionWrappers(target.expression);
+          if (ts.isIdentifier(receiver) && apps.has(receiver.text)) {
+            const parameter = node.parameters[0];
+            const name = parameter && ts.isIdentifier(parameter.name) ? parameter.name.text : "";
+            const outer = new Set(transaction ? transaction.outer : ["$app"]);
+            outer.add(apps.get(receiver.text));
+            transaction = { name, parameter, outer };
+            if (name) {
+              scoped.set(name, parameter);
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, (child) => visit(child, scoped, transaction));
       return;
     }
 
-    if (state.inTransaction) {
-      const methodCall = isDollarAppMethodCall(node, methodNames, state);
-      if (methodCall) {
-        const transactionAppName = state.transactionAppName || "";
-        const fixes = transactionAppName
-          ? [
-              {
-                title: `Replace $app with ${transactionAppName}`,
-                edits: [
-                  {
-                    start: methodCall.start,
-                    end: methodCall.end,
-                    newText: transactionAppName,
-                  },
-                ],
-              },
-            ]
-          : undefined;
-
-        diagnostics.push({
-          code: "pp-transaction-app",
-          category: ts.DiagnosticCategory.Warning,
-          message: transactionAppName
-            ? `Use ${transactionAppName}.${methodCall.methodName}() inside runInTransaction() instead of $app.${methodCall.methodName}().`
-            : `Use the transaction app parameter inside runInTransaction() instead of $app.${methodCall.methodName}().`,
-          start: methodCall.start,
-          end: methodCall.end,
-          fixes,
-        });
+    if (ts.isCatchClause(node) || ts.isForOfStatement(node) || ts.isForInStatement(node) || ts.isForStatement(node)) {
+      const declarations = ts.isCatchClause(node)
+        ? (node.variableDeclaration ? [node.variableDeclaration] : [])
+        : (node.initializer && ts.isVariableDeclarationList(node.initializer) ? node.initializer.declarations : []);
+      apps = new Map(apps);
+      for (const declaration of declarations) {
+        for (const name of collectBindingIdentifierNames(declaration.name)) {
+          apps.delete(name);
+        }
       }
     }
 
-    ts.forEachChild(node, (child) => visit(child, state));
+    const source = getConstAliasSource(node);
+    if (source && apps.has(source.text)) {
+      apps.set(node.name.text, apps.get(source.text));
+    }
+
+    if (transaction && ts.isCallExpression(node)) {
+      const target = skipExpressionWrappers(node.expression);
+      if (ts.isPropertyAccessExpression(target) && isTransactionAppMethodName(target.name.text, methodNames)) {
+        const receiver = skipExpressionWrappers(target.expression);
+        if (ts.isIdentifier(receiver) && transaction.outer.has(apps.get(receiver.text))) {
+          const { name, parameter } = transaction;
+          const canFix = name && apps.get(name) === parameter;
+          const method = target.name.text;
+          const start = receiver.getStart(sourceFile);
+          const end = receiver.end;
+          diagnostics.push({
+            code: "pp-transaction-app",
+            category: ts.DiagnosticCategory.Warning,
+            message: canFix
+              ? `Use ${name}.${method}() inside runInTransaction() instead of ${receiver.text}.${method}().`
+              : `Use the transaction app parameter inside runInTransaction() instead of ${receiver.text}.${method}().`,
+            start,
+            end,
+            fixes: canFix
+              ? [{ title: `Replace ${receiver.text} with ${name}`, edits: [{ start, end, newText: name }] }]
+              : undefined,
+          });
+        }
+      }
+    }
+
+    ts.forEachChild(node, (child) => visit(child, apps, transaction));
   };
 
-  visit(sourceFile, {
-    appReceiverNames: new Set(),
-    dollarAppShadowed: false,
-    inTransaction: false,
-    sourceFile,
-    transactionAppName: "",
-  });
-
+  visit(sourceFile, new Map([["$app", "$app"]]), null);
   return diagnostics;
 }
 
@@ -5460,6 +5368,7 @@ class ProjectLanguageService {
 
   isAppParameterAtOffset(filePath, documentText, offset) {
     const appTypeNames = this.projectIndex.getPocketBaseTypeNames().app;
+    const seen = new Set();
     const isAppReceiver = (receiver) => {
       if (!receiver) {
         return false;
@@ -5469,7 +5378,13 @@ class ProjectLanguageService {
         return true;
       }
       if (!parameter) {
-        return false;
+        const declaration = checker.getSymbolAtLocation(target)?.valueDeclaration;
+        const source = declaration && getConstAliasSource(declaration);
+        if (!source || seen.has(declaration)) {
+          return false;
+        }
+        seen.add(declaration);
+        return isAppReceiver(this.getReceiverParameter(checker, source));
       }
       return (
         isParameterOfType(parameter, appTypeNames) ||

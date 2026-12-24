@@ -6,7 +6,7 @@ const os = require('os')
 const path = require('path')
 const ts = require('typescript')
 const { buildTemplateVirtualText } = require('../language-core/ejs-template')
-const { collectPocketBaseTypeNames, isParameterOfType } = require('./pocketbase-parameter-type')
+const { collectPocketBaseTypeNames, getConstAliasSource, isParameterOfType } = require('./pocketbase-parameter-type')
 const {
   getStatEpochCachedValue,
   statFileExists,
@@ -1462,6 +1462,9 @@ function processExplicitInferenceVariableStatement(statement, sourceFile, before
       continue
     }
 
+    if (getConstAliasSource(declaration) && isExplicitInferenceAppReceiverExpression(initializer, state)) {
+      addExplicitInferenceAppReceiverName(state, variableName)
+    }
     applyExplicitInferenceAssignment(state, variableName, initializer, { isConst })
   }
 }

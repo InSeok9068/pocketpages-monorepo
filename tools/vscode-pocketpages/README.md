@@ -103,7 +103,7 @@ PocketPages 확장은 TypeScript가 모르는 문맥을 TypeScript가 이해할 
 
 함수 인자로 받은 앱도 JSDoc 타입이 `PocketBase`, `core.App`이거나 `types.d.ts`에서 이를 가리키는 별칭이면 `$app`처럼 컬렉션과 필드를 검사합니다. 인자로 받은 `core.Record`는 어느 컬렉션인지 알 수 없으므로, 앱의 어떤 컬렉션에도 없는 필드 이름만 경고합니다. `types.d.ts`에서 `Record`로 끝나고 `get(name: string)`이 있는 interface도 레코드로 봅니다.
 
-`$app`과 앱 인자, 트랜잭션 앱에서 호출한 메서드 이름은 `pb_data/types.d.ts`의 선언과 비교합니다.
+`$app`과 앱 인자, 트랜잭션 앱에서 호출한 메서드 이름은 `pb_data/types.d.ts`의 선언과 비교합니다. `const db = app`처럼 식별자를 직접 대입한 별칭도 메서드·컬렉션·필드 검사에 사용합니다. 재대입 가능한 변수와 객체 속성은 별칭으로 추적하지 않습니다.
 
 TypeScript가 알 수 없는 PocketPages 도메인 문자열은 custom feature가 처리합니다.
 
@@ -156,7 +156,7 @@ EJS block 끝 위치는 사용자가 커서를 자주 멈추는 위치이므로 
 
 ### Schema-Only Hook Script
 
-`pb_hooks/pages` 밖의 hook script는 PocketPages page model로 보지 않습니다. 대신 PocketBase schema 보조 기능만 제공합니다.
+`pb_hooks/pages` 밖의 hook script는 PocketPages page model로 보지 않습니다. PocketBase 스키마, 트랜잭션, JSVM 진단을 제공합니다.
 
 지원하는 기능:
 
@@ -300,7 +300,7 @@ PocketPages 전용 diagnostics는 `pp-*` 코드로 표시됩니다.
 | `pp-schema-field`                 | unknown PocketBase field, 지원되는 정적 filter/sort field operand 포함 |
 | `pp-schema-filter-param`          | 정적 filter placeholder와 inline params object 불일치                  |
 | `pp-redirect-missing-return`      | `redirect()` 이후 `return` 누락                                        |
-| `pp-transaction-app`              | `runInTransaction()` 내부에서 transaction app 대신 `$app` DB 호출 사용 |
+| `pp-transaction-app`              | `runInTransaction()` 내부에서 트랜잭션 앱 대신 바깥 앱이나 그 별칭으로 DB 호출 |
 | `pp-jsvm-async-flow`              | JSVM 서버 코드에서 `async`, `await`, `Promise`, `.then()` 사용         |
 | `pp-jsvm-esm-syntax`              | CommonJS 전용 JSVM 서버 코드에서 ESM `import` / `export` 문법 사용     |
 | `pp-jsvm-handler-capture`         | 격리 실행되는 PocketBase handler에서 handler 밖의 변수나 함수 캡처     |
@@ -445,7 +445,9 @@ Extract Partial은 태그나 블록 중간을 선택했을 때, 선택 안에서
 
 ## CLI 진단
 
-`./task.sh diag [서비스 또는 파일]`는 저장된 파일을 검사합니다. 서비스 단위 검사와 데몬 감시에는 `pb_hooks/pages` 밖의 JS/CJS/MJS Hook도 포함하며, 이 파일에는 스키마와 JSVM 진단만 적용합니다. 일괄 검사에서는 assets, vendor, node_modules, minified 스크립트를 제외합니다. 서비스 경로가 잘못되었거나 검사 대상이 없으면 실패합니다.
+`./task.sh diag [서비스 또는 파일]`는 저장된 파일을 검사합니다. 서비스 단위 검사와 데몬 감시에는 `pb_hooks/pages` 밖의 JS/CJS/MJS Hook도 포함하며, 이 파일에는 스키마, 트랜잭션, JSVM 진단을 적용합니다. 일괄 검사에서는 assets, vendor, node_modules, minified 스크립트를 제외합니다. 서비스 경로가 잘못되었거나 검사 대상이 없으면 실패합니다.
+
+진단에 Quick Fix가 있으면 수정 후보를 최대 3개까지 같은 줄에 표시합니다. 메시지에 이미 제안이 있는 경우에는 반복하지 않습니다. 파일은 자동으로 수정하지 않습니다.
 
 데몬은 진단 결과를 서비스별로 재사용하며, 바뀐 서비스만 다시 검사합니다. 재사용한 결과에는 `(cached)`가 표시되고, 마지막 `Total time`이 이번 실행에 실제로 걸린 시간입니다. 진단 코드가 바뀌면 이전 데몬은 30초 안에 스스로 종료합니다.
 
@@ -553,7 +555,7 @@ npm run install:vscode-pocketpages
 중요한 제약:
 
 - app root를 찾지 못하는 파일은 PocketPages 관리 대상이 아닙니다.
-- schema-only hook script의 언어 기능은 schema 중심으로 제한되며 JSVM runtime diagnostics는 함께 제공됩니다.
+- schema-only hook script의 언어 기능은 schema 중심으로 제한되며 트랜잭션과 JSVM runtime diagnostics도 함께 제공됩니다.
 - JS/CJS/MJS 문서의 일반 hover는 기본 JS/TS 경험에 맡기고, 확장은 PocketPages path hover를 추가합니다.
 - route completion은 static `.ejs` route 중심입니다.
 - route navigation은 `.ejs`, `.js`, `.cjs`, `.mjs` target을 더 넓게 해석합니다.

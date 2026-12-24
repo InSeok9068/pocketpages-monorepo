@@ -359,6 +359,17 @@ function formatProfileBreakdown(profile) {
     .join(', ')
 }
 
+/** 이미 메시지에 나온 수정안은 반복하지 않는다. */
+function formatDiagnosticMessage(diagnostic) {
+  const message = String(diagnostic.message || '')
+  if (!diagnostic.fixes?.length || diagnostic.code === 'pp-transaction-app' || message.includes('Did you mean')) {
+    return message
+  }
+
+  const titles = [...new Set(diagnostic.fixes.map((fix) => fix.title).filter(Boolean))]
+  return titles.length ? `${message} Quick fix: ${titles.slice(0, 3).join(' | ')}` : message
+}
+
 function runFileDiagnostics(filePath, manager, options = {}) {
   const extension = path.extname(filePath).toLowerCase()
   if (!DIAGNOSTIC_EXTENSIONS.has(extension)) {
@@ -386,7 +397,7 @@ function runFileDiagnostics(filePath, manager, options = {}) {
       column: position.column,
       code: diagnostic.code,
       category: diagnostic.category,
-      message: String(diagnostic.message || ''),
+      message: formatDiagnosticMessage(diagnostic),
     }
   })
 

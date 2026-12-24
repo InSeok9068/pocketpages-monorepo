@@ -116,11 +116,24 @@ function isTransactionAppParameter(parameter) {
   );
 }
 
+/** Returns the source identifier of a simple const alias. */
+function getConstAliasSource(node) {
+  if (!ts.isVariableDeclaration(node) || !ts.isVariableDeclarationList(node.parent) ||
+      !(node.parent.flags & ts.NodeFlags.Const) || !ts.isIdentifier(node.name)) {
+    return null;
+  }
+  return node.initializer && ts.isIdentifier(node.initializer) ? node.initializer : null;
+}
+
 /** Collects method calls on names that may hold the PocketBase app. The caller confirms the receiver. */
 function collectAppMethodCalls(sourceFile, appTypeNames) {
   const receiverNames = new Set(["$app"]);
   const calls = [];
   const visit = (node) => {
+    const source = getConstAliasSource(node);
+    if (source && receiverNames.has(source.text)) {
+      receiverNames.add(node.name.text);
+    }
     if (
       ts.isParameter(node) &&
       ts.isIdentifier(node.name) &&
@@ -154,6 +167,7 @@ function collectAppMethodCalls(sourceFile, appTypeNames) {
 
 module.exports = {
   collectAppMethodCalls,
+  getConstAliasSource,
   collectPocketBaseTypeNames,
   isParameterOfType,
   isTransactionAppParameter,

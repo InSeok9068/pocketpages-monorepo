@@ -256,3 +256,20 @@ process.on('exit', () => console.log('schema reads: ' + count))
   }
   assert.equal(countReads(20), countReads(1))
 })
+
+test('타입 별칭으로 주입한 앱의 트랜잭션에서 바깥 앱 사용을 찾는다', (t) => {
+  const { findings } = lintFixture(t, {
+    'types.d.ts': 'declare namespace types { type DemoApp = core.App }',
+    'pb_hooks/pages/_private/store.js': [
+      '/** @param {types.DemoApp} app */',
+      'function run(app) {',
+      '  const db = app',
+      '  db.runInTransaction(tx => {',
+      '    app.save({})',
+      '    tx.save({})',
+      '  })',
+      '}',
+    ].join('\n'),
+  })
+  assert.deepEqual(locations(findings, 'Invalid runInTransaction usage'), ['_private/store.js:5'])
+})
