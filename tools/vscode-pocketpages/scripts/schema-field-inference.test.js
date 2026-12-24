@@ -49,6 +49,9 @@ test('반복문과 switch 안에서도 레코드의 필드 오타를 찾는다',
     `const list = ${books}\nfor (const item of list) if (item.get('titel')) dbg(1)`,
     `const list = ${books}\nfor (let i = 0; i < list.length; i += 1) { const item = list[i]; item.get('titel') }`,
     `const list = ${books}\nfor (let i = 0, item = list[0]; i < 1; i += 1) item.get('titel')`,
+    `const list = ${books}\nfor (let item = list[0]; item.get('titel');) break`,
+    `const list = ${books}\nfor (let item = list[0]; ; item.get('titel')) break`,
+    `const list = ${books}\nfor (let item = list[0], title = item.get('titel'); ;) break`,
     `while (true) { const item = $app.findRecordById('books', '1'); item.get('titel') }`,
     `do { const item = $app.findRecordById('books', '1'); item.get('titel') } while (false)`,
     `switch (1) { case 1: { const item = $app.findRecordById('books', '1'); item.get('titel') } }`,
@@ -64,6 +67,7 @@ test('반복 변수가 바깥의 같은 이름과 섞이지 않는다', () => {
     `const item = $app.findRecordById('users', '1')\nfor (const item of ${books}) item.get('title')\nitem.get('email')`,
     `const item = $app.findRecordById('users', '1')\nfor (const item of [1]) item.get('title')`,
     `const item = $app.findRecordById('users', '1')\nfor (const item in {}) item.get('title')`,
+    `const item = $app.findRecordById('users', '1')\nconst list = ${books}\nfor (let item = list[0]; item.get('title'); item.get('title')) break\nitem.get('email')`,
     `let item = null\nswitch (1) { case 1: item = $app.findRecordById('books', '1'); break; case 2: item.get('email') }`,
   ]) {
     assert.deepEqual(getTypos(server(body)), [], body)

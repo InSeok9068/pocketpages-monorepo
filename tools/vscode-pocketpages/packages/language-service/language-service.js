@@ -901,6 +901,8 @@ function normalizePartialRequestPath(value) {
     !requestPath ||
     requestPath.startsWith("/") ||
     path.isAbsolute(requestPath) ||
+    // Quotes would break the generated include(), and the rest is not allowed in Windows file names.
+    /['"`<>:|?*\x00-\x1f]/.test(requestPath) ||
     requestPath.split("/").some((segment) => !segment || segment === "." || segment === "..")
   ) {
     return null;
@@ -7626,6 +7628,10 @@ class ProjectLanguageService {
 
   /** Explains why callers of a module member can't all be found, or returns null. */
   getUntrackedModuleUseMessage(targetModuleFilePath, memberName, edits, overrides = {}, options = {}) {
+    if (collectExportKeys(this.readRenameText(targetModuleFilePath, overrides), memberName).hasUnknownUse) {
+      return `${path.basename(targetModuleFilePath)} may read "${memberName}" through \`this\` or an alias of its exports. Renaming could miss it.`;
+    }
+
     const moduleName = path.basename(targetModuleFilePath, path.extname(targetModuleFilePath));
     // `resolve('name')` spells the file name, except for index files and escaped strings.
     const mayLoadModule = (text) => moduleName === "index" || text.includes(moduleName) || text.includes("\\");

@@ -135,6 +135,10 @@ test('옮기면 동작이 달라지는 선택은 추출을 거부한다', (t) =>
     assert.equal(result.ok, false, marked)
     assert.match(result.message, message, marked)
   }
+  for (const name of ["it's", 'a"b', 'a`b', 'a>b', '../card']) {
+    assert.match(extract(t, '«a»', name).message, /relative EJS partial name/, name)
+  }
+  assert.equal(extract(t, '«a»', 'cards/책 카드').requestPath, 'cards/책 카드.ejs')
   const shadowed = extract(t, '«a»', 'card', { 'pages/_private/card.ejs': 'root' })
   assert.match(shadowed.message, /already has a partial/)
 })

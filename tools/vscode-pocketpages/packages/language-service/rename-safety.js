@@ -34,6 +34,14 @@ function isAssignment(node) {
   return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken;
 }
 
+function getUnwrappedParent(node) {
+  let child = node;
+  while (skipExpressionWrappers(child.parent) !== child.parent) {
+    child = child.parent;
+  }
+  return { child, parent: child.parent };
+}
+
 /** Returns the name node read by `target.name` or `target["name"]`. */
 function getAccessNameNode(node) {
   if (ts.isPropertyAccessExpression(node)) {
@@ -47,11 +55,14 @@ function getAccessNameNode(node) {
 /**
  * Finds every place in a CommonJS module that spells an exported key.
  * localStart is the position of a same-named local value that is renamed together with the key.
+ * hasUnknownUse tells that the module reads the key from itself in a way that can't be traced.
  */
 function collectExportKeys(sourceText, memberName) {
   const sourceFile = ts.createSourceFile("module.js", sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const ranges = [];
   let localStart = null;
+  let hasUnknownUse = false;
+  let isSelfPassed = false;
 
   const isExportsObject = (node) => {
     const target = skipExpressionWrappers(node);
@@ -62,6 +73,44 @@ function collectExportKeys(sourceText, memberName) {
         target.expression.text === "module" &&
         target.name.text === "exports")
     );
+  };
+  /** Tells what `this` refers to: the exported object, another object, or something unknown. */
+  const getThisOwner = (node) => {
+    let owner = node.parent;
+    while (!ts.isSourceFile(owner) && !ts.isClassLike(owner) && (!ts.isFunctionLike(owner) || ts.isArrowFunction(owner))) {
+      owner = owner.parent;
+    }
+    if (ts.isClassLike(owner) || ts.isClassLike(owner.parent || owner)) {
+      return "other";
+    }
+    let holder = owner.parent;
+    if (ts.isFunctionExpression(owner)) {
+      const { child, parent } = getUnwrappedParent(owner);
+      if (isAssignment(parent) && parent.right === child) {
+        const target = skipExpressionWrappers(parent.left);
+        return getAccessNameNode(target) && isExportsObject(target.expression) ? "exports" : "unknown";
+      }
+      holder = ts.isPropertyAssignment(parent) ? parent.parent : null;
+    }
+    if (!holder || !ts.isObjectLiteralExpression(holder)) {
+      return "unknown";
+    }
+    const { child, parent } = getUnwrappedParent(holder);
+    return isAssignment(parent) && parent.right === child && isExportsObject(parent.left) ? "exports" : "other";
+  };
+  /** Checks a use of the exported object that isn't a plain `object.name` access. */
+  const checkSelfUse = (node, isUnknownObject) => {
+    const { child, parent } = getUnwrappedParent(node);
+    if ((ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) && parent.expression === child) {
+      const name = getAccessNameNode(parent);
+      if (isUnknownObject ? name && getNameText(name) === memberName : !name) {
+        hasUnknownUse = true;
+      }
+      return;
+    }
+    if (!isAssignment(parent) || parent.left !== child) {
+      isSelfPassed = true;
+    }
   };
   const rememberLocal = (value) => {
     const target = skipExpressionWrappers(value);
@@ -86,8 +135,21 @@ function collectExportKeys(sourceText, memberName) {
       }
     }
 
+    if (node.kind === ts.SyntaxKind.ThisKeyword) {
+      const owner = getThisOwner(node);
+      if (owner !== "other") {
+        checkSelfUse(node, owner === "unknown");
+      }
+    } else if (isExportsObject(node) && node.parent.name !== node && !ts.isParenthesizedExpression(node)) {
+      checkSelfUse(node, false);
+    }
+
     const accessName = getAccessNameNode(node);
-    if (accessName && getNameText(accessName) === memberName && isExportsObject(node.expression)) {
+    const target = accessName && skipExpressionWrappers(node.expression);
+    const isSelfAccess =
+      target &&
+      (isExportsObject(target) || (target.kind === ts.SyntaxKind.ThisKeyword && getThisOwner(target) === "exports"));
+    if (isSelfAccess && getNameText(accessName) === memberName) {
       ranges.push(getNameRange(accessName, sourceFile));
       if (isAssignment(node.parent) && node.parent.left === node) {
         rememberLocal(node.parent.right);
@@ -96,7 +158,11 @@ function collectExportKeys(sourceText, memberName) {
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
-  return { ranges, localStart };
+  if (isSelfPassed) {
+    const known = new Set(ranges.map((range) => range.start));
+    hasUnknownUse = hasUnknownUse || collectMemberReads(sourceText, memberName).some((range) => !known.has(range.start));
+  }
+  return { ranges, localStart, hasUnknownUse };
 }
 
 function isAssignmentPattern(objectLiteral) {

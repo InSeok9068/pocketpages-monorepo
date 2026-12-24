@@ -1596,24 +1596,26 @@ function enterExplicitInferenceBody(body, sourceFile, beforeOffset, state, decla
 }
 
 function processExplicitInferenceLoopStatement(statement, sourceFile, beforeOffset, state) {
-  if (!nodeContainsOffset(sourceFile, statement.statement, beforeOffset)) {
+  const initializer = statement.initializer
+  const declarationList = initializer && ts.isVariableDeclarationList(initializer) ? initializer : null
+  const declaredNames = declarationList ? getForOfLoopDeclaredNames(declarationList) : []
+  const declareLoopVariables = () => {
+    if (declarationList && ts.isForStatement(statement)) {
+      processExplicitInferenceVariableStatement({ declarationList }, sourceFile, beforeOffset, state)
+    }
+  }
+
+  if (nodeContainsOffset(sourceFile, statement.statement, beforeOffset)) {
+    enterExplicitInferenceBody(statement.statement, sourceFile, beforeOffset, state, declaredNames, declareLoopVariables)
     return
   }
 
-  const initializer = statement.initializer
-  const declarationList = initializer && ts.isVariableDeclarationList(initializer) ? initializer : null
-  enterExplicitInferenceBody(
-    statement.statement,
-    sourceFile,
-    beforeOffset,
-    state,
-    declarationList ? getForOfLoopDeclaredNames(declarationList) : [],
-    () => {
-      if (declarationList && ts.isForStatement(statement)) {
-        processExplicitInferenceVariableStatement({ declarationList }, sourceFile, beforeOffset, state)
-      }
-    }
-  )
+  // 초기식·조건식·증감식에서도 반복문이 선언한 변수를 씁니다.
+  const loopParts = [initializer, statement.condition, statement.incrementor]
+  if (loopParts.some((part) => nodeContainsOffset(sourceFile, part, beforeOffset))) {
+    state.frames.push(createExplicitInferenceFrame(declaredNames))
+    declareLoopVariables()
+  }
 }
 
 function processExplicitInferenceSwitchStatement(statement, sourceFile, beforeOffset, state) {

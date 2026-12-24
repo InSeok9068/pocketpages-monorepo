@@ -2605,6 +2605,15 @@ function collectResolveRequestPaths(scriptText, options = {}) {
   return requestPaths
 }
 
+function isIdentifierAssignment(node) {
+  return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)
+}
+
+function isEmptyValue(node) {
+  const value = node && skipParenthesizedExpression(node)
+  return !value || value.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(value) && value.text === 'undefined')
+}
+
 /**
  * resolve와 require에서 가져온 멤버의 선언과 사용 위치를 수집한다.
  * 모듈 객체가 별칭·인자처럼 추적할 수 없는 곳에 쓰이면 options.onModuleEscape로 알린다.
@@ -2613,6 +2622,10 @@ function collectModuleMemberContexts(scriptText, options = {}) {
   const sourceFile = options.sourceFile || ts.createSourceFile('pocketpages-module-member.ts', scriptText, ts.ScriptTarget.Latest, true)
   const contexts = []
   const scopes = new Map()
+  const variables = new Map()
+  const assignments = []
+  // `({ resolve }) =>`처럼 context에서 꺼낸 resolve가 선언된 범위입니다.
+  const contextResolveBindings = new Set()
 
   const reportEscape = (binding, isDynamicAccess = false) => {
     if (options.onModuleEscape) {
@@ -2620,9 +2633,19 @@ function collectModuleMemberContexts(scriptText, options = {}) {
     }
   }
 
+  // 다른 함수일 수 있는 지역 변수 resolve를 부르는지 확인합니다.
+  const isShadowedResolveCall = (node, scope) => {
+    const callee = skipParenthesizedExpression(skipParenthesizedExpression(node).expression)
+    const bindings = getModuleBindings(scope, 'resolve')
+    return ts.isIdentifier(callee) && bindings.has('resolve') && !contextResolveBindings.has(bindings)
+  }
+
   const readModule = (node, scope) => {
     const modulePath = readResolveRequestPath(node)
     if (modulePath) {
+      if (isShadowedResolveCall(node, scope)) {
+        return null
+      }
       return { kind: 'resolved-module-member', modulePath }
     }
     const request = getStaticRequireCallContext(skipParenthesizedExpression(node), sourceFile)
@@ -2645,11 +2668,22 @@ function collectModuleMemberContexts(scriptText, options = {}) {
     })
   }
 
+  const rememberVariable = (bindings, name, block, isEmpty) => {
+    if (!variables.has(bindings)) {
+      variables.set(bindings, new Map())
+    }
+    variables.get(bindings).set(name, { block, isEmpty })
+  }
+
   const declareVariable = (node, scope) => {
     const bindings = isFunctionScopedVariableDeclaration(node) ? scope.functionBindings : scope.bindings
     const moduleBinding = readModule(node.initializer, scope)
     if (ts.isIdentifier(node.name)) {
       bindings.set(node.name.text, moduleBinding)
+      rememberVariable(bindings, node.name.text, node.parent.parent.parent, isEmptyValue(node.initializer))
+      if (node.name.text === 'resolve' && node.initializer && isCalleeNamed(node.initializer, 'resolve')) {
+        contextResolveBindings.add(bindings)
+      }
       return
     }
 
@@ -2700,22 +2734,82 @@ function collectModuleMemberContexts(scriptText, options = {}) {
     } else if (ts.isParameter(node)) {
       for (const name of collectBindingIdentifierNames(node.name)) {
         scope.bindings.set(name, null)
+        rememberVariable(scope.bindings, name, node.parent.body, false)
       }
     } else if (ts.isVariableDeclaration(node)) {
       declareVariable(node, scope)
+    } else if (isIdentifierAssignment(node)) {
+      assignments.push({ node, scope })
+    }
+    if (
+      ts.isBindingElement(node) && ts.isIdentifier(node.name) && node.name.text === 'resolve' &&
+      ts.isObjectBindingPattern(node.parent) && getPropertyNameText(node.propertyName || node.name) === 'resolve'
+    ) {
+      contextResolveBindings.add(getModuleBindings(scope, 'resolve'))
     }
     ts.forEachChild(node, (child) => indexBindings(child, scope))
   }
 
+  // 조건문이나 다른 함수에서 다시 대입되는 변수는 코드 순서만으로 값을 알 수 없습니다.
+  // 모듈 하나와 빈 값만 들어가면 그 모듈로 보고, 다른 값이 섞이면 추적하지 않습니다.
+  const fixReassignedVariables = () => {
+    const reassigned = new Map()
+    for (const { node, scope } of assignments) {
+      const name = node.left.text
+      const bindings = getModuleBindings(scope, name)
+      const variable = variables.has(bindings) && variables.get(bindings).get(name)
+      if (!variable) {
+        continue
+      }
+      if (!reassigned.has(variable)) {
+        reassigned.set(variable, { ...variable, bindings, name, isOrdered: true, values: [] })
+        reassigned.get(variable).values.push({ module: bindings.get(name), isEmpty: variable.isEmpty })
+      }
+      const entry = reassigned.get(variable)
+      entry.values.push({ module: readModule(node.right, scope), isEmpty: isEmptyValue(node.right) })
+      entry.isOrdered = entry.isOrdered && ts.isExpressionStatement(node.parent) && node.parent.parent === variable.block
+    }
+
+    const tracked = [...reassigned.values()].filter((entry) => entry.values.some((value) => value.module))
+    if (!tracked.length) {
+      return new Set()
+    }
+    const findOuterUses = (node, scope) => {
+      scope = scopes.get(node) || scope
+      if (ts.isIdentifier(node)) {
+        for (const entry of tracked) {
+          if (entry.name === node.text && getModuleBindings(scope, node.text) === entry.bindings) {
+            entry.functionBindings = entry.functionBindings || scope.functionBindings
+            entry.isOrdered = entry.isOrdered && entry.functionBindings === scope.functionBindings
+          }
+        }
+      }
+      ts.forEachChild(node, (child) => findOuterUses(child, scope))
+    }
+    findOuterUses(sourceFile, null)
+
+    const fixed = new Set()
+    for (const entry of tracked.filter((item) => !item.isOrdered)) {
+      const modules = entry.values.map((value) => value.module).filter(Boolean)
+      const isSingle = new Set(modules.map((item) => `${item.kind}:${item.rootKind || ''}:${item.modulePath}`)).size === 1
+      const isKnown = isSingle && entry.values.every((value) => value.module || value.isEmpty)
+      entry.bindings.set(entry.name, isKnown ? modules[0] : null)
+      fixed.add(variables.get(entry.bindings).get(entry.name))
+      if (!isKnown) {
+        modules.forEach((item) => reportEscape(item))
+      }
+    }
+    return fixed
+  }
+
   const visit = (node, scope) => {
     scope = scopes.get(node) || scope
-    if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      ts.isIdentifier(node.left)
-    ) {
+    if (isIdentifierAssignment(node)) {
       visit(node.right, scope)
-      getModuleBindings(scope, node.left.text).set(node.left.text, readModule(node.right, scope))
+      const bindings = getModuleBindings(scope, node.left.text)
+      if (!fixedVariables.has(variables.get(bindings)?.get(node.left.text))) {
+        bindings.set(node.left.text, readModule(node.right, scope))
+      }
       return
     }
 
@@ -2727,6 +2821,11 @@ function collectModuleMemberContexts(scriptText, options = {}) {
         addContext(node.name, { ...moduleBinding, memberName: node.name.text, canRenameModuleMember: true }, 'property')
         return
       }
+    }
+
+    const shadowedPath = options.onModuleEscape && ts.isCallExpression(node) && readResolveRequestPath(node)
+    if (shadowedPath && isShadowedResolveCall(node, scope)) {
+      reportEscape({ kind: 'resolved-module-member', modulePath: shadowedPath })
     }
 
     if (options.onModuleEscape && ts.isCallExpression(node) && !isTrackedModuleUse(node)) {
@@ -2751,6 +2850,7 @@ function collectModuleMemberContexts(scriptText, options = {}) {
   }
 
   indexBindings(sourceFile, null)
+  const fixedVariables = fixReassignedVariables()
   visit(sourceFile, null)
   return contexts
 }

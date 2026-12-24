@@ -156,6 +156,75 @@ test('모듈을 간접적으로 써서 일부만 바뀔 수 있으면 거부한�
   assert.equal(rename(t, { [lib]: source, [page]: safe }, lib, source.indexOf('load'), 'fetchData')[page], safe.replace('.load', '.fetchData'))
 })
 
+test('모듈이 this로 자기 함수를 부르면 함께 바꾸고, 확실하지 않으면 거부한다', (t) => {
+  const caller = server("return resolve('lib').run()")
+  for (const text of [
+    'module.exports = {\n  load() { return 42 },\n  run() { return this.load() },\n}',
+    'module.exports = {\n  load: function () { return 42 },\n  run: function () { return [1].map(() => this.load())[0] },\n}',
+    "exports.load = function () { return 42 }\nexports.run = function () { return this['load']() }",
+  ]) {
+    const files = { [lib]: text, [page]: caller }
+    // 정의와 this로 읽는 곳 어디에서 시작해도 결과가 같다.
+    for (const offset of [text.indexOf('load'), text.lastIndexOf('load')]) {
+      const changed = rename(t, files, lib, offset, 'fetchData')
+      assert.deepEqual(changed, { [lib]: text.replaceAll('load', 'fetchData') })
+      assert.equal(run({ ...files, ...changed }), 42)
+    }
+  }
+  for (const text of [
+    'function load() { return 42 }\nfunction run() { return this.load() }\nmodule.exports = { load, run }',
+    'module.exports = { load() { return 42 }, run() { const { load } = this; return load() } }',
+    'module.exports = { load() { return 42 }, run() { const self = this; return self.load() } }',
+    'module.exports = { load() { return 42 }, run(key) { return this[key]() } }',
+    'module.exports = { load() { return 42 }, run() { return self.load() } }\nconst self = module.exports',
+  ]) {
+    assert.match(rename(t, { [lib]: text, [page]: caller }, lib, text.indexOf('load'), 'fetchData').refused, /lib\.js may read "load"/, text)
+  }
+  // 다른 객체나 class의 this는 관계가 없다.
+  const other = 'module.exports = { load() { return new A().run() } }\nclass A { load() { return 42 } run() { return this.load() } }\nconst b = { load() {}, run() { this.load() } }'
+  const changed = rename(t, { [lib]: other, [page]: server("return resolve('lib').load()") }, lib, other.indexOf('load'), 'fetchData')
+  assert.equal(changed[lib], other.replace('load', 'fetchData'))
+  assert.equal(run(changed), 42)
+})
+
+test('다시 대입되는 모듈 변수도 실행 순서와 상관없이 추적한다', (t) => {
+  const rest = '\nreturn lib.load()'
+  for (const body of [
+    `let lib = resolve('lib')\nfunction clear() { lib = null }${rest}`,
+    `let lib = resolve('lib')\nif (false) { lib = null }${rest}`,
+    `let lib = null\ntry { lib = resolve('lib') } catch (error) { lib = undefined }${rest}`,
+    "let lib\nfunction run() { return lib.load() }\nfunction init() { lib = resolve('lib') }\ninit()\nreturn run()",
+    "function run() { let lib = null; if (true) { lib = resolve('lib') } return lib.load() }\nreturn run()",
+  ]) {
+    const files = { [lib]: source, [page]: server(body) }
+    const changed = rename(t, files, lib, source.indexOf('load'), 'fetchData')
+    assert.deepEqual(changed, { [lib]: source.replaceAll('load', 'fetchData'), [page]: files[page].replace('.load', '.fetchData') }, body)
+    assert.equal(run(changed), 42)
+  }
+  for (const body of [
+    `let lib = resolve('lib')\nfunction set(value) { lib = value }${rest}`,
+    `let lib = resolve('lib')\nif (true) { lib = resolve('other') }${rest}`,
+    "let lib = {}\nfunction run() { return lib.load() }\nlib = resolve('lib')\nreturn run()",
+  ]) {
+    assert.match(rename(t, { [lib]: source, [page]: server(body) }, lib, source.indexOf('load'), 'fetchData').refused, /Renaming could miss/, body)
+  }
+})
+
+test('context에서 꺼낸 resolve만 추적하고, 다른 함수일 수 있는 resolve는 거부한다', (t) => {
+  for (const body of [
+    "function run({ params, resolve }) { return resolve('lib').load() }\nreturn run({ resolve })",
+    "const api = { resolve }\nfunction run() { const { resolve } = api; return resolve('lib').load() }\nreturn run()",
+    "const api = { resolve }\nfunction run() { const resolve = api.resolve; return resolve('lib').load() }\nreturn run()",
+  ]) {
+    const files = { [lib]: source, [page]: server(body) }
+    const changed = rename(t, files, lib, source.indexOf('load'), 'fetchData')
+    assert.equal(changed[page], files[page].replace('.load', '.fetchData'), body)
+    assert.equal(run(changed), 42)
+  }
+  const mixed = server("function run(resolve) { return resolve('lib').load() }\nresolve('lib').load()")
+  assert.match(rename(t, { [lib]: source, [page]: mixed }, lib, source.indexOf('load'), 'fetchData').refused, /Renaming could miss/)
+})
+
 test('예약어로는 바꿀 수 없다', (t) => {
   const text = server('const load = 1\nload')
   for (const newName of ['class', 'await', 'let', 'arguments', 'undefined', 'a-b', '']) {
