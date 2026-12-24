@@ -35,6 +35,7 @@ const {
 const { collectParamsFlowDiagnostics } = require("./flow-analysis");
 const { analyzeExtractSelection } = require("./extract-partial");
 const { changesVariableBindings, collectExportKeys, collectMemberReads, getNewNameError } = require("./rename-safety");
+const { isAppParameter } = require("./app-parameter-type");
 const { collectHookHandlerCaptureDiagnostics } = require("./hook-handler-scope-analysis");
 const { createCompletionFeatureHandlers } = require("./features/completion-features");
 const { createDiagnosticsFeatureHandlers } = require("./features/diagnostics-features");
@@ -5374,6 +5375,48 @@ class ProjectLanguageService {
     return checker.typeToString(targetType, targetNode, ts.TypeFormatFlags.NoTruncation);
   }
 
+  /** Virtual files are TypeScript, where JSDoc parameter types are ignored, so they are read here. */
+  isAppParameterAtOffset(filePath, documentText, offset) {
+    const virtualState = this.getVirtualStateAtOffset(filePath, documentText, offset);
+    const program = virtualState && this.languageService.getProgram();
+    const sourceFile = program && program.getSourceFile(virtualState.virtual.fileName);
+    const receiver = sourceFile && findNarrowestNodeAtOffset(sourceFile, virtualState.virtualOffset);
+    if (!receiver) {
+      return false;
+    }
+
+    const checker = program.getTypeChecker();
+    const appTypeAliases = this.projectIndex.getAppTypeAliases();
+    const isAppReceiver = (node) => {
+      const target = skipExpressionWrappers(node);
+      if (!target || !ts.isIdentifier(target)) {
+        return false;
+      }
+      if (isPocketPagesAppTypeText(checker.typeToString(checker.getTypeAtLocation(target)))) {
+        return true;
+      }
+      const symbol = checker.getSymbolAtLocation(target);
+      const parameter = symbol && symbol.valueDeclaration;
+      if (!parameter || !ts.isParameter(parameter)) {
+        return false;
+      }
+      if (isAppParameter(parameter, appTypeAliases)) {
+        return true;
+      }
+      // The callback of `app.runInTransaction()` receives an app as well.
+      const call = parameter.parent.parent;
+      return (
+        parameter.parent.parameters[0] === parameter &&
+        ts.isCallExpression(call) &&
+        call.arguments[0] === parameter.parent &&
+        ts.isPropertyAccessExpression(call.expression) &&
+        call.expression.name.text === "runInTransaction" &&
+        isAppReceiver(call.expression.expression)
+      );
+    };
+    return isAppReceiver(receiver);
+  }
+
   isSchemaAppReceiverContext(filePath, documentText, context, options = {}) {
     if (!context || !context.receiverExpression) {
       return false;
@@ -5414,7 +5457,9 @@ class ProjectLanguageService {
       receiverStart,
       receiverEnd
     );
-    const isSchemaAppReceiver = isPocketPagesAppTypeText(receiverTypeText);
+    const isSchemaAppReceiver =
+      isPocketPagesAppTypeText(receiverTypeText) ||
+      (receiverTypeText === "any" && this.isAppParameterAtOffset(normalizedFilePath, documentTextValue, receiverStart));
     this.schemaAppReceiverTypeCache.set(cacheKey, isSchemaAppReceiver);
     while (this.schemaAppReceiverTypeCache.size > 200) {
       this.schemaAppReceiverTypeCache.delete(this.schemaAppReceiverTypeCache.keys().next().value);

@@ -6,6 +6,7 @@ const os = require('os')
 const path = require('path')
 const ts = require('typescript')
 const { buildTemplateVirtualText } = require('../language-core/ejs-template')
+const { collectAppTypeAliases, isAppParameter } = require('./app-parameter-type')
 const {
   getStatEpochCachedValue,
   statFileExists,
@@ -825,6 +826,7 @@ function createExplicitInferenceState(options = {}) {
       typeof options.getModuleExportedStringConstants === 'function'
         ? options.getModuleExportedStringConstants
         : null,
+    appTypeAliases: options.appTypeAliases || new Set(),
   }
 }
 
@@ -1408,6 +1410,11 @@ function processExplicitInferenceFunctionLike(node, sourceFile, beforeOffset, st
   const setupCallback = () => {
     if (appReceiverName) {
       addExplicitInferenceAppReceiverName(state, appReceiverName)
+    }
+    for (const parameter of node.parameters || []) {
+      if (isAppParameter(parameter, state.appTypeAliases)) {
+        addExplicitInferenceAppReceiverName(state, parameter.name.text)
+      }
     }
   }
 
@@ -4106,6 +4113,7 @@ class PocketPagesProjectIndex {
       filePath: options.filePath,
       resolveRequireTarget: this.resolveRequireTarget.bind(this),
       getModuleExportedStringConstants: this.getModuleExportedStringConstants.bind(this),
+      appTypeAliases: this.getAppTypeAliases(),
     })
 
     const expressionSourceFile = ts.createSourceFile(
@@ -4143,6 +4151,18 @@ class PocketPagesProjectIndex {
     return null
   }
 
+  /** Returns the names in types.d.ts that stand for the PocketBase app. */
+  getAppTypeAliases() {
+    const typesPath = normalizePath(path.join(this.appRoot, 'types.d.ts'))
+    return getStatEpochCachedValue('app-type-aliases', typesPath, () => {
+      const text = fileExists(typesPath) ? fs.readFileSync(typesPath, 'utf8') : ''
+      if (!this.appTypeAliasCache || this.appTypeAliasCache.text !== text) {
+        this.appTypeAliasCache = { text, aliases: collectAppTypeAliases(text) }
+      }
+      return this.appTypeAliasCache.aliases
+    })
+  }
+
   inferCollectionReference(receiverExpression, scriptText, beforeOffset, options = {}) {
     const receiverName = getLastPathSegment(receiverExpression)
     const collectionNames = this.getCollectionNames()
@@ -4163,6 +4183,7 @@ class PocketPagesProjectIndex {
       filePath: options.filePath,
       resolveRequireTarget: this.resolveRequireTarget.bind(this),
       getModuleExportedStringConstants: this.getModuleExportedStringConstants.bind(this),
+      appTypeAliases: this.getAppTypeAliases(),
     })
     if (explicitReference && collectionNames.includes(explicitReference.collectionName)) {
       return explicitReference
@@ -4171,6 +4192,7 @@ class PocketPagesProjectIndex {
       filePath: options.filePath,
       resolveRequireTarget: this.resolveRequireTarget.bind(this),
       getModuleExportedStringConstants: this.getModuleExportedStringConstants.bind(this),
+      appTypeAliases: this.getAppTypeAliases(),
     })
     if (indexedReference && collectionNames.includes(indexedReference.collectionName)) {
       return indexedReference
@@ -4179,6 +4201,7 @@ class PocketPagesProjectIndex {
       filePath: options.filePath,
       resolveRequireTarget: this.resolveRequireTarget.bind(this),
       getModuleExportedStringConstants: this.getModuleExportedStringConstants.bind(this),
+      appTypeAliases: this.getAppTypeAliases(),
     })
     if (callbackReference && collectionNames.includes(callbackReference.collectionName)) {
       return callbackReference

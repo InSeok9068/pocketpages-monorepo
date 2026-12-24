@@ -101,6 +101,8 @@ PocketPages 확장은 TypeScript가 모르는 문맥을 TypeScript가 이해할 
 - `resolve('...')` target module type을 TypeScript에 알려줍니다.
 - TypeScript 결과를 source/generated mapping으로 원본 위치에 되돌립니다.
 
+함수 인자로 받은 앱도 JSDoc 타입이 `PocketBase`, `core.App`이거나 `types.d.ts`에서 이를 가리키는 별칭이면 `$app`처럼 컬렉션과 필드를 검사합니다. 인자로 받은 `core.Record`는 어느 컬렉션인지 알 수 없어 필드를 검사하지 않습니다.
+
 TypeScript가 알 수 없는 PocketPages 도메인 문자열은 custom feature가 처리합니다.
 
 - `resolve('...')`, `include('...')`, `asset('...')`
