@@ -11018,12 +11018,20 @@ class ProjectLanguageService {
     const symbol = ts.isShorthandPropertyAssignment(node.parent)
       ? checker.getShorthandAssignmentValueSymbol(node.parent)
       : checker.getSymbolAtLocation(node);
-    const declarations = ((symbol && symbol.declarations) || []).map((declaration) => {
+    // An option key such as `{ sendVerificationEmail: true }` belongs to the type that expects it.
+    const objectLiteral =
+      ts.isObjectLiteralElementLike(node.parent) && node.parent.name === node ? node.parent.parent : null;
+    const expectedType =
+      objectLiteral && ts.isObjectLiteralExpression(objectLiteral) ? checker.getContextualType(objectLiteral) : null;
+    const expectedProperties = (expectedType && expectedType.isUnion() ? expectedType.types : [expectedType])
+      .map((type) => type && checker.getPropertyOfType(type, name))
+      .filter(Boolean);
+    const declarations = [symbol, ...expectedProperties].flatMap((entry) => (entry && entry.declarations) || []).map((declaration) => {
       const fileName = normalizePath(declaration.getSourceFile().fileName);
       const virtualFile = this.virtualFiles.get(fileName);
       return {
         filePath: virtualFile ? normalizePath(virtualFile.filePath) : fileName,
-        // Include locals are declared in the generated prelude, which has no source position.
+        // Include locals, `require` and `Record` are declared in the generated prelude, which has no source position.
         isInSource: !virtualFile || this.mapVirtualOffsetToDocumentOffset(fileName, declaration.getStart()) !== null,
       };
     });
@@ -11042,8 +11050,11 @@ class ProjectLanguageService {
       .getPagesCodeFiles()
       .map((entry) => normalizePath(entry.filePath))
       .filter((otherFilePath) => otherFilePath !== normalizedFilePath && namePattern.test(this.getDocumentText(otherFilePath) || ""));
-    return otherFiles.length
-      ? `"${name}" is also used in ${path.basename(otherFiles[0])}${otherFiles.length > 1 ? ` and ${otherFiles.length - 1} more file(s)` : ""}. Renaming it here could miss them.`
+    if (otherFiles.length) {
+      return `"${name}" is also used in ${path.basename(otherFiles[0])}${otherFiles.length > 1 ? ` and ${otherFiles.length - 1} more file(s)` : ""}. Renaming it here could miss them.`;
+    }
+    return declarations.some((declaration) => !declaration.isInSource)
+      ? `"${name}" is not declared in this file, so it can't be renamed.`
       : null;
   }
 

@@ -234,3 +234,30 @@ test('예약어로는 바꿀 수 없다', (t) => {
   // `type`, `of`처럼 변수 이름으로 쓸 수 있는 단어는 허용한다.
   assert.deepEqual(rename(t, { [page]: text }, page, text.indexOf('load'), 'type'), { [page]: text.replaceAll('load', 'type') })
 })
+
+test('PocketBase와 PocketPages가 제공하는 이름은 바꾸지 않는다', (t) => {
+  const globals = `declare function resolve(name: string): any
+type SignUpOptions = { sendVerificationEmail?: boolean }
+declare function signUp(email: string, options?: SignUpOptions | null): void
+declare function signUpAny(options: SignUpOptions | { other: string }): void`
+  const body = `const lib = require('./lib')
+const item = new Record()
+const sendLater = true
+signUp('a', { sendVerificationEmail: false })
+signUpAny({ sendVerificationEmail: sendLater })
+const options = { retryCount: 1 }
+lib.load(options.retryCount)`
+  for (const file of [page, 'pages/_private/sign-up.js']) {
+    const text = file === page ? server(body) : body
+    const files = { [lib]: source, '../pocketpages-globals.d.ts': globals, [file]: text }
+    const at = (name, from = 0) => rename(t, files, file, text.indexOf(name, from), 'renamed')
+    assert.match(at('require').refused, /not declared in this file/, file)
+    assert.ok(at('Record').refused, file)
+    assert.match(at('signUp').refused, /pocketpages-globals\.d\.ts/, file)
+    assert.match(at('sendVerificationEmail').refused, /pocketpages-globals\.d\.ts/, file)
+    assert.match(at('sendVerificationEmail', text.indexOf('signUpAny')).refused, /pocketpages-globals\.d\.ts/, file)
+    // 직접 만든 이름은 그대로 바꿀 수 있다.
+    assert.deepEqual(at('sendLater'), { [file]: text.replaceAll('sendLater', 'renamed') })
+    assert.deepEqual(at('retryCount'), { [file]: text.replaceAll('retryCount', 'renamed') })
+  }
+})
