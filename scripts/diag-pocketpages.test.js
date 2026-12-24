@@ -39,7 +39,8 @@ function createFixture(t, env = {}) {
   const other = path.join(root, 'apps', 'other')
   write(path.join(other, 'pb_hooks', 'pages', 'index.ejs'), '<p>other</p>')
 
-  const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\${path.basename(root)}` : path.join(root, 'test.sock')
+  // CLI도 이 데몬에 연결하도록 복사한 스크립트의 IPC 경로를 그대로 쓴다.
+  const pipe = require(path.join(scripts, 'diag-pocketpages-core.js')).getDiagIpcPath()
   daemon = spawn(process.execPath, [path.join(scripts, 'diag-pocketpages-daemon.js'), '--pipe', pipe], {
     cwd: root, stdio: ['ignore', 'ignore', 'inherit'], timeout: 90000, windowsHide: true, env: { ...process.env, ...env },
   })
@@ -66,8 +67,8 @@ function createFixture(t, env = {}) {
     }
   }
 
-  function local(target) {
-    const result = spawnSync(process.execPath, [path.join(scripts, 'diag-pocketpages.js'), '--no-daemon', target], {
+  function local(target, options = ['--no-daemon']) {
+    const result = spawnSync(process.execPath, [path.join(scripts, 'diag-pocketpages.js'), ...options, target], {
       cwd: root, encoding: 'utf8', timeout: 20000,
     })
     assert.ifError(result.error)
@@ -86,7 +87,7 @@ function createFixture(t, env = {}) {
     const result = local(target)
     assert.equal(result.status, exitCode, result.stderr)
     assert.equal(result.stderr, '')
-    const normalize = (text) => text.trim().replace(/\d+\.\d+s\./g, 'TIME.')
+    const normalize = (text) => text.replace(/^Total time: .*$/m, '').trim().replace(/in \d+\.\d+s\.|\(cached\)\./g, 'TIME.')
     assert.equal(normalize(output), normalize(result.stdout))
   }
 
@@ -269,6 +270,37 @@ test('서비스 결과는 대상 범위가 달라도 재사용하고 바뀐 서�
   write(page, '<p>fixed</p>')
   await run(service, 0, 0)
   compareLocal('', await run('', 0, 2), 0)
+})
+
+test('재사용한 결과는 과거 시간 대신 cached로 표시하고 이번 실행 시간을 따로 보여준다', async (t) => {
+  const { service, page, check, local } = createFixture(t)
+  const timed = / in \d+\.\d+s\.$/gm
+  const cached = / \(cached\)\.$/gm
+  const count = (text, pattern) => (text.match(pattern) || []).length
+  async function verify(target, exitCode, first, second) {
+    const fresh = await check(target, exitCode)
+    assert.deepEqual([count(fresh, timed), count(fresh, cached)], first, fresh)
+    const reused = await check(target, exitCode, true)
+    assert.deepEqual([count(reused, timed), count(reused, cached)], second, reused)
+  }
+  await verify(page, 0, [1, 0], [0, 1])
+  await verify('', 0, [2, 0], [0, 2])
+
+  // 바뀐 서비스만 시간을 표시하고, 오류 메시지에 든 비슷한 문구는 건드리지 않는다.
+  write(page, '<script server>/** @type {"done in 1.23s."} */\nconst value = "x"</script>')
+  await verify('', 1, [1, 1], [0, 2])
+  const failure = await check('', 1, true)
+  assert.match(failure, /^Found 1 issue\(s\) \(cached\)\.$/m)
+  assert.match(failure, /done in 1\.23s\./)
+
+  for (const [options, pattern] of [[[], cached], [['--no-daemon'], timed]]) {
+    const { status, stdout } = local(service, options)
+    assert.equal(status, 1)
+    assert.match(stdout, /\nTotal time: \d+\.\d+s\.\n$/)
+    if (options.length) assert.equal(count(stdout, cached), 0)
+    else assert.equal(count(stdout, timed), 0)
+    assert.ok(count(stdout, pattern))
+  }
 })
 
 test('데몬은 진단 코드가 바뀌면 스스로 종료하고 그대로면 계속 실행된다', async (t) => {

@@ -593,6 +593,14 @@ function printFileResult(lines, result, options = {}) {
   }
 }
 
+/** 재사용한 결과의 출력에서 과거 소요 시간을 (cached) 표시로 바꾼다. */
+function markOutputAsCached(output) {
+  return output.replace(
+    /^(PocketPages editor diagnostics passed|Found(?: advisory)? \d+ issue\(s\)) in \d+\.\d+s\.$/gm,
+    '$1 (cached).'
+  )
+}
+
 function* appendLine(lines, line) {
   lines.push(line)
   yield line
@@ -641,7 +649,7 @@ function* runDiagnosticsSteps(rawArg, options = {}) {
       }
       const resultLines = []
       const counts = printServiceResult(resultLines, result, { profile })
-      yield* appendLines(lines, resultLines)
+      yield* appendLines(lines, cachedResult ? resultLines.map(markOutputAsCached) : resultLines)
       blockingIssueCount += counts.blockingIssueCount
       advisoryIssueCount += counts.advisoryIssueCount
     }
@@ -702,6 +710,7 @@ module.exports = {
   collectManagedWatchedFiles,
   collectPagesCodeFiles,
   getDiagIpcPath,
+  markOutputAsCached,
   readManagedFileToken,
   readFileToken,
   runFileDiagnostics,

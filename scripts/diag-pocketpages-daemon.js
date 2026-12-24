@@ -4,7 +4,7 @@
 const fs = require('fs')
 const net = require('net')
 const path = require('path')
-const { collectManagedWatchedFiles, getDiagIpcPath, resolveTarget, ROOT_DIR, runDiagnosticsAsync, readManagedFileToken } = require('./diag-pocketpages-core')
+const { collectManagedWatchedFiles, getDiagIpcPath, resolveTarget, ROOT_DIR, markOutputAsCached, runDiagnosticsAsync, readManagedFileToken } = require('./diag-pocketpages-core')
 const { PocketPagesLanguageServiceManager } = require('../tools/vscode-pocketpages/packages/language-service/language-service')
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000
@@ -315,7 +315,7 @@ async function handleRequest(socket, rawText) {
     if (!profile && cacheKey) {
       resultCache.set(cacheKey, {
         serviceDirs,
-        result,
+        result: { ...result, output: markOutputAsCached(result.output) },
       })
     }
 

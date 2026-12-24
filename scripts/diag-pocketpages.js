@@ -35,11 +35,9 @@ function parseCliArgs(argv) {
   }
 }
 
-function printRunResult(result) {
-  if (result && result.output) {
-    process.stdout.write(`${result.output}\n`)
-  }
-
+/** 이번 실행에 실제로 걸린 시간을 출력하고 종료한다. */
+function finishRun(result) {
+  process.stdout.write(`Total time: ${(performance.now() / 1000).toFixed(2)}s.\n`)
   process.exit(result && Number.isInteger(result.exitCode) ? result.exitCode : 1)
 }
 
@@ -51,7 +49,7 @@ function runLocally(options) {
         process.stdout.write(`${line}\n`)
       },
     })
-    process.exit(result && Number.isInteger(result.exitCode) ? result.exitCode : 1)
+    finishRun(result)
   } catch (error) {
     console.error(String(error && error.message ? error.message : error))
     process.exit(1)
@@ -136,11 +134,10 @@ async function runViaDaemon(options) {
             throw new Error(response && response.error ? response.error : 'PocketPages diag daemon returned an invalid response.')
           }
 
-          if (sawStreamedLine) {
-            process.exit(Number.isInteger(response.result.exitCode) ? response.result.exitCode : 1)
+          if (!sawStreamedLine && response.result.output) {
+            process.stdout.write(`${response.result.output}\n`)
           }
-
-          printRunResult(response.result)
+          finishRun(response.result)
         } catch (error) {
           console.error(String(error && error.message ? error.message : error))
           process.exit(1)
