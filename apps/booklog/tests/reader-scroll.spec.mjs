@@ -393,6 +393,23 @@ async function startScrollWatch(page) {
   })
 }
 
+// 목차 순번은 책마다 가리키는 곳이 달라 맨 끝일 수도 있으므로, 앞뒤로 넘길 챕터가 남는 본문 순서의 가운데에서 시작합니다.
+async function openMiddleChapter(page) {
+  const href = await page.evaluate(() => {
+    const items = window.__scrollTest.book.spine.spineItems.filter((item) => item.linear !== 'no')
+    return items[Math.floor((items.length - 1) / 2)].href
+  })
+  await page.evaluate(
+    (href) => window.Alpine.$data(document.querySelector('section[x-data]')).goToTocItem({ href, label: 'test' }),
+    href
+  )
+}
+
+// 지금 붙어 있는 챕터 번호입니다. 미리 붙은 이웃만 지나간 것과 새 챕터가 이어 붙은 것을 구분할 때 씁니다.
+async function attachedSections(page) {
+  return page.evaluate(() => window.__scrollTest.rendition.manager.views.all().map((view) => view.section.index))
+}
+
 async function stressScroll(page, direction, steps, { delta, interval }, phase) {
   await page.evaluate(
     ({ direction, phase }) => {
@@ -1007,13 +1024,26 @@ test('Supplied EPUB supports repeated manual scrolling and resize in its longest
   await page.waitForTimeout(1500)
   const settled = await screen(page)
   expect(settled.visible[0]).toEqual(stopped.visible[0])
+  // 긴 챕터는 다시 그리는 동안 잠시 비므로 고정 시간 대신 본문이 돌아올 때까지 기다리되, 다른 빈 화면 검사와 같은 5초를 넘기면 실패합니다.
+  const resizedAt = Date.now()
   await page.setViewportSize({ width: 360, height: 740 })
-  await page.waitForTimeout(800)
-  expect(Math.abs((await screen(page)).visible[0].ordinal - settled.visible[0].ordinal)).toBeLessThanOrEqual(1)
+  await expect
+    .poll(async () => (await screen(page)).visible.length, {
+      message: 'the chapter must become readable again after a resize',
+      intervals: [100],
+      timeout: 5000,
+    })
+    .toBeGreaterThan(0)
+  const resizeBlankMs = Date.now() - resizedAt
+  const resized = await settledReadingPosition(page)
+  expect(
+    Math.abs(resized.visible[0].ordinal - settled.visible[0].ordinal),
+    'a resize must keep the reading paragraph'
+  ).toBeLessThanOrEqual(1)
   await page.screenshot({ path: testInfo.outputPath('supplied-reader.png') })
   writeFileSync(
     testInfo.outputPath('supplied-long-chapter.json'),
-    JSON.stringify({ start, down, up, stopped, settled }, null, 2)
+    JSON.stringify({ start, down, up, stopped, settled, resized, resizeBlankMs }, null, 2)
   )
   expect(errors).toEqual([])
 })
@@ -1202,8 +1232,9 @@ test.describe('Scroll stress', () => {
   test('supplied EPUB traverses several chapters in both directions under load', async ({ page }, testInfo) => {
     test.skip(!process.env.BOOKLOG_SCROLL_EPUB, 'Set BOOKLOG_SCROLL_EPUB to a local EPUB path.')
     const errors = await openReader(page, { epubPath: process.env.BOOKLOG_SCROLL_EPUB })
-    await openTocItem(page)
+    await openMiddleChapter(page)
     await page.waitForTimeout(1200)
+    const lastSection = await page.evaluate(() => window.__scrollTest.book.spine.spineItems.length - 1)
     await page.mouse.move(190, 420)
     await page.evaluate(() => {
       window.__scrollTest.delayPattern = [1500, 0, 600]
@@ -1214,14 +1245,20 @@ test.describe('Scroll stress', () => {
       { name: 'backward', direction: -1 },
     ]
     const stops = []
+    const attachedBefore = {}
     for (const { name, direction } of phases) {
+      attachedBefore[name] = await attachedSections(page)
+      expect(
+        direction > 0 ? Math.max(...attachedBefore[name]) < lastSection : Math.min(...attachedBefore[name]) > 0,
+        `no unattached chapter is left for ${name} input: the EPUB is too short, or earlier input attached nothing`
+      ).toBe(true)
       for (let round = 0; round < 3; round += 1) {
         await stressScroll(page, direction, 50, { delta: 8000, interval: 16 }, `supplied-${name}-${round}`)
         await page.waitForTimeout(1800)
       }
       stops.push(await settledReadingPosition(page))
     }
-    const result = await saveScrollWatch(page, testInfo, { stops })
+    const result = await saveScrollWatch(page, testInfo, { stops, attachedBefore })
     for (const { name, direction } of phases) {
       const chapters = []
       for (const frame of result.frames) {
@@ -1230,8 +1267,8 @@ test.describe('Scroll stress', () => {
         if (section !== chapters.at(-1)) chapters.push(section)
       }
       expect(
-        chapters.some((section, index) => index > 0 && (section - chapters[index - 1]) * direction > 0),
-        `${name} input must cross a visible chapter boundary (observed: ${chapters.join(' → ') || 'none'})`
+        chapters.some((section) => !attachedBefore[name].includes(section) && (section - chapters[0]) * direction > 0),
+        `${name} input must reach a newly attached chapter (attached: ${attachedBefore[name].join(', ')}; observed: ${chapters.join(' → ') || 'none'})`
       ).toBe(true)
     }
     assertScrollWatch(result)

@@ -20,6 +20,7 @@ window.booklogReaderLogic = (function () {
   var intentStartedAt = 0
   var intentTimerId = 0
   var lastEdgeRetryAt = 0
+  var wheelDistance = 0
   var readingAnchor = null
   var readingAnchorFrameId = 0
   var releaseRequired = false
@@ -3868,13 +3869,17 @@ window.booklogReaderLogic = (function () {
     }
 
     var written = container.scrollTop
+    var wheelBefore = wheelDistance
 
     window.requestAnimationFrame(function () {
       var next = container.scrollTop
       var lost = written - before
+      // 사용자가 그 사이 휠로 옮긴 거리만으로 설명되는 이동은 되돌림이 아니므로 다시 밀어내지 않습니다.
+      var wheeledBack = (wheelBefore - wheelDistance) * Math.sign(lost) >= Math.abs(lost) * 0.75
       // 같은 방향으로 빠르게 스크롤한 경우를 되돌림으로 오인하지 않도록, 보정 쪽으로 전혀 움직이지 않고 보정 전 위치 근처에 남은 경우만 되돌림으로 봅니다.
       var reverted =
-        Math.abs(lost) >= SCROLL_REVERT_MIN_PX
+        !wheeledBack
+        && Math.abs(lost) >= SCROLL_REVERT_MIN_PX
         && (next - before) * Math.sign(lost) <= 5
         && Math.abs(next - before) < Math.abs(lost) / 4
 
@@ -5882,6 +5887,8 @@ window.booklogReaderLogic = (function () {
   function handleEdgeWheel(event) {
     var target = boundAutoPagingTarget
     var direction = event.deltaY < 0 ? 'prev' : event.deltaY > 0 ? 'next' : ''
+
+    wheelDistance += Number(event.deltaY) || 0
 
     if (direction && target && activeComponent && getDistanceToEdge(target, direction) <= 1) {
       scheduleAutoPagingEvaluation(activeComponent, direction)

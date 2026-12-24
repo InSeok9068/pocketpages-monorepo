@@ -3006,61 +3006,81 @@ test('Scroll diagnostics record why a chapter was not attached while sitting at 
 })
 
 // iOS는 관성 스크롤 중에 코드가 쓴 스크롤 위치를 다음 프레임에 덮어써, 위에 붙인 챕터만큼 화면이 한 챕터 뒤로 건너뛰었습니다.
-// 다음 프레임에 큰 스크롤 쓰기 하나를 원래 값으로 되돌려 그 동작을 흉내 냅니다.
-test('A scroll correction the browser overwrites on the next frame is detected and applied again', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.__revertNextBigWrite = false
-    window.__reverted = 0
-    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
-    Object.defineProperty(Element.prototype, 'scrollTop', {
-      configurable: true,
-      get() {
-        return descriptor.get.call(this)
-      },
-      set(value) {
-        const before = descriptor.get.call(this)
-        descriptor.set.call(this, value)
-        if (
-          window.__revertNextBigWrite
-          && this.classList
-          && this.classList.contains('epub-container')
-          && Math.abs(value - before) > 1000
-        ) {
-          window.__revertNextBigWrite = false
-          window.__reverted += 1
-          window.requestAnimationFrame(() => descriptor.set.call(this, before))
-        }
-      },
+// 다음 프레임에 큰 스크롤 쓰기 하나를 원래 값으로 되돌려 그 동작을 흉내 냅니다. 사용자가 휠로 그만큼 옮긴 것이면 되돌리지 않아야 합니다.
+for (const { name, wheelRatio, restored } of [
+  { name: 'is detected and applied again', wheelRatio: 0, restored: true },
+  { name: 'is applied again even when a small wheel movement overlaps', wheelRatio: 0.1, restored: true },
+  { name: 'is left alone when the reader wheeled that far', wheelRatio: 1, restored: false },
+]) {
+  test(`A scroll correction the browser overwrites on the next frame ${name}`, async ({ page }) => {
+    await page.addInitScript((wheelRatio) => {
+      window.__revertNextBigWrite = false
+      window.__reverted = 0
+      const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
+      Object.defineProperty(Element.prototype, 'scrollTop', {
+        configurable: true,
+        get() {
+          return descriptor.get.call(this)
+        },
+        set(value) {
+          const before = descriptor.get.call(this)
+          descriptor.set.call(this, value)
+          if (
+            window.__revertNextBigWrite
+            && this.classList
+            && this.classList.contains('epub-container')
+            && Math.abs(value - before) > 1000
+          ) {
+            window.__revertNextBigWrite = false
+            window.__reverted += 1
+            window.requestAnimationFrame(() => {
+              if (wheelRatio)
+                this.dispatchEvent(
+                  new window.WheelEvent('wheel', { deltaY: (before - value) * wheelRatio, bubbles: true })
+                )
+              descriptor.set.call(this, before)
+            })
+          }
+        },
+      })
+    }, wheelRatio)
+    await enableDiagnosticsBeforeLoad(page)
+    const state = await mockReader(page, featureBook, adminReaderBody)
+    state.serverPosition = { locator: '', href: 'c4.xhtml', chapterLabel: '4장' }
+    await page.goto('/books/book/read')
+    await waitForReaderReady(page)
+    await page.waitForTimeout(1500)
+    const before = (await readerDiagnostics(page)).length
+    await page.evaluate(() => {
+      const container = document.querySelector('#epub-reader .epub-container')
+      const frame = Array.from(container.querySelectorAll('iframe')).find(
+        (candidate) =>
+          candidate.contentDocument && candidate.contentDocument.body.textContent.includes('2장 문단 1입니다')
+      )
+      container.scrollTop += frame.getBoundingClientRect().top - container.getBoundingClientRect().top + 200
+      window.__revertNextBigWrite = true
     })
-  })
-  await enableDiagnosticsBeforeLoad(page)
-  const state = await mockReader(page, featureBook, adminReaderBody)
-  state.serverPosition = { locator: '', href: 'c4.xhtml', chapterLabel: '4장' }
-  await page.goto('/books/book/read')
-  await waitForReaderReady(page)
-  await page.waitForTimeout(1500)
-  const before = (await readerDiagnostics(page)).length
-  await page.evaluate(() => {
-    const container = document.querySelector('#epub-reader .epub-container')
-    const frame = Array.from(container.querySelectorAll('iframe')).find(
-      (candidate) =>
-        candidate.contentDocument && candidate.contentDocument.body.textContent.includes('2장 문단 1입니다')
-    )
-    container.scrollTop += frame.getBoundingClientRect().top - container.getBoundingClientRect().top + 200
-    window.__revertNextBigWrite = true
-  })
-  await page.waitForTimeout(2500)
+    await page.waitForTimeout(2500)
 
-  expect(await page.evaluate(() => window.__reverted), 'one correction was overwritten').toBe(1)
-  const events = (await readerDiagnostics(page)).slice(before)
-  const overwritten = diagnosticEvents(events, 'scroll-write').find((entry) => entry.details.reverted)
-  expect(overwritten, 'the overwrite is detected').toBeTruthy()
-  const recovered = diagnosticEvents(events, 'scroll-write-recovered')[0]
-  expect(recovered, 'and the lost correction is applied again').toBeTruthy()
-  expect(recovered.details.held, 'the second write stays').toBe(true)
-  expect(recovered.details.lost).toBe(overwritten.details.written - overwritten.details.before)
-  expect(await readingSpot(page), 'the reader stays in chapter 2 instead of jumping a chapter back').toMatch(/^2장/)
-})
+    expect(await page.evaluate(() => window.__reverted), 'one correction was overwritten').toBe(1)
+    const events = (await readerDiagnostics(page)).slice(before)
+    if (!restored) {
+      expect(
+        diagnosticEvents(events, 'scroll-write').filter((entry) => entry.details.reverted),
+        'the wheel movement is not mistaken for an overwrite'
+      ).toEqual([])
+      expect(diagnosticEvents(events, 'scroll-write-recovered'), 'and the page is not pushed back').toEqual([])
+      return
+    }
+    const overwritten = diagnosticEvents(events, 'scroll-write').find((entry) => entry.details.reverted)
+    expect(overwritten, 'the overwrite is detected').toBeTruthy()
+    const recovered = diagnosticEvents(events, 'scroll-write-recovered')[0]
+    expect(recovered, 'and the lost correction is applied again').toBeTruthy()
+    expect(recovered.details.held, 'the second write stays').toBe(true)
+    expect(recovered.details.lost).toBe(overwritten.details.written - overwritten.details.before)
+    expect(await readingSpot(page), 'the reader stays in chapter 2 instead of jumping a chapter back').toMatch(/^2장/)
+  })
+}
 
 // 오래 쓰는 동안 기기에 남는 값이나 서버 기록이 망가져도 책은 열려야 합니다.
 function readerData(page) {
@@ -3080,7 +3100,13 @@ for (const [label, settings, fontSize, expectedPercent] of [
   ['unreadable', '{"theme":"night",', '120', '120%'],
   [
     'outdated',
-    JSON.stringify({ theme: 'sepia-old', fontSizePercent: 999, fontFamily: { name: 'x' }, lineHeight: '9', pageMargin: null }),
+    JSON.stringify({
+      theme: 'sepia-old',
+      fontSizePercent: 999,
+      fontFamily: { name: 'x' },
+      lineHeight: '9',
+      pageMargin: null,
+    }),
     'abc',
     '100%',
   ],
