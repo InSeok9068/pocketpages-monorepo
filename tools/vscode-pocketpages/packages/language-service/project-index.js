@@ -6,7 +6,7 @@ const os = require('os')
 const path = require('path')
 const ts = require('typescript')
 const { buildTemplateVirtualText } = require('../language-core/ejs-template')
-const { collectAppTypeAliases, isAppParameter } = require('./app-parameter-type')
+const { collectPocketBaseTypeNames, isParameterOfType } = require('./pocketbase-parameter-type')
 const {
   getStatEpochCachedValue,
   statFileExists,
@@ -1412,7 +1412,7 @@ function processExplicitInferenceFunctionLike(node, sourceFile, beforeOffset, st
       addExplicitInferenceAppReceiverName(state, appReceiverName)
     }
     for (const parameter of node.parameters || []) {
-      if (isAppParameter(parameter, state.appTypeAliases)) {
+      if (isParameterOfType(parameter, state.appTypeAliases)) {
         addExplicitInferenceAppReceiverName(state, parameter.name.text)
       }
     }
@@ -4113,7 +4113,7 @@ class PocketPagesProjectIndex {
       filePath: options.filePath,
       resolveRequireTarget: this.resolveRequireTarget.bind(this),
       getModuleExportedStringConstants: this.getModuleExportedStringConstants.bind(this),
-      appTypeAliases: this.getAppTypeAliases(),
+      appTypeAliases: this.getPocketBaseTypeNames().app,
     })
 
     const expressionSourceFile = ts.createSourceFile(
@@ -4151,16 +4151,24 @@ class PocketPagesProjectIndex {
     return null
   }
 
-  /** Returns the names in types.d.ts that stand for the PocketBase app. */
-  getAppTypeAliases() {
+  /** Returns the type names that stand for the PocketBase app and for a record, including types.d.ts aliases. */
+  getPocketBaseTypeNames() {
     const typesPath = normalizePath(path.join(this.appRoot, 'types.d.ts'))
-    return getStatEpochCachedValue('app-type-aliases', typesPath, () => {
+    return getStatEpochCachedValue('pocketbase-type-names', typesPath, () => {
       const text = fileExists(typesPath) ? fs.readFileSync(typesPath, 'utf8') : ''
-      if (!this.appTypeAliasCache || this.appTypeAliasCache.text !== text) {
-        this.appTypeAliasCache = { text, aliases: collectAppTypeAliases(text) }
+      if (!this.pocketBaseTypeNameCache || this.pocketBaseTypeNameCache.text !== text) {
+        this.pocketBaseTypeNameCache = { text, names: collectPocketBaseTypeNames(text) }
       }
-      return this.appTypeAliasCache.aliases
+      return this.pocketBaseTypeNameCache.names
     })
+  }
+
+  /** Tells whether any collection has the field. System names that every record accepts count as fields. */
+  hasFieldInAnyCollection(fieldName) {
+    return (
+      ['collectionId', 'collectionName', 'expand', 'id'].includes(fieldName) ||
+      this.getCollectionNames().some((collectionName) => this.hasField(collectionName, fieldName))
+    )
   }
 
   inferCollectionReference(receiverExpression, scriptText, beforeOffset, options = {}) {
@@ -4183,7 +4191,7 @@ class PocketPagesProjectIndex {
       filePath: options.filePath,
       resolveRequireTarget: this.resolveRequireTarget.bind(this),
       getModuleExportedStringConstants: this.getModuleExportedStringConstants.bind(this),
-      appTypeAliases: this.getAppTypeAliases(),
+      appTypeAliases: this.getPocketBaseTypeNames().app,
     })
     if (explicitReference && collectionNames.includes(explicitReference.collectionName)) {
       return explicitReference
@@ -4192,7 +4200,7 @@ class PocketPagesProjectIndex {
       filePath: options.filePath,
       resolveRequireTarget: this.resolveRequireTarget.bind(this),
       getModuleExportedStringConstants: this.getModuleExportedStringConstants.bind(this),
-      appTypeAliases: this.getAppTypeAliases(),
+      appTypeAliases: this.getPocketBaseTypeNames().app,
     })
     if (indexedReference && collectionNames.includes(indexedReference.collectionName)) {
       return indexedReference
@@ -4201,7 +4209,7 @@ class PocketPagesProjectIndex {
       filePath: options.filePath,
       resolveRequireTarget: this.resolveRequireTarget.bind(this),
       getModuleExportedStringConstants: this.getModuleExportedStringConstants.bind(this),
-      appTypeAliases: this.getAppTypeAliases(),
+      appTypeAliases: this.getPocketBaseTypeNames().app,
     })
     if (callbackReference && collectionNames.includes(callbackReference.collectionName)) {
       return callbackReference

@@ -101,7 +101,9 @@ PocketPages 확장은 TypeScript가 모르는 문맥을 TypeScript가 이해할 
 - `resolve('...')` target module type을 TypeScript에 알려줍니다.
 - TypeScript 결과를 source/generated mapping으로 원본 위치에 되돌립니다.
 
-함수 인자로 받은 앱도 JSDoc 타입이 `PocketBase`, `core.App`이거나 `types.d.ts`에서 이를 가리키는 별칭이면 `$app`처럼 컬렉션과 필드를 검사합니다. 인자로 받은 `core.Record`는 어느 컬렉션인지 알 수 없어 필드를 검사하지 않습니다.
+함수 인자로 받은 앱도 JSDoc 타입이 `PocketBase`, `core.App`이거나 `types.d.ts`에서 이를 가리키는 별칭이면 `$app`처럼 컬렉션과 필드를 검사합니다. 인자로 받은 `core.Record`는 어느 컬렉션인지 알 수 없으므로, 앱의 어떤 컬렉션에도 없는 필드 이름만 경고합니다. `types.d.ts`에서 `Record`로 끝나고 `get(name: string)`이 있는 interface도 레코드로 봅니다.
+
+`$app`과 앱 인자, 트랜잭션 앱에서 호출한 메서드 이름은 `pb_data/types.d.ts`의 선언과 비교합니다.
 
 TypeScript가 알 수 없는 PocketPages 도메인 문자열은 custom feature가 처리합니다.
 
@@ -293,6 +295,7 @@ PocketPages 전용 diagnostics는 `pp-*` 코드로 표시됩니다.
 | `pp-resolve-private-prefix`       | `resolve()`에 `_private` prefix를 직접 적음                            |
 | `pp-manual-flash-query`           | URL에 `__flash`를 직접 붙임                                            |
 | `pp-query-via-params`             | query 값을 `params`로 읽으려는 패턴                                    |
+| `pp-app-method`                   | PocketBase 앱에 선언되지 않은 메서드 호출                              |
 | `pp-schema-collection`            | unknown PocketBase collection                                          |
 | `pp-schema-field`                 | unknown PocketBase field, 지원되는 정적 filter/sort field operand 포함 |
 | `pp-schema-filter-param`          | 정적 filter placeholder와 inline params object 불일치                  |

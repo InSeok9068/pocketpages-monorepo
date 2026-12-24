@@ -36,9 +36,9 @@ declare var $app: PocketBase\n`,
 }
 
 const createService = () => new PocketPagesLanguageServiceManager().getServiceForFile(file)
-const getTypos = (text, service = createService()) =>
+const getTypos = (text, service = createService(), filePath = file) =>
   service
-    .getDiagnostics(file, text)
+    .getDiagnostics(filePath, text)
     .filter((entry) => ['pp-schema-collection', 'pp-schema-field'].includes(entry.code))
     .map((entry) => text.slice(entry.start, entry.end))
 const run = (type, body) => `/**\n * 책을 찾습니다.\n * @param {${type}} app DB 앱\n */\nfunction run(app) {\n${body}\n}\nmodule.exports = { run }\n`
@@ -55,6 +55,13 @@ test('받은 앱으로 연 트랜잭션 안에서도 오타를 찾는다', () =>
   const body = `app.runInTransaction(function (txApp) {\n${typos.replaceAll('app.', 'txApp.')}\n})`
   assert.deepEqual(getTypos(run('types.DemoApp', body)).sort(), ['boks', 'titel'])
   assert.deepEqual(getTypos(run('types.Finder', body)), [])
+})
+
+test('EJS 함수가 별칭으로 받은 앱에서도 오타를 찾는다', () => {
+  const page = path.join(app, 'pb_hooks', 'pages', 'index.ejs')
+  const inPage = (type) => `<script server>\n${run(type, typos).replace(/module.*/, '')}\n</script>`
+  assert.deepEqual(getTypos(inPage('types.DemoApp'), createService(), page).sort(), ['boks', 'titel'])
+  assert.deepEqual(getTypos(inPage('types.Finder'), createService(), page), [])
 })
 
 test('앱이 아닌 타입이나 이름만 같은 안쪽 변수는 검사하지 않는다', () => {

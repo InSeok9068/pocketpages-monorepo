@@ -35,7 +35,7 @@ const {
 const { collectParamsFlowDiagnostics } = require("./flow-analysis");
 const { analyzeExtractSelection } = require("./extract-partial");
 const { changesVariableBindings, collectExportKeys, collectMemberReads, getNewNameError } = require("./rename-safety");
-const { isAppParameter } = require("./app-parameter-type");
+const { collectAppMethodCalls, isParameterOfType, isTransactionAppParameter } = require("./pocketbase-parameter-type");
 const { collectHookHandlerCaptureDiagnostics } = require("./hook-handler-scope-analysis");
 const { createCompletionFeatureHandlers } = require("./features/completion-features");
 const { createDiagnosticsFeatureHandlers } = require("./features/diagnostics-features");
@@ -329,6 +329,7 @@ function isSchemaSupportOnlyHookScriptFile(appRoot, filePath) {
 
 function isSchemaSupportOnlyDiagnosticCode(code) {
   return (
+    code === "pp-app-method" ||
     code === "pp-schema-collection" ||
     code === "pp-schema-field" ||
     code === "pp-schema-filter-param" ||
@@ -5434,45 +5435,134 @@ class ProjectLanguageService {
   }
 
   /** Virtual files are TypeScript, where JSDoc parameter types are ignored, so they are read here. */
-  isAppParameterAtOffset(filePath, documentText, offset) {
+  /** Finds the identifier at a document offset and the function parameter it refers to. */
+  getReceiverParameterAtOffset(filePath, documentText, offset) {
     const virtualState = this.getVirtualStateAtOffset(filePath, documentText, offset);
     const program = virtualState && this.languageService.getProgram();
     const sourceFile = program && program.getSourceFile(virtualState.virtual.fileName);
     const receiver = sourceFile && findNarrowestNodeAtOffset(sourceFile, virtualState.virtualOffset);
-    if (!receiver) {
-      return false;
-    }
+    return receiver ? this.getReceiverParameter(program.getTypeChecker(), receiver) : null;
+  }
 
-    const checker = program.getTypeChecker();
-    const appTypeAliases = this.projectIndex.getAppTypeAliases();
-    const isAppReceiver = (node) => {
-      const target = skipExpressionWrappers(node);
-      if (!target || !ts.isIdentifier(target)) {
+  getReceiverParameter(checker, node) {
+    const target = skipExpressionWrappers(node);
+    if (!target || !ts.isIdentifier(target)) {
+      return null;
+    }
+    const symbol = checker.getSymbolAtLocation(target);
+    const declaration = symbol && symbol.valueDeclaration;
+    return {
+      checker,
+      target,
+      parameter: declaration && ts.isParameter(declaration) ? declaration : null,
+    };
+  }
+
+  isAppParameterAtOffset(filePath, documentText, offset) {
+    const appTypeNames = this.projectIndex.getPocketBaseTypeNames().app;
+    const isAppReceiver = (receiver) => {
+      if (!receiver) {
         return false;
       }
+      const { checker, target, parameter } = receiver;
       if (isPocketPagesAppTypeText(checker.typeToString(checker.getTypeAtLocation(target)))) {
         return true;
       }
-      const symbol = checker.getSymbolAtLocation(target);
-      const parameter = symbol && symbol.valueDeclaration;
-      if (!parameter || !ts.isParameter(parameter)) {
+      if (!parameter) {
         return false;
       }
-      if (isAppParameter(parameter, appTypeAliases)) {
-        return true;
-      }
-      // The callback of `app.runInTransaction()` receives an app as well.
-      const call = parameter.parent.parent;
       return (
-        parameter.parent.parameters[0] === parameter &&
-        ts.isCallExpression(call) &&
-        call.arguments[0] === parameter.parent &&
-        ts.isPropertyAccessExpression(call.expression) &&
-        call.expression.name.text === "runInTransaction" &&
-        isAppReceiver(call.expression.expression)
+        isParameterOfType(parameter, appTypeNames) ||
+        // The callback of `app.runInTransaction()` receives an app as well.
+        (isTransactionAppParameter(parameter) &&
+          isAppReceiver(this.getReceiverParameter(checker, parameter.parent.parent.expression.expression)))
       );
     };
-    return isAppReceiver(receiver);
+    return isAppReceiver(this.getReceiverParameterAtOffset(filePath, documentText, offset));
+  }
+
+  isRecordParameterAtOffset(filePath, documentText, offset) {
+    const receiver = this.getReceiverParameterAtOffset(filePath, documentText, offset);
+    return (
+      !!receiver &&
+      !!receiver.parameter &&
+      isParameterOfType(receiver.parameter, this.projectIndex.getPocketBaseTypeNames().record)
+    );
+  }
+
+  /** Reads the declared members of the PocketBase app, which its `[key: string]: any` hides from TypeScript. */
+  getAppMembers() {
+    const program = this.languageService.getProgram();
+    const typesPath = normalizePath(path.join(this.appRoot, "pb_data", "types.d.ts"));
+    const typesFile = program && program.getSourceFile(typesPath);
+    if (!typesFile) {
+      return null;
+    }
+    if (this.appMembersCache && this.appMembersCache.program === program) {
+      return this.appMembersCache.members;
+    }
+
+    const checker = program.getTypeChecker();
+    const names = new Set();
+    let isOpen = false;
+    const addMembers = (node) => {
+      const type = checker.getTypeAtLocation(node);
+      checker.getPropertiesOfType(type).forEach((property) => names.add(property.name));
+      isOpen = isOpen || !!type.getStringIndexType();
+    };
+    let hasAppType = false;
+    for (const statement of typesFile.statements) {
+      if (ts.isInterfaceDeclaration(statement) && statement.name.text === "PocketBase") {
+        addMembers(statement);
+      }
+      if (!ts.isModuleDeclaration(statement) || !statement.body || !ts.isModuleBlock(statement.body)) {
+        continue;
+      }
+      const typeName = { core: "App", pocketbase: "PocketBase" }[statement.name.text];
+      // Merged declarations share one type, so the first one is enough.
+      const declaration =
+        typeName &&
+        statement.body.statements.find((node) => ts.isInterfaceDeclaration(node) && node.name.text === typeName);
+      if (declaration) {
+        hasAppType = hasAppType || typeName === "App";
+        addMembers(declaration);
+      }
+    }
+    const members = hasAppType ? { names, isOpen } : null;
+    this.appMembersCache = { program, members };
+    return members;
+  }
+
+  collectAppMethodDiagnostics(filePath, documentText, sourceFile, options = {}) {
+    const calls = collectAppMethodCalls(sourceFile, this.projectIndex.getPocketBaseTypeNames().app);
+    const members = calls.length ? this.getAppMembers() : null;
+    // Without the index signature TypeScript itself reports the typo in EJS.
+    if (!members || (!members.isOpen && !isScriptFile(filePath))) {
+      return [];
+    }
+
+    const analysisStart = typeof options.analysisStart === "number" ? options.analysisStart : 0;
+    return calls
+      .filter(
+        (call) =>
+          !members.names.has(call.value) &&
+          !(call.value in Object.prototype) &&
+          (!options.includes || options.includes(call)) &&
+          this.isSchemaAppReceiverContext(filePath, documentText, call, { analysisStart })
+      )
+      .map((call) => ({
+        code: "pp-app-method",
+        category: ts.DiagnosticCategory.Warning,
+        message: `Unknown PocketBase app method "${call.value}()".`,
+        start: analysisStart + call.start,
+        end: analysisStart + call.end,
+        fixes: createSchemaReplacementFixes(
+          call.value,
+          [...members.names],
+          analysisStart + call.start,
+          analysisStart + call.end
+        ),
+      }));
   }
 
   isSchemaAppReceiverContext(filePath, documentText, context, options = {}) {
@@ -5517,7 +5607,8 @@ class ProjectLanguageService {
     );
     const isSchemaAppReceiver =
       isPocketPagesAppTypeText(receiverTypeText) ||
-      (receiverTypeText === "any" && this.isAppParameterAtOffset(normalizedFilePath, documentTextValue, receiverStart));
+      // An alias such as `types.BooklogApp` reads as `any` in JavaScript and as its own name in EJS.
+      this.isAppParameterAtOffset(normalizedFilePath, documentTextValue, receiverStart);
     this.schemaAppReceiverTypeCache.set(cacheKey, isSchemaAppReceiver);
     while (this.schemaAppReceiverTypeCache.size > 200) {
       this.schemaAppReceiverTypeCache.delete(this.schemaAppReceiverTypeCache.keys().next().value);
@@ -5597,11 +5688,11 @@ class ProjectLanguageService {
       analysisSourceFile: options.analysisSourceFile || options.sourceFile || null,
     });
 
-    if (!reference || this.projectIndex.hasField(reference.collectionName, context.value)) {
-      return null;
+    if (!reference || reference.confidence !== "high") {
+      return this.buildRecordParameterFieldDiagnostic(filePath, documentText, context, analysisStart);
     }
 
-    if (reference.confidence !== "high") {
+    if (this.projectIndex.hasField(reference.collectionName, context.value)) {
       return null;
     }
 
@@ -5617,6 +5708,33 @@ class ProjectLanguageService {
         analysisStart + context.start,
         analysisStart + context.end
       ),
+    };
+  }
+
+  /** Reports a field that no collection has on a `core.Record` parameter, whose collection is unknown. */
+  buildRecordParameterFieldDiagnostic(filePath, documentText, context, analysisStart) {
+    if (
+      typeof context.receiverStart !== "number" ||
+      !/^\w+$/.test(context.value) ||
+      !this.projectIndex.getCollectionNames().length ||
+      this.projectIndex.hasFieldInAnyCollection(context.value) ||
+      !this.isRecordParameterAtOffset(filePath, documentText, analysisStart + context.receiverStart)
+    ) {
+      return null;
+    }
+
+    const start = analysisStart + context.start;
+    const end = analysisStart + context.end;
+    const fieldNames = new Set(
+      this.projectIndex.getCollectionNames().flatMap((name) => this.projectIndex.getFieldNames(name))
+    );
+    return {
+      code: "pp-schema-field",
+      category: ts.DiagnosticCategory.Warning,
+      message: `Unknown field "${context.value}". No collection has this field.`,
+      start,
+      end,
+      fixes: createSchemaReplacementFixes(context.value, [...fieldNames], start, end),
     };
   }
 
@@ -10257,6 +10375,13 @@ class ProjectLanguageService {
         }
       }
 
+      diagnostics.push(...this.collectAppMethodDiagnostics(
+        filePath,
+        documentText,
+        documentAnalysis.getBlockSourceFile(block),
+        { analysisStart: block.contentStart }
+      ));
+
       diagnostics.push(...collectRedirectReturnDiagnostics(filePath, block.content, {
         sourceFile: documentAnalysis.getBlockSourceFile(block),
         useTopLevelStatements: true,
@@ -10558,6 +10683,16 @@ class ProjectLanguageService {
       }
     }
 
+    diagnostics.push(...this.collectAppMethodDiagnostics(
+      filePath,
+      documentText,
+      documentAnalysis.getAnalysisSourceFile(),
+      {
+        includes: (call) =>
+          overlapsTemplateBlock(call.start, call.end) && !overlapsServerBlock(call.start, call.end),
+      }
+    ));
+
     return diagnostics;
   }
 
@@ -10727,6 +10862,14 @@ class ProjectLanguageService {
         }
       }
     }
+
+    diagnostics.push(...this.collectAppMethodDiagnostics(
+      filePath,
+      documentText,
+      documentAnalysis && typeof documentAnalysis.getDocumentSourceFile === "function"
+        ? documentAnalysis.getDocumentSourceFile()
+        : createSourceFileForText(normalizedFilePath, documentText)
+    ));
 
     this.scriptSchemaDiagnosticsCache.set(normalizedFilePath, {
       documentText,
