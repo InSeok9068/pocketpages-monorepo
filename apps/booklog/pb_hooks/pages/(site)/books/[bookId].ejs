@@ -739,7 +739,7 @@
             this.press = null
           },
         }"
-        class="rounded-[1.4rem] bg-[#fbf7ef] px-4 py-3.5 shadow-[inset_0_0_0_1px_rgba(118,87,52,0.08)]">
+        class="rounded-[1.4rem] bg-[#fbf7ef] px-4 py-4.5 shadow-[inset_0_0_0_1px_rgba(118,87,52,0.08)]">
         <div
           x-show="!editing"
           x-ref="quoteCard"
@@ -753,7 +753,7 @@
           x-on:contextmenu.prevent
           x-on:keydown.enter.self.prevent="editing = true; $nextTick(() => $refs.editForm.elements.noteText.focus())"
           class="rounded-lg select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-stone-500">
-          <p class="text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
+          <p class="m-0 text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
             <%= highlight.quoteText %>
           </p>
           <% if (highlight.noteText) { %>
@@ -762,10 +762,10 @@
           <div class="mt-2.5 flex items-end justify-between gap-3">
             <div class="min-w-0 flex-1">
               <% if (highlight.label) { %>
-              <p class="text-[12px] leading-5 text-stone-600"><%= highlight.label %></p>
+              <p class="mt-0 text-[12px] leading-5 text-stone-600 last:mb-0"><%= highlight.label %></p>
               <% } %>
               <% if (highlight.highlightedAt) { %>
-              <p class="mt-0.5 text-[12px] leading-5 font-medium whitespace-nowrap text-stone-400">
+              <p class="mt-0.5 mb-0 text-[12px] leading-5 font-medium whitespace-nowrap text-stone-400">
                 <%= highlight.highlightedAt %>
               </p>
               <% } %>
@@ -819,7 +819,7 @@
             type="hidden"
             name="highlightId"
             value="<%= highlight.id %>" />
-          <p class="text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
+          <p class="mt-0 text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
             <%= highlight.quoteText %>
           </p>
           <label class="block space-y-2">

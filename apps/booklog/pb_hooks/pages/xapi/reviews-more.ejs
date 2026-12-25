@@ -142,7 +142,7 @@
 <a
   data-book-detail
   href="/books/<%= item.bookId %>?from=<%= encodeURIComponent(buildReviewsHref(nextOffset)) %>#book-review"
-  class="block rounded-[1.4rem] bg-[#fbf7ef] px-4 py-3.5 text-stone-900 no-underline shadow-[inset_0_0_0_1px_rgba(118,87,52,0.08)] transition hover:bg-[#f7f0e3]">
+  class="block rounded-[1.4rem] bg-[#fbf7ef] px-4 py-4.5 text-stone-900 no-underline shadow-[inset_0_0_0_1px_rgba(118,87,52,0.08)] transition hover:bg-[#f7f0e3]">
   <%- include('review-card-body.ejs', { bookTitle: item.bookTitle, reviewedAt: item.reviewedAt, reviewText: item.reviewText }) %>
 </a>
 <% } %>
