@@ -19,11 +19,12 @@ function createService(options = {}) {
   const detailRequests = []
   const searchRequests = []
   const service = context.module.exports.create({
-    data4libraryService: {
+    data4libraryService: options.data4libraryService || {
       searchBooks(_config, query) {
         searchRequests.push(query)
         if (options.unavailable) throw new Error('context deadline exceeded')
-        return { numFound: 0, docs: [], raw: {} }
+        const docs = options.docs || []
+        return { numFound: docs.length, docs, raw: {} }
       },
       getBookDetail(_config, input) {
         detailRequests.push(input.isbn13)
@@ -217,6 +218,133 @@ test('A data4library error sent with status 200 is a failure, not an empty resul
   assert.throws(
     () => context.module.exports.getHotTrendBooks({ apiKey: 'SECRET-KEY/1' }, { searchDt: '2026-10-21' }),
     (error) => /API 오류: \[REDACTED\] 일일 호출 한도/.test(error.message) && !/SECRET-KEY/.test(error.message)
+  )
+})
+
+test('An ISBN the book API does not know is an empty detail, so the remaining ISBNs and the title search still run', () => {
+  const requestedPaths = []
+  const context = {
+    module: { exports: {} },
+    require: (name) => (name === 'pocketpages' ? { globalApi: { dbg() {} } } : require(name)),
+    $http: {
+      send(options) {
+        requestedPaths.push(new URL(options.url).pathname.split('/').pop())
+        const response = options.url.includes('/srchDtlList')
+          ? { errCode: 'isbnMpngErr', error: 'ISBN에 해당하는 도서가 없습니다.' }
+          : { numFound: 1, docs: [{ doc: { bookname: '광고가 많은 책', authors: '저자', isbn13: '9788960001008' } }] }
+        return { statusCode: 200, json: { response } }
+      },
+    },
+  }
+  vm.runInNewContext(
+    readFileSync(new URL('../pb_hooks/pages/_private/data4library-service.js', import.meta.url), 'utf8'),
+    context
+  )
+  const { service } = createService({ data4libraryService: context.module.exports })
+  const result = lookupWithIsbnPage(service, ['979-11-6157-118-8', '979-11-6157-119-5'])
+  assert.deepEqual(requestedPaths, ['srchDtlList', 'srchDtlList', 'srchBooks'])
+  assert.equal(result.selectedDoc.isbn13, '9788960001008')
+})
+
+function lookupWithRightsPage(service, creator, rightsText, title = '데일 카네기 자기관리론') {
+  const entries = { 'OPS/rights.xhtml': new TextEncoder().encode('<html><body>' + rightsText + '</body></html>') }
+  return service.resolveBookLookup(
+    parseOpf(service, '<dc:title>' + title + '</dc:title><dc:creator>' + creator + '</dc:creator>'),
+    entries,
+    [{ id: 'c', href: 'rights.xhtml', mediaType: 'application/xhtml+xml' }],
+    'OPS/book.opf',
+    Object.keys(entries),
+    'book.epub'
+  )
+}
+
+test('The edition by the same translator and publisher wins over one that lists only the author', () => {
+  const plain = {
+    bookname: '데일 카네기 자기관리론',
+    authors: '데일 카네기',
+    publisher: '도훈출판사',
+    isbn13: '9791185254548',
+  }
+  const wanted = {
+    bookname: '데일 카네기 자기관리론 ',
+    authors: '데일 카네기 지음 ;임상훈 옮김',
+    publisher: '현대지성',
+    isbn13: '9791191280333',
+  }
+  const englishNotice = '<p>No part may be reproduced without permission in writing from the publisher.</p>'
+  for (const [creator, rights, score] of [
+    ['데일 카네기 지음 | 임상훈 옮김', '<p>펴낸곳 (주)현대지성</p><p>출판등록 제406호</p>' + englishNotice, 240],
+    ['데일 카네기', '<p>펴낸곳 | (주)현대지성</p><p>출판등록 | 제406호</p>', 215],
+    ['데일 카네기', '<p>옮긴이 · 임상훈</p><p>펴낸이 · 박명곤</p>', 220],
+    ['데일 카네기 저 / 임상훈 역', englishNotice, 220],
+  ]) {
+    const { service } = createService({ docs: [plain, wanted] })
+    const result = lookupWithRightsPage(service, creator, rights)
+    assert.equal(result.selectedDoc.isbn13, wanted.isbn13, creator + ' ' + rights)
+    assert.equal(result.matchedScore, score, creator + ' ' + rights)
+  }
+})
+
+test('A subtitle or author role in the catalog does not lose to a rarely borrowed bare entry', () => {
+  const pick = (title, creator, rights, docs) => {
+    const { service } = createService({ docs })
+    return lookupWithRightsPage(service, creator, rights, title).selectedDoc.isbn13
+  }
+  const doc = (bookname, authors, publisher, isbn13) => ({ bookname, authors, publisher, isbn13 })
+
+  // 검색 결과는 대출이 많은 순서로 옵니다.
+  for (const popularTitle of [
+    '모순 :양귀자 장편소설 ',
+    '모순:양귀자 장편소설',
+    '모순 =Contradiction',
+    '모순 - 양귀자 장편소설',
+  ]) {
+    assert.equal(
+      pick('모순', '양귀자', '', [
+        doc(popularTitle, '지은이: 양귀자', '쓰다', '9788998441012'),
+        doc('모순', '양귀자', '살림', '9789788985570'),
+      ]),
+      '9788998441012',
+      popularTitle
+    )
+  }
+  assert.equal(
+    pick('모순', '양귀자', '', [
+      doc('모순 [오디오북]', '양귀자', '오디언', '9788963206981'),
+      doc('모순', '양귀자', '살림', '9789788985570'),
+    ]),
+    '9789788985570',
+    'an audiobook label is not a subtitle'
+  )
+  assert.equal(
+    pick('습관의 힘: 개정판', '저자', '', [
+      doc('습관의 힘 :어린이판', '저자', '가', '9788960000001'),
+      doc('습관의 힘 :개정판', '저자', '나', '9788960000002'),
+    ]),
+    '9788960000002',
+    'when the EPUB names a subtitle, the same subtitle wins'
+  )
+  assert.equal(
+    pick('워런 버핏의 주주 서한', '워런 버핏', '<p>펴낸곳 에프엔미디어</p>', [
+      doc('워런 버핏의 주주 서한 :직접 쓴 유일한 책', '워런 버핏 지음 ;이건 옮김', '서울문화사', '9788926396780'),
+      doc('워런 버핏의 주주 서한 ', '워런 버핏 원저 ;이건 편역', '에프엔미디어', '9791188754649'),
+    ]),
+    '9791188754649'
+  )
+})
+
+test('Sentences in the body are not mistaken for a publisher or translator', () => {
+  const { service, searchRequests } = createService()
+  lookupWithRightsPage(
+    service,
+    '저자',
+    '<p>그는 다른 출판사 에서 수년간 일했다. 책을 옮김, 1986년 대학을 졸업했다.</p><p>from the publisher.</p>',
+    '본문만 있는 책'
+  )
+  assert.deepEqual(
+    [...new Set(searchRequests.map((query) => query.keyword || query.title))],
+    ['본문만 있는 책', '본문만 있는 책 저자', '저자', 'book'],
+    'only the title, author and file name are searched, never a phrase from the body'
   )
 })
 

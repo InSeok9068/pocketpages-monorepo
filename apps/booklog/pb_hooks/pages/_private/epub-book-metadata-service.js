@@ -944,7 +944,7 @@ function createEpubBookMetadataService(dependencies) {
         .replace(/(?:지은이|지음|글쓴이|글|저자)\s*[·:|-]?\s*/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()
-        .replace(/\s저$/, '')
+        .replace(/\s(?:원저|원작|저)$/, '')
 
       if (segment) {
         return segment
@@ -977,9 +977,30 @@ function createEpubBookMetadataService(dependencies) {
 
   function normalizePublisherName(input) {
     return String(input || '')
+      .replace(/^[\s·•ㆍ|｜:：]+/, '')
       .replace(/^(?:㈜|\(주\)|주식회사)\s*/i, '')
       .replace(/\s+/g, ' ')
       .trim()
+  }
+
+  // 판권 대신 본문 문장이 걸린 경우를 거르기 위해, 문장 부호나 숫자 없는 짧은 말만 이름으로 봅니다.
+  function isLikelyPersonName(name) {
+    return /^[^\d.,?!:;“”"'()<>]{2,20}$/.test(name) && name.split(' ').length <= 4
+  }
+
+  /**
+   * '저자 지음 | 옮긴이 옮김'처럼 저자 칸에 함께 적힌 옮긴이를 찾습니다.
+   * @param {string} authorText EPUB 저자 정보
+   * @returns {string} 옮긴이 이름, 없으면 빈 문자열
+   */
+  function extractAuthorFieldTranslator(authorText) {
+    const text = String(authorText || '')
+    const match =
+      text.match(/옮긴이\s*[·:：|]?\s*([^|│/,;]+)/)
+      || text.match(/(?:^|[|│/,;])\s*([^|│/,;]+?)\s*(?:옮김|역)(?=\s*(?:$|[|│/,;]))/)
+    const translator = match ? normalizeContributorName(match[1]) : ''
+
+    return isLikelyPersonName(translator) ? translator : ''
   }
 
   function extractMetadataPageTranslator(plainText) {
@@ -987,22 +1008,25 @@ function createEpubBookMetadataService(dependencies) {
       .replace(/\s+/g, ' ')
       .trim()
     const translatorMatch = normalizedText.match(
-      /(?:옮긴이|옮김|역자)\s*[:：]?\s*([\s\S]{1,60}?)(?=\s+(?:발행인|발행처|출판사|출판|편집|라이츠담당|디지털|디자인|등록|주소|판매|마케팅|전화|지은이|저자|작가|원작|그림|감수)|$)/i
+      /(?:옮긴\s?이|옮김|역자)\s*[:：]?\s*([\s\S]{1,60}?)(?=\s+(?:발행인|발행처|펴낸이|펴낸곳|출판사|출판|전자책|책임편집|주간|편집|라이츠담당|디지털|디자인|등록|주소|판매|마케팅|전화|지은이|저자|작가|원작|그림|감수)|$)/i
     )
 
     if (!translatorMatch) {
       return ''
     }
 
-    return normalizeContributorName(translatorMatch[1])
+    const translator = normalizeContributorName(translatorMatch[1].replace(/^[\s·•ㆍ|｜]+/, ''))
+
+    return isLikelyPersonName(translator) ? translator : ''
   }
 
   function extractMetadataPagePublisher(plainText) {
     const normalizedText = String(plainText || '')
       .replace(/\s+/g, ' ')
       .trim()
+    // '출판사'와 'publisher'는 본문이나 영어 저작권 문구에도 나오므로 뒤에 구분 기호가 있을 때만 이름표로 봅니다.
     const publisherMatch = normalizedText.match(
-      /(?:발행처|출판사|발행사|publisher)\s*[:：]?\s*([\s\S]{1,80}?)(?=\s+(?:인쇄|제작|등록|주소|판매|마케팅|전화|발행인|편집|라이츠담당|디지털|디자인|지은이|저자|원작|옮긴이|옮김|역자)|$)/i
+      /(?:(?:펴낸\s?곳|발행처|발행사)\s*[:：·•ㆍ|｜]?|(?:출판사|publisher)\s*[:：|｜])\s*([\s\S]{1,80}?)(?=\s*[|｜]|\s+(?:펴낸이|출판등록|출판신고|출판사|임프린트|브랜드|부사장|대표|인쇄|제작|등록|주소|판매|마케팅|전화|발행인|편집|라이츠담당|디지털|디자인|지은이|저자|원작|옮긴이|옮김|역자)|$)/i
     )
 
     if (!publisherMatch) {
@@ -1293,7 +1317,7 @@ function createEpubBookMetadataService(dependencies) {
     entryNames
   ) {
     const metadataEntryPaths = buildMetadataEntryPaths(manifestItems, packageDocumentPath, entryNames)
-    let translator = ''
+    let translator = extractAuthorFieldTranslator(epubMetadata && epubMetadata.author)
     let publisher = normalizePublisherName(
       epubMetadata && (epubMetadata.publisher || epubMetadata.source)
         ? epubMetadata.publisher || epubMetadata.source
@@ -1456,7 +1480,13 @@ function createEpubBookMetadataService(dependencies) {
     const publisherText = normalizeMatchText(matchInput && matchInput.publisher ? matchInput.publisher : '')
     const epubIsbn13 = extractDigits(matchInput && matchInput.isbn13 ? matchInput.isbn13 : '')
     const docTitle = normalizeMatchText(doc && doc.bookname)
+    // '모순 :양귀자 장편소설'처럼 부제가 붙은 책도 EPUB 제목이 '모순'이면 같은 제목으로 봅니다.
+    const docMainTitle = normalizeMatchText(String((doc && doc.bookname) || '').split(/\s*[:：=]|\s+[-/]\s+/)[0])
     const docAuthor = normalizeMatchText(doc && doc.authors)
+    // 옮긴이까지 자세히 적힌 책이 저자만 적힌 책보다 낮은 점수를 받지 않게, 저자 이름만 따로도 비교합니다.
+    const docPrimaryAuthor = normalizeMatchText(
+      extractPrimaryAuthorName(String((doc && doc.authors) || '').replace(/;/g, '|'))
+    )
     const docPublisher = normalizeMatchText(doc && doc.publisher)
     const docIsbn13 = extractDigits(doc && doc.isbn13)
     let score = 0
@@ -1482,7 +1512,8 @@ function createEpubBookMetadataService(dependencies) {
     }
 
     if (titleTexts.length > 0 && docTitle) {
-      if (containsAnyComparableText(docTitle, titleTexts) && titleTexts.indexOf(docTitle) !== -1) {
+      // EPUB 제목에도 부제가 있으면 부제까지 같은 책이 앞서도록, 부제를 뗀 제목은 EPUB 제목 전체와만 비교합니다.
+      if (titleTexts.indexOf(docTitle) !== -1 || docMainTitle === titleTexts[0]) {
         score += 120
         details.titleExact = true
         details.titleScore = 120
@@ -1494,7 +1525,7 @@ function createEpubBookMetadataService(dependencies) {
     }
 
     if (authorText && docAuthor) {
-      if (docAuthor === authorText) {
+      if (docAuthor === authorText || docPrimaryAuthor === authorText) {
         score += 70
         details.authorExact = true
         details.authorScore = 70

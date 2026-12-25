@@ -1,6 +1,8 @@
 const { globalApi } = require('pocketpages')
 const { dbg } = globalApi
 
+// 도서관정보나루가 모르는 ISBN을 상세 조회했을 때의 코드입니다. 장애가 아니라 '없는 책'이라는 정상 응답입니다.
+const ISBN_NOT_FOUND_CODE = 'isbnMpngErr'
 const DEFAULT_BASE_URL = 'https://data4library.kr/api'
 const DEFAULT_TIMEOUT_SECONDS = 15
 
@@ -90,7 +92,7 @@ function requestData4LibraryJson(config, path, query) {
     throw new Error('도서관정보나루 API 응답 형식이 올바르지 않습니다.')
   }
 
-  if (response.json.response.error) {
+  if (response.json.response.error && response.json.response.errCode !== ISBN_NOT_FOUND_CODE) {
     throw new Error('도서관정보나루 API 오류: ' + redactKey(response.json.response.error))
   }
 
