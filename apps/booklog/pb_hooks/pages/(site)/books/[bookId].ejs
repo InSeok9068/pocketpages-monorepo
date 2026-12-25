@@ -756,9 +756,6 @@
           <p class="text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
             <%= highlight.quoteText %>
           </p>
-          <% if (highlight.noteText) { %>
-          <%- include('highlight-note.ejs', { noteText: highlight.noteText }) %>
-          <% } %>
           <div class="mt-2.5 flex items-end justify-between gap-3">
             <div class="min-w-0 flex-1">
               <% if (highlight.label) { %>
@@ -799,6 +796,9 @@
               </form>
             </div>
           </div>
+          <% if (highlight.noteText) { %>
+          <%- include('highlight-note.ejs', { noteText: highlight.noteText }) %>
+          <% } %>
         </div>
         <form
           x-show="editing"
@@ -828,7 +828,7 @@
               name="noteText"
               rows="3"
               maxlength="5000"
-              class="box-border block w-full min-w-0 rounded-[0.8rem] border-0 bg-[#fff3c9] px-4 py-4 [font-family:inherit] text-[15px] leading-7 text-[#4a3a1c] shadow-[inset_0_0_0_1px_rgba(171,126,32,0.16)] transition outline-none focus:shadow-[inset_0_0_0_1.5px_rgba(171,126,32,0.55)]">
+              class="box-border block w-full min-w-0 rounded-[0.8rem] border-0 bg-[#fff9e2] px-4 py-4 [font-family:inherit] text-[15px] leading-7 text-[#4a3a1c] shadow-[inset_0_0_0_1px_rgba(171,126,32,0.16)] transition outline-none focus:shadow-[inset_0_0_0_1.5px_rgba(171,126,32,0.55)]">
 <%= highlight.noteText %></textarea>
           </label>
           <div class="flex flex-wrap gap-2">

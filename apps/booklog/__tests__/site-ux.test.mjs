@@ -199,6 +199,11 @@ test('A book with more than 50 quotes links to a list of only its quotes, which 
   assert.equal(links.length, 30)
   assert.equal($('.whitespace-pre-line').length, 1, 'only a quote with a memo shows one')
   assert.equal(links.eq(1).find('.whitespace-pre-line').text(), '메모 <b>54</b>\n둘째 줄')
+  assert.equal(
+    links.eq(1).children().last().find('.whitespace-pre-line').length,
+    1,
+    'the memo comes after the source of the quote'
+  )
   assert.ok(!$('body').text().includes('다른 책의 문구'))
   const from = new URL(links.first().attr('href'), service.baseUrl).searchParams.get('from')
   assert.equal(from, bookHighlights, 'a quote opened from here comes back to the filtered list')
@@ -209,6 +214,11 @@ test('A book with more than 50 quotes links to a list of only its quotes, which 
   links = $('a[data-book-detail]')
   assert.equal(links.length, 25, 'the second page holds the remaining quotes of this book only')
   assert.equal(links.last().find('.whitespace-pre-line').text(), '메모 <b>1</b>\n둘째 줄')
+  assert.equal(
+    links.last().children().last().find('.whitespace-pre-line').length,
+    1,
+    'the memo comes after the source of the quote'
+  )
   assert.ok(
     links.toArray().every((link) =>
       $(link)
