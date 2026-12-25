@@ -200,9 +200,9 @@ test('A book with more than 50 quotes links to a list of only its quotes, which 
   assert.equal($('.whitespace-pre-line').length, 1, 'only a quote with a memo shows one')
   assert.equal(links.eq(1).find('.whitespace-pre-line').text(), '메모 <b>54</b>\n둘째 줄')
   assert.equal(
-    links.eq(1).children().last().find('.whitespace-pre-line').length,
+    links.eq(1).children().eq(1).find('.whitespace-pre-line').length,
     1,
-    'the memo comes after the source of the quote'
+    'the memo comes right under the quote'
   )
   assert.ok(!$('body').text().includes('다른 책의 문구'))
   const from = new URL(links.first().attr('href'), service.baseUrl).searchParams.get('from')
@@ -215,9 +215,9 @@ test('A book with more than 50 quotes links to a list of only its quotes, which 
   assert.equal(links.length, 25, 'the second page holds the remaining quotes of this book only')
   assert.equal(links.last().find('.whitespace-pre-line').text(), '메모 <b>1</b>\n둘째 줄')
   assert.equal(
-    links.last().children().last().find('.whitespace-pre-line').length,
+    links.last().children().eq(1).find('.whitespace-pre-line').length,
     1,
-    'the memo comes after the source of the quote'
+    'the memo comes right under the quote'
   )
   assert.ok(
     links.toArray().every((link) =>
@@ -769,6 +769,62 @@ test('도서함 필터 화살표는 스크롤 영역 밖에 표시되고 끝까�
     )
   } finally {
     await filterBrowser.close()
+  }
+})
+
+test('Review lists name the book first and keep the line breaks of the review', async () => {
+  const save = (reviewText) =>
+    fetch(service.baseUrl + '/xapi/books/save-review', {
+      method: 'POST',
+      headers: { Cookie: cookie },
+      redirect: 'manual',
+      body: new URLSearchParams({ bookId: 'book00000000001', reviewText }),
+    })
+  const original = (await html(bookPath))('textarea[name=reviewText]').val().trim()
+  try {
+    assert.equal((await save('첫 줄 <b>생각</b>\n\n둘째 문단')).status, 303)
+    let $ = await html('/reviews?q=둘째 문단')
+    const card = $('a[data-book-detail]')
+    assert.equal(card.length, 1)
+    assert.ok(card.text().trim().startsWith('테스트 책 1'))
+    assert.equal(card.find('.whitespace-pre-line').text(), '첫 줄 <b>생각</b>\n\n둘째 문단')
+
+    $ = await html('/xapi/reviews-more?offset=30')
+    const moreCard = $('a[data-book-detail]').first()
+    assert.ok(moreCard.text().trim().startsWith('테스트 책'), 'reviews loaded later look the same')
+    assert.match(moreCard.find('.whitespace-pre-line').text(), /^저장된 감상평/)
+  } finally {
+    await save(original)
+  }
+})
+
+test('Home offers to continue the most recently read book that can be opened', async () => {
+  const setShelf = async (book, options) => {
+    const response = await fetch(service.baseUrl + '/_test/shelf?' + new URLSearchParams({ book, ...options }), {
+      method: 'POST',
+    })
+    assert.equal(response.status, 200, await response.text())
+  }
+  const books = ['book00000000001', 'book00000000002', 'book00000000003', 'finishedbook001']
+  try {
+    let $ = await html('/')
+    assert.equal($('[data-continue-reading]').length, 0, 'nothing is offered before any book is read')
+
+    await setShelf(books[0], { file: true, readAt: '2026-02-01T00:00:00Z' })
+    await setShelf(books[1], { file: true, readAt: '2026-02-02T00:00:00Z', percent: 38 })
+    await setShelf(books[2], { readAt: '2026-02-03T00:00:00Z' })
+    await setShelf(books[3], { file: true, status: 'finished', readAt: '2026-02-04T00:00:00Z' })
+    $ = await html('/')
+    const card = $('[data-continue-reading]')
+    assert.equal(card.length, 1)
+    assert.equal(
+      card.attr('href'),
+      '/books/book00000000002/read',
+      'books without a file or already finished are skipped'
+    )
+    for (const text of ['테스트 책 2', '38%', '이어 읽기']) assert.ok(card.text().includes(text), text)
+  } finally {
+    for (const book of books) await setShelf(book, { status: book === 'finishedbook001' ? 'finished' : 'reading' })
   }
 })
 

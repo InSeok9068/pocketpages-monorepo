@@ -1,4 +1,4 @@
-/* global onBootstrap, routerAdd, require, $app, $os, __hooks, Record */
+/* global onBootstrap, routerAdd, require, $app, $os, $filesystem, $security, __hooks, Record */
 onBootstrap(function (event) {
   event.next()
   $app.importCollectionsByMarshaledJSON($os.readFile(__hooks + '/test-schema.json'), false)
@@ -152,4 +152,33 @@ routerAdd('POST', '/_test/reset-popular-books-cache', function (event) {
 
 routerAdd('POST', '/_test/popular-books-job', function (event) {
   return event.json(200, require(__hooks + '/jobs/popular-books-job.js').run())
+})
+
+// 이어 읽기 카드가 고르는 책을 바꿔 봅니다. 읽은 시각과 상태, 파일 연결 여부만 바꿉니다.
+routerAdd('POST', '/_test/shelf', function (event) {
+  const { dateutil } = require('@pocketpages/utils')
+  const query = event.request.url.query()
+  const bookId = String(query.get('book'))
+  const shelf = $app.findFirstRecordByFilter('book_shelves', 'user_id = "user00000000001" && book_id = {:bookId}', {
+    bookId: bookId,
+  })
+  let fileId = ''
+  if (String(query.get('file')) === 'true') {
+    const file = new Record($app.findCollectionByNameOrId('book_files'))
+    file.set('book_id', bookId)
+    file.set('stored_file', $filesystem.fileFromBytes([80, 75, 3, 4], 'fixture.epub'))
+    file.set('original_name', 'fixture.epub')
+    file.set('mime_type', 'application/epub+zip')
+    file.set('file_size', 4)
+    file.set('file_hash', $security.randomString(32))
+    $app.save(file)
+    fileId = file.id
+  }
+  const readAt = String(query.get('readAt') || '')
+  shelf.set('book_file_id', fileId)
+  shelf.set('status', String(query.get('status') || 'reading'))
+  shelf.set('last_read_at', readAt ? dateutil.toDbDateTime(readAt) : '')
+  shelf.set('progress_percent', Number(query.get('percent') || 0))
+  $app.save(shelf)
+  return event.json(200, { ok: true })
 })

@@ -236,12 +236,12 @@
         <p class="text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
           <%= item.quoteText %>
         </p>
+        <% if (item.noteText) { %>
+        <%- include('highlight-note.ejs', { noteText: item.noteText }) %>
+        <% } %>
         <p class="mt-2.5 text-[12px] leading-5 text-stone-600"><%= item.bookTitle %></p>
         <% if (item.highlightedAt) { %>
         <p class="mt-1.5 text-[12px] font-medium text-stone-400"><%= item.highlightedAt %></p>
-        <% } %>
-        <% if (item.noteText) { %>
-        <%- include('highlight-note.ejs', { noteText: item.noteText }) %>
         <% } %>
       </a>
       <% } %>

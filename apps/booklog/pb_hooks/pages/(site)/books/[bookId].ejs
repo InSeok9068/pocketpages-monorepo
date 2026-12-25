@@ -756,6 +756,9 @@
           <p class="text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
             <%= highlight.quoteText %>
           </p>
+          <% if (highlight.noteText) { %>
+          <%- include('highlight-note.ejs', { noteText: highlight.noteText }) %>
+          <% } %>
           <div class="mt-2.5 flex items-end justify-between gap-3">
             <div class="min-w-0 flex-1">
               <% if (highlight.label) { %>
@@ -796,9 +799,6 @@
               </form>
             </div>
           </div>
-          <% if (highlight.noteText) { %>
-          <%- include('highlight-note.ejs', { noteText: highlight.noteText }) %>
-          <% } %>
         </div>
         <form
           x-show="editing"

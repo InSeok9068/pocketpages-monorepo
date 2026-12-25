@@ -1,0 +1,11 @@
+<span class="flex items-baseline justify-between gap-3">
+  <span class="min-w-0 text-[15px] leading-6 font-semibold tracking-[-0.02em] break-words text-stone-900 sm:text-base">
+    <%= bookTitle %>
+  </span>
+  <% if (reviewedAt) { %>
+  <span class="shrink-0 text-[12px] leading-5 font-medium text-stone-500"><%= reviewedAt %></span>
+  <% } %>
+</span>
+<p class="m-0 mt-2 text-[15px] leading-7 break-words text-stone-700">
+  <span class="whitespace-pre-line"><%= reviewText %></span>
+</p>
