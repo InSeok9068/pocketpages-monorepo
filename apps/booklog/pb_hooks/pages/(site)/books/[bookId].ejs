@@ -753,7 +753,7 @@
           x-on:contextmenu.prevent
           x-on:keydown.enter.self.prevent="editing = true; $nextTick(() => $refs.editForm.elements.noteText.focus())"
           class="rounded-lg select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-stone-500">
-          <p class="m-0 text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
+          <p class="m-0 text-[15px] leading-[1.65] font-medium tracking-[-0.02em] text-stone-900 sm:text-base">
             <%= highlight.quoteText %>
           </p>
           <% if (highlight.noteText) { %>
@@ -819,7 +819,7 @@
             type="hidden"
             name="highlightId"
             value="<%= highlight.id %>" />
-          <p class="mt-0 text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
+          <p class="mt-0 text-[15px] leading-[1.65] font-medium tracking-[-0.02em] text-stone-900 sm:text-base">
             <%= highlight.quoteText %>
           </p>
           <label class="block space-y-2">
@@ -881,7 +881,7 @@
     id="book-review"
     class="relative rounded-[2rem] border border-stone-200/80 bg-white/80 p-5 shadow-[0_18px_45px_rgba(73,54,31,0.08)] backdrop-blur-sm">
     <div class="space-y-2">
-      <h3 class="text-xl font-semibold tracking-tight text-stone-950 sm:text-2xl">감상평</h3>
+      <h3 class="m-0 text-xl font-semibold tracking-tight text-stone-950 sm:text-2xl">감상평</h3>
     </div>
 
     <% if (reviewText.trim()) { %>
@@ -944,7 +944,7 @@
   <% if (showAudioJob) { %>
   <section
     class="space-y-4 rounded-[2rem] border border-stone-200/80 bg-white/80 p-5 shadow-[0_18px_45px_rgba(73,54,31,0.08)] backdrop-blur-sm">
-    <h3 class="text-xl font-semibold tracking-tight text-stone-950 sm:text-2xl">AI 오디오북</h3>
+    <h3 class="mt-0 mb-5 text-xl font-semibold tracking-tight text-stone-950 sm:text-2xl">AI 오디오북</h3>
     <% if (audioJobError) { %>
     <p class="text-sm text-stone-600"><%= audioJobError %></p>
     <% } else { %>
