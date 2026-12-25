@@ -150,7 +150,7 @@ test('Lists and HTMX fragments link to the selected record and preserve list con
   const from = '/library?q=테스트&status=reading&sort=title&limit=100'
   let $ = await html(bookPath + '?from=' + encodeURIComponent(from) + '&highlight=quote0000000001')
   assert.equal($('main a').first().attr('href'), from)
-  assert.equal($('#highlight-quote0000000001').length, 1, 'an older highlight outside the latest 20 is included')
+  assert.equal($('#highlight-quote0000000001').length, 1, 'an older highlight outside the latest 50 is included')
   assert.equal($('#book-review').length, 1)
   const response = await fetch(service.baseUrl + '/xapi/books/save-review', {
     method: 'POST',
@@ -171,13 +171,21 @@ test('Lists and HTMX fragments link to the selected record and preserve list con
   }
 })
 
-test('A book with more than 20 quotes links to a list of only its quotes, which keeps the filter while paging', async () => {
+test('A book with more than 50 quotes links to a list of only its quotes, which keeps the filter while paging', async () => {
   const bookHighlights = '/highlights?book=book00000000001'
   let $ = await html(bookPath)
-  assert.equal($('article[id^="highlight-"]').length, 20)
-  assert.equal($(`a[href="${bookHighlights}"]`).text().trim(), '이 책 문구 전체 55개 보기')
+  assert.equal($('article[id^="highlight-"]').length, 50)
+  assert.equal($(`a[href="${bookHighlights}"]`).last().text().trim(), '이 책 문구 전체 55개 보기')
+  assert.equal($('article[x-cloak]').length, 47, 'only the latest three quotes are open at first')
+  $ = await html(bookPath + '?highlight=quote0000000040')
+  assert.equal($('article[x-cloak]').length, 27, 'the page opens far enough to show the linked quote')
   $ = await html('/books/book00000000002')
-  assert.equal($('a[href^="/highlights?book="]').length, 0, 'a book with few quotes shows them all without the link')
+  assert.equal($('article[x-cloak]').length, 0, 'a book with few quotes is not folded')
+  assert.equal(
+    $('a[href="/highlights?book=book00000000002"]').length,
+    1,
+    'a book with few quotes links to its list only from the heading'
+  )
 
   $ = await html('/highlights')
   assert.ok($('body').text().includes('다른 책의 문구'), 'the unfiltered list shows every book')
@@ -189,6 +197,8 @@ test('A book with more than 20 quotes links to a list of only its quotes, which 
   assert.equal($('input[type=hidden][name=book]').val(), 'book00000000001', 'searching stays within the book')
   let links = $('a[data-book-detail]')
   assert.equal(links.length, 30)
+  assert.equal($('.whitespace-pre-line').length, 1, 'only a quote with a memo shows one')
+  assert.equal(links.eq(1).find('.whitespace-pre-line').text(), '메모 <b>54</b>\n둘째 줄')
   assert.ok(!$('body').text().includes('다른 책의 문구'))
   const from = new URL(links.first().attr('href'), service.baseUrl).searchParams.get('from')
   assert.equal(from, bookHighlights, 'a quote opened from here comes back to the filtered list')
@@ -198,6 +208,7 @@ test('A book with more than 20 quotes links to a list of only its quotes, which 
   $ = await html(more.attr('hx-get'))
   links = $('a[data-book-detail]')
   assert.equal(links.length, 25, 'the second page holds the remaining quotes of this book only')
+  assert.equal(links.last().find('.whitespace-pre-line').text(), '메모 <b>1</b>\n둘째 줄')
   assert.ok(
     links.toArray().every((link) =>
       $(link)
@@ -405,6 +416,39 @@ test('Holding a highlight card opens its inline editor without treating taps or 
     await expect(article).toContainText('길게 눌러 남긴 메모')
     await expect(quote).toHaveText(originalQuote)
     await expect(editor).toBeHidden()
+
+    await page.goto(service.baseUrl + bookPath)
+    await page.getByRole('link', { name: '인상 깊은 문구 55개' }).click()
+    await expect(page).toHaveURL(service.baseUrl + '/highlights?book=book00000000001')
+    await expect(page.locator('a[data-book-detail]')).toHaveCount(30)
+    await page.getByRole('link', { name: '더 보기', exact: true }).click()
+    await expect(page.locator('a[data-book-detail]')).toHaveCount(55)
+    await page.getByRole('link', { name: '책으로', exact: true }).click()
+    await expect(page).toHaveURL(service.baseUrl + bookPath)
+    const cards = page.locator('article[id^="highlight-"]:visible')
+    const more = page.getByRole('button', { name: '문구 더 보기' })
+    const fold = page.getByRole('button', { name: '문구 접기' })
+    for (const count of [3, 13, 23, 33, 43]) {
+      await expect(cards).toHaveCount(count)
+      await expect(fold).toHaveCount(0)
+      await more.click()
+    }
+    await expect(cards).toHaveCount(50)
+    await expect(more).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '이 책 문구 전체 55개 보기' })).toBeVisible()
+    await fold.click()
+    await expect(cards).toHaveCount(3)
+    await expect(more).toBeInViewport()
+
+    const folded = page.locator('#highlight-quote0000000040')
+    await page.goto(service.baseUrl + bookPath + '?highlight=quote0000000040#highlight-quote0000000040')
+    await expect(folded).toBeInViewport()
+    await folded.locator('[tabindex="0"]').press('Enter')
+    await folded.getByRole('textbox', { name: '메모', exact: true }).fill('첫 줄\n둘째 줄')
+    await folded.getByRole('button', { name: '저장' }).click()
+    await expect(folded).toContainText('내 메모')
+    await expect(folded).toBeInViewport()
+    assert.equal(new URL(page.url()).hash, '#highlight-quote0000000040')
   } finally {
     await highlightBrowser.close()
   }

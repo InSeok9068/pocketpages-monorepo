@@ -114,6 +114,7 @@
       bookId: '',
       bookTitle: '',
       quoteText: '',
+      noteText: '',
       highlightedAtValue: '',
     })
   )
@@ -127,6 +128,7 @@
         'book_highlights.book_id as bookId',
         'books.title as bookTitle',
         'book_highlights.quote_text as quoteText',
+        'book_highlights.note_text as noteText',
         'book_highlights.highlighted_at as highlightedAtValue'
       )
       .from('book_highlights')
@@ -147,6 +149,7 @@
       bookId: String(row.bookId || '').trim(),
       bookTitle: bookTitleService.getMainTitle(String(row.bookTitle || '제목 없음')),
       quoteText: String(row.quoteText || '').trim(),
+      noteText: String(row.noteText || '').trim(),
       highlightedAt: highlightedAtValue ? dateutil.formatDate(highlightedAtValue, dateutil.FORMATS.DATE) : '',
     })
   }
@@ -233,6 +236,9 @@
         <p class="text-[15px] leading-[1.65] font-semibold tracking-[-0.02em] text-stone-900 sm:text-base">
           <%= item.quoteText %>
         </p>
+        <% if (item.noteText) { %>
+        <%- include('highlight-note.ejs', { noteText: item.noteText }) %>
+        <% } %>
         <p class="mt-2.5 text-[12px] leading-5 text-stone-600"><%= item.bookTitle %></p>
         <% if (item.highlightedAt) { %>
         <p class="mt-1.5 text-[12px] font-medium text-stone-400"><%= item.highlightedAt %></p>

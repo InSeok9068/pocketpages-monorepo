@@ -64,7 +64,11 @@
   let shelfRecord = null
   let reviewRecord = null
   let bookFileRecord = null
-  const highlightPreviewLimit = 20
+  const highlightPreviewLimit = 50
+  // 몇 개만 숨기면 누르는 수고가 더 크므로, 문구가 충분히 많을 때만 접습니다.
+  const highlightFoldThreshold = 5
+  const highlightUnfoldedCount = 3
+  const highlightRevealStep = 10
   let highlightRecords = []
   let highlightTotalCount = 0
   let highlightCards = []
@@ -345,6 +349,17 @@
       noteText: String(highlight.get('note_text') || '').trim(),
     }
   })
+
+  const highlightCount = highlightTotalCount || highlightCards.length
+  const shouldFoldHighlights = highlightCards.length > highlightFoldThreshold
+  let initialHighlightCount = shouldFoldHighlights ? highlightUnfoldedCount : highlightCards.length
+
+  // 다른 화면에서 고른 문구가 접힌 쪽에 있으면 그 문구까지 펼친 채로 보여 줍니다.
+  for (let index = highlightUnfoldedCount; index < highlightCards.length; index += 1) {
+    if (highlightCards[index].id === selectedHighlightId) {
+      while (initialHighlightCount <= index) initialHighlightCount += highlightRevealStep
+    }
+  }
 
   let bookMetaText = publicationDate
 
@@ -675,15 +690,29 @@
 
   <section
     class="rounded-[2rem] border border-stone-200/80 bg-white/80 p-5 shadow-[0_18px_45px_rgba(73,54,31,0.08)] backdrop-blur-sm">
-    <div class="space-y-2">
-      <h3 class="text-xl font-semibold tracking-tight text-stone-950 sm:text-2xl">인상 깊은 문구</h3>
-    </div>
+    <% if (highlightCount > 0) { %>
+    <a
+      href="/highlights?book=<%= bookId %>"
+      class="inline-flex items-center gap-2 rounded-lg text-stone-950 no-underline transition hover:text-stone-700 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-stone-500">
+      <h3 class="m-0 text-xl font-semibold tracking-tight sm:text-2xl">인상 깊은 문구</h3>
+      <span class="text-sm font-semibold text-stone-500"><%= highlightCount %>개</span>
+      <span
+        class="i-lucide-arrow-right h-5 w-5"
+        aria-hidden="true"></span>
+    </a>
+    <% } else { %>
+    <h3 class="m-0 text-xl font-semibold tracking-tight text-stone-950 sm:text-2xl">인상 깊은 문구</h3>
+    <% } %>
 
     <% if (highlightCards.length > 0) { %>
-    <div class="mt-5 space-y-3">
+    <div
+      x-data="{ visibleCount: <%= initialHighlightCount %> }"
+      class="mt-5 space-y-3">
       <% for (let index = 0; index < highlightCards.length; index += 1) { const highlight = highlightCards[index] %>
       <article
         id="highlight-<%= highlight.id %>"
+        x-show="visibleCount > <%= index %>"
+        <%= index < initialHighlightCount ? '' : 'x-cloak' %>
         x-data="{
           editing: false,
           press: null,
@@ -728,7 +757,7 @@
             <%= highlight.quoteText %>
           </p>
           <% if (highlight.noteText) { %>
-          <p class="mt-2.5 text-sm leading-6 text-stone-600"><%= highlight.noteText %></p>
+          <%- include('highlight-note.ejs', { noteText: highlight.noteText }) %>
           <% } %>
           <div class="mt-2.5 flex items-end justify-between gap-3">
             <div class="min-w-0 flex-1">
@@ -799,7 +828,7 @@
               name="noteText"
               rows="3"
               maxlength="5000"
-              class="box-border block w-full min-w-0 rounded-[1.25rem] border-0 bg-white/80 px-4 py-4 text-[15px] leading-7 text-[#2f251c] shadow-[inset_0_0_0_1px_rgba(118,87,52,0.1)] transition outline-none placeholder:text-[#b59f87]">
+              class="box-border block w-full min-w-0 rounded-[0.8rem] border-0 bg-[#fff3c9] px-4 py-4 [font-family:inherit] text-[15px] leading-7 text-[#4a3a1c] shadow-[inset_0_0_0_1px_rgba(171,126,32,0.16)] transition outline-none focus:shadow-[inset_0_0_0_1.5px_rgba(171,126,32,0.55)]">
 <%= highlight.noteText %></textarea>
           </label>
           <div class="flex flex-wrap gap-2">
@@ -818,13 +847,25 @@
         </form>
       </article>
       <% } %>
-      <% if (highlightTotalCount) { %>
-      <div class="flex justify-center pt-1">
+      <% if (shouldFoldHighlights) { %>
+      <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+        <button
+          type="button"
+          x-ref="foldButton"
+          x-on:click="if (visibleCount < <%= highlightCards.length %>) { visibleCount += <%= highlightRevealStep %> } else { visibleCount = <%= highlightUnfoldedCount %>; $nextTick(() => $refs.foldButton.scrollIntoView({ block: 'center' })) }"
+          x-text="visibleCount < <%= highlightCards.length %> ? '문구 더 보기' : '문구 접기'"
+          class="inline-flex items-center rounded-full border-none bg-[#efe2d2] px-5 py-3 text-sm font-semibold text-[#8e5521] ring-0 transition outline-none hover:bg-[#ead9c4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-600">
+          문구 더 보기
+        </button>
+        <% if (highlightTotalCount) { %>
         <a
+          x-show="visibleCount >= <%= highlightCards.length %>"
+          x-cloak
           href="/highlights?book=<%= bookId %>"
           class="inline-flex items-center rounded-full bg-stone-900 px-5 py-3 text-sm font-semibold text-white no-underline shadow-[0_10px_22px_rgba(24,19,16,0.12)]">
           이 책 문구 전체 <%= highlightTotalCount %>개 보기
         </a>
+        <% } %>
       </div>
       <% } %>
     </div>

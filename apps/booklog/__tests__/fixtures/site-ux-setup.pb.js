@@ -44,6 +44,7 @@ onBootstrap(function (event) {
     highlight.set('user_id', user.id)
     highlight.set('book_id', 'book00000000001')
     highlight.set('quote_text', '저장된 문구 ' + index)
+    if (index === 1 || index === 54) highlight.set('note_text', '메모 <b>' + index + '</b>\n둘째 줄')
     highlight.set('highlighted_at', new Date(Date.UTC(2026, 0, index)).toISOString())
     $app.save(highlight)
   }

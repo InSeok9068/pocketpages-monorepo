@@ -32,6 +32,9 @@
   const noteText = String(form.noteText || '').trim()
   const fromPath = resolve('book-navigation').getBackHref(form.from)
   const bookDetailPath = '/books/' + bookId + '?from=' + encodeURIComponent(fromPath)
+  // 저장한 문구가 접힌 목록 안에 있어도 그 자리로 돌아가게 합니다.
+  const savedHighlightPath =
+    bookDetailPath + '&highlight=' + encodeURIComponent(highlightId) + '#highlight-' + encodeURIComponent(highlightId)
   let errorMessage = ''
 
   dbg('xapi/books/update-highlight:start', {
@@ -60,11 +63,11 @@
 
     dbg('xapi/books/update-highlight:redirect', {
       status: 303,
-      redirectTo: bookDetailPath,
+      redirectTo: savedHighlightPath,
       message: '메모를 저장했습니다.',
       highlightId: highlightId,
     })
-    redirect(bookDetailPath, {
+    redirect(savedHighlightPath, {
       status: 303,
       message: '메모를 저장했습니다.',
     })
