@@ -7176,14 +7176,25 @@ window.booklogReaderLogic = (function () {
       })
   }
 
+  function openedFrom(path) {
+    return hasSameOriginReferrer() && new URL(document.referrer).pathname === path
+  }
+
+  // 홈의 이어 읽기로 들어왔으면 홈으로 돌아가고, 그 밖에는 책 상세로 갑니다.
+  function goBack(component) {
+    leaveReader(component, openedFrom('/') || openedFrom('/books/' + bookId))
+  }
+
   function goToBookDetail(component) {
-    var detailPath = '/books/' + bookId
-    var fromDetail = hasSameOriginReferrer() && new URL(document.referrer).pathname === detailPath
+    leaveReader(component, openedFrom('/books/' + bookId))
+  }
+
+  function leaveReader(component, returnsToOpener) {
     // 화살표를 누르면 아직 뒤로가기가 시작되지 않았으므로 저장 보호 항목까지 건너뜁니다.
     var guarded = window.history.state && window.history.state.readerSaveGuard
     leavePageWithSavedProgress(component, {
-      historyDelta: fromDetail ? (guarded ? -2 : -1) : 0,
-      nextLocation: detailPath,
+      historyDelta: returnsToOpener ? (guarded ? -2 : -1) : 0,
+      nextLocation: '/books/' + bookId,
       saveOptions: {
         silent: true,
         skipIfUnchanged: false,
@@ -7357,6 +7368,7 @@ window.booklogReaderLogic = (function () {
     saveSelectedHighlight: saveSelectedHighlight,
     clearSelectedHighlight: clearSelectedHighlight,
     saveCurrentPosition: saveCurrentPosition,
+    goBack: goBack,
     goToBookDetail: goToBookDetail,
     markBookFinished: markBookFinished,
     loadSavedPosition: loadSavedPosition,

@@ -365,6 +365,15 @@
 </section>
 <% } else { %>
 <script>
+  // 이어 읽기를 마치고 뒤로 돌아오면 브라우저가 읽기 전 홈을 보여 주므로, 새 진행률로 한 번 다시 불러옵니다.
+  window.addEventListener('pageshow', function () {
+    if (!window.history.state || !window.history.state.reloadOnReturn) return
+    window.history.replaceState(Object.assign({}, window.history.state, { reloadOnReturn: false }), '')
+    window.location.reload()
+  })
+</script>
+
+<script>
   window.booklogHomeUpload = {
     getUploadElapsedLabel: function (seconds) {
       if (seconds < 60) {
@@ -520,6 +529,7 @@
     <% if (continueBook) { %>
     <a
       data-continue-reading
+      onclick="window.history.replaceState(Object.assign({}, window.history.state, { reloadOnReturn: true }), '')"
       href="/books/<%= continueBook.bookId %>/read"
       class="box-border flex h-12 items-center gap-2 rounded-full bg-white/82 pr-4 pl-5 text-sm leading-5 text-stone-900 no-underline shadow-[0_10px_24px_rgba(73,54,31,0.07)] transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-500">
       <span class="min-w-0 truncate font-semibold"><%= continueBook.title %></span>

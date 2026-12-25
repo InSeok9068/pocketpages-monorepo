@@ -104,7 +104,7 @@ function sampleEpub(title, content) {
         + '</dc:title><dc:creator>테스트 저자</dc:creator><dc:language>ko</dc:language></metadata><manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>'
     ),
     'OEBPS/c1.xhtml': strToU8(
-      '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>본문</title></head><body>'
         + (content || '<h1>1장</h1><p>' + '업로드 화면을 확인하는 본문입니다. '.repeat(80) + '</p>')
         + '</body></html>'
     ),
@@ -206,6 +206,10 @@ async function openReadingBook(page, title, repetitions = 5) {
 
 async function openReader(page, bookPath) {
   await page.goto(service.baseUrl + bookPath + '/read')
+  await waitForOpenReader(page)
+}
+
+async function waitForOpenReader(page) {
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -287,6 +291,32 @@ test('A new browser context restores the reading paragraph saved through the rea
   } finally {
     await first.context().close()
     if (second) await second.context().close()
+  }
+})
+
+test('Leaving a book continued from home returns to home with the new progress and does not reopen the reader', async () => {
+  const page = await signedInPage()
+  try {
+    const bookPath = await openReadingBook(page, '홈에서 이어 읽기', 20)
+    await page.goto(service.baseUrl + '/library')
+    await page.goto(service.baseUrl + '/')
+    const card = page.locator('[data-continue-reading]')
+    await expect(card).toHaveAttribute('href', bookPath + '/read')
+    const before = await card.textContent()
+
+    await card.click()
+    await waitForOpenReader(page)
+    await moveToParagraph(page, 60)
+    await page.locator('a[aria-label="뒤로가기"]').click()
+    await page.waitForURL(service.baseUrl + '/')
+    await expect(card).toContainText('홈에서 이어 읽기')
+    await expect.poll(() => card.textContent()).not.toBe(before)
+    await expect(card).toContainText(/7\d%/)
+
+    await page.goBack()
+    await page.waitForURL(service.baseUrl + '/library')
+  } finally {
+    await page.context().close()
   }
 })
 
