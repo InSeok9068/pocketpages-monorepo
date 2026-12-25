@@ -1,3 +1,16 @@
+/* 글꼴을 정하지 않으면 한글 명조가 들어 있는 기기에서 화면 전체가 명조로 나오므로, 기기에 있는 고딕을 씁니다. */
+body {
+  font-family:
+    'Noto Sans KR',
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    'Apple SD Gothic Neo',
+    'Malgun Gothic',
+    sans-serif;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;
