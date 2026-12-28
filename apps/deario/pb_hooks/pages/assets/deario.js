@@ -121,7 +121,7 @@
       if (!content || content.hasAttribute("data-deario-initial-load")) return
       const dialog = content.closest("dialog")
       for (const control of dialog.querySelectorAll(
-        "[data-deario-image-preview], [data-deario-image-upload]",
+        "#diary-image-file, #diary-image-form [type='submit']",
       )) {
         control.disabled = false
       }

@@ -2,11 +2,11 @@
   meta('title', '통계 | Deario')
   meta('description', 'Deario 일기 통계')
 
-  if (!request.auth) {
-    dbg('deario/statistic:redirect', { status: 303, redirectTo: '/sign-in' })
-    redirect('/sign-in', { status: 303 })
-    return
-  }
+  const { loadStatistics } = resolve('diary-data')
+  const userId = String(request.auth.get('id'))
+  const statistics = loadStatistics($app, userId)
+
+  dbg('deario/statistic:loaded', { userId, monthCount: statistics.months.length })
 </script>
 
 <!-- slot:head -->
@@ -15,7 +15,7 @@
 <script src="<%= asset('/assets/statistic.js') %>"></script>
 
 <!-- slot:body -->
-<main class="responsive">
+<main class="responsive" data-statistics="<%= JSON.stringify(statistics) %>">
   <h1 class="h5">월별 일기 통계</h1>
   <canvas id="countChart" role="img" aria-label="최근 월별 일기 작성 수"></canvas>
   <h2 class="h5">월별 기분 분포</h2>

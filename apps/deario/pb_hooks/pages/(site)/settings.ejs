@@ -2,12 +2,6 @@
   meta('title', '설정 | Deario')
   meta('description', 'Deario 설정')
 
-  if (!request.auth) {
-    dbg('deario/settings:redirect', { status: 303, redirectTo: '/sign-in' })
-    redirect('/sign-in', { status: 303 })
-    return
-  }
-
   const { loadSettings } = resolve('settings-data')
   const userId = String(request.auth.get('id'))
   const settings = loadSettings($app, userId)

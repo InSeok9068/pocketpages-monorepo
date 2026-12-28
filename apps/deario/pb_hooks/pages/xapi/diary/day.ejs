@@ -1,15 +1,9 @@
 <script server>
-  const { sendError, sendRedirect } = resolve('htmx-response')
+  const { sendError } = resolve('htmx-response')
 
   if (request.method !== 'GET') {
     dbg('xapi/diary/day:rejected', { method: request.method })
     sendError(response, '잘못된 요청입니다.')
-    return
-  }
-
-  if (!request.auth) {
-    dbg('xapi/diary/day:redirect', { redirectTo: '/sign-in' })
-    sendRedirect(response, '/sign-in')
     return
   }
 

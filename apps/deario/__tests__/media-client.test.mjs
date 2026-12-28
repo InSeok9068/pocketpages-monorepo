@@ -137,56 +137,54 @@ test("변환한 글을 기존 본문 다음 줄에 더한다", async () => {
   assert.equal(textarea.value, "본문\n변환 결과")
 })
 
-function upload(flush = async () => true) {
-  const result = Promise.withResolvers()
-  const calls = { posts: 0, swaps: 0 }
-  const page = setup("image-upload.js", {
-    fetch() { calls.posts++; return result.promise },
-    htmx: { swap() { calls.swaps++ } },
+function upload({ flush = async () => true, saved = 0, type = "image/png" } = {}) {
+  const calls = { requests: 0, errors: [], resets: 0 }
+  const events = {}
+  const document = {
+    addEventListener: (name, fn) => { events[name] = fn },
+    querySelectorAll: () => Array(saved),
+  }
+  const source = readFileSync(new URL("../pb_hooks/pages/assets/image-upload.js", import.meta.url), "utf8")
+  vm.runInNewContext(source, {
+    document, window: { dearioEditor: { flush } }, showError: (message) => calls.errors.push(message),
   })
-  page.window.dearioEditor = { flush }
-  const respond = (status, headers = {}) =>
-    result.resolve(new Response('<nav id="diary-image-content"></nav>', { status, headers }))
-  return { ...page, calls, respond }
+  const form = {
+    id: "diary-image-form",
+    elements: { file: { files: [{ type, size: 10 }] } },
+    reset: () => calls.resets++,
+  }
+  const submit = () => events["htmx:confirm"]({
+    target: form, preventDefault() {}, detail: { issueRequest: () => calls.requests++ },
+  })
+  const finish = (successful, reswap = null) => events["htmx:afterRequest"]({
+    detail: { elt: form, successful, xhr: { getResponseHeader: (name) => name === "HX-Reswap" ? reswap : null } },
+  })
+  return { calls, submit, finish }
 }
 
-test("본문 저장 실패 시 이미지 업로드를 시작하지 않는다", async () => {
-  const { click, button, input, calls } = upload(async () => false)
-  click()
-  await tick()
-  assert.equal(calls.posts, 0)
-  assert.equal(input.value, "사진.png")
-  assert.equal(button["aria-busy"], undefined)
+test("본문을 저장한 뒤에만 이미지를 올린다", async () => {
+  const saved = upload()
+  await saved.submit()
+  assert.equal(saved.calls.requests, 1)
+  const failed = upload({ flush: async () => false })
+  await failed.submit()
+  assert.equal(failed.calls.requests, 0)
 })
 
-for (const [name, status, headers] of [
-  ["성공", 200, {}],
-  ["거절", 200, { "HX-Trigger": '{"deario:error":{"message":"\\uac70\\uc808"}}' }],
-  ["서버 오류", 500, {}],
-]) {
-  test(`이미지 업로드 ${name}: 완료까지 중복 방지, 성공 시에만 선택 해제`, async () => {
-    const { click, button, input, calls, respond } = upload()
-    click()
-    click()
-    await tick()
-    click()
-    assert.equal(calls.posts, 1)
-    assert.equal(button["aria-busy"], "true")
-    respond(status, headers)
-    await tick()
-    assert.equal(calls.swaps, name === "성공" ? 1 : 0)
-    assert.equal(input.value, name === "성공" ? "" : "사진.png")
-    assert.equal(button["aria-busy"], undefined)
-    assert.equal(input.disabled, false)
-  })
-}
+test("형식이 다르거나 이미 3장이면 요청하지 않고 안내한다", async () => {
+  for (const [options, message] of [[{ type: "text/plain" }, /5MB 이하/], [{ saved: 3 }, /최대 3장/]]) {
+    const { calls, submit } = upload(options)
+    await submit()
+    assert.equal(calls.requests, 0)
+    assert.match(calls.errors[0], message)
+  }
+})
 
-test("날짜가 바뀐 뒤 도착한 업로드 응답은 표시하지 않는다", async () => {
-  const { click, main, calls, respond } = upload()
-  click()
-  await tick()
-  main.dataset.dearioDate = "20261217"
-  respond(200)
-  await tick()
-  assert.equal(calls.swaps, 0)
+test("업로드에 성공했을 때만 선택한 파일을 비운다", () => {
+  const { calls, finish } = upload()
+  finish(false)
+  finish(true, "none")
+  assert.equal(calls.resets, 0)
+  finish(true)
+  assert.equal(calls.resets, 1)
 })

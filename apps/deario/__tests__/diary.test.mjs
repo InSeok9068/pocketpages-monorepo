@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readdirSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import { load } from 'cheerio'
 import { createBrowser, htmxError, startDeario } from './deario-service.mjs'
@@ -49,6 +50,39 @@ test('로그인하지 않으면 화면과 데이터에 접근할 수 없다', as
   assert.equal((await guest.htmx('/xapi/diary/list')).headers.get('hx-redirect'), '/sign-in')
   assert.equal((await guest.get('/sign-in')).status, 200)
   assert.equal((await guest.get('/privacy')).status, 200)
+  assert.equal((await guest.get('/OneSignalSDKWorker.js')).status, 200)
+})
+
+test('관리자가 승인하기 전에는 안내만 보고, 스스로 승인할 수 없다', async () => {
+  const user = await service.signUp('pending@example.com', { approved: false })
+  const html = await (await user.get('/')).text()
+  assert.match(html, /승인을 기다리고 있습니다/)
+  assert.match(html, /로그아웃/)
+  assert.doesNotMatch(html, /diary-main|search-dialog|app-lock/)
+
+  for (const path of ['/settings', '/statistic', '/app-lock']) {
+    assert.equal((await user.get(path)).headers.get('location'), '/', path)
+  }
+  assert.equal((await user.htmx('/xapi/diary/list')).headers.get('hx-redirect'), '/')
+  assert.equal((await save(user, '20260101', '몰래')).status, 403)
+  assert.equal((await user.post('/api/diary/transcribe', { mimeType: 'audio/webm', data: 'AAAA' })).status, 403)
+  assert.equal((await user.post('/xapi/diary/ai-generate', { type: '4', content: '몰래' })).headers.get('location'), '/')
+
+  const record = `collections/users/records`
+  const send = (method, path, body) =>
+    fetch(`${service.baseUrl}/api/${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', 'authorization': user.token },
+      body: JSON.stringify(body),
+    })
+  assert.equal((await send('PATCH', `${record}/${user.id}`, { name: '이름' })).status, 200)
+  assert.equal((await send('PATCH', `${record}/${user.id}`, { deario_enabled: true })).status, 404)
+  const account = { email: 'self@example.com', password: 'deario-test-password', passwordConfirm: 'deario-test-password' }
+  assert.equal((await send('POST', record, { ...account, deario_enabled: true })).status, 400)
+  assert.equal((await service.admin('GET', `${record}/${user.id}`)).deario_enabled, false)
+
+  await service.admin('PATCH', `${record}/${user.id}`, { deario_enabled: true })
+  assert.equal((await user.get('/settings')).status, 200)
 })
 
 test('로그인, 로그인 실패, 로그아웃이 동작한다', async () => {
@@ -151,6 +185,13 @@ test('목록은 7개씩, 검색은 앞뒤 글자와 함께 보여 준다', async
     assert.match(await (await user.htmx(`/xapi/diary/search?q=${query}`)).text(), /검색 결과가 없습니다/)
   }
   assert.doesNotMatch(await (await owner.htmx('/xapi/diary/search?q=happy')).text(), /<li>/)
+
+  const literals = ['0012', '1.50', '1e3', 'true', 'null', '[1]', '007']
+  await save(user, '20260420', literals.join(' '))
+  for (const query of literals) {
+    const $ = load(await (await user.htmx(`/xapi/diary/search?q=${encodeURIComponent(query)}`)).text())
+    assert.equal($('span.primary').first().text(), query, query)
+  }
 })
 
 test('랜덤은 설정한 기간 안에서만 고른다', async () => {
@@ -180,13 +221,14 @@ test('이미지는 본인만 보고, 3장과 형식 제한을 지킨다', async 
   assert.match(htmxError(await owner.postForm('/xapi/diary/image-upload', imageForm(date))), /최대 3장/)
   assert.ok((await readDay(owner, date))('#diary-image-action').hasClass('diary-data-dot'))
 
-  const src = $('img').first().attr('src')
+  const src = $('a').first().attr('href')
+  assert.equal($('img').first().attr('src'), `${src}&thumb=1`)
   const file = await owner.get(src)
   assert.equal(file.status, 200)
   assert.equal(file.headers.get('content-type'), 'image/png')
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), png)
   assert.equal((await stranger.get(src)).status, 404)
-  assert.equal((await createBrowser(service.baseUrl).get(src)).status, 401)
+  assert.equal((await createBrowser(service.baseUrl).get(src)).headers.get('location'), '/sign-in')
   assert.equal((await owner.get(`/xapi/diary/file?date=${date}&name=../../data.db`)).status, 404)
 
   const { items } = await service.admin('GET', `collections/diaries/records?filter=(entry_date='${date}')`)
@@ -197,6 +239,37 @@ test('이미지는 본인만 보고, 3장과 형식 제한을 지킨다', async 
   const removed = await owner.post('/xapi/diary/image-delete', values)
   assert.equal(load(await removed.text())('img').length, 2)
   assert.match(htmxError(await owner.post('/xapi/diary/image-delete', values)), /변경되었습니다/)
+})
+
+test('미리보기는 작게 만들고, 바뀌지 않은 이미지는 다시 보내지 않는다', async () => {
+  const date = '20260502'
+  await save(owner, date, '사진')
+  const upload = async (bytes, type) => {
+    const html = await (await owner.postForm('/xapi/diary/image-upload', imageForm(date, bytes, type))).text()
+    return load(html)
+  }
+  let $ = await upload(png)
+  const original = $('a').attr('href')
+  const thumb = await owner.get($('img').attr('src'))
+  assert.equal(Buffer.from(await thumb.arrayBuffer()).readUInt32BE(16), 384)
+
+  for (const path of [original, `${original}&thumb=1`]) {
+    const response = await owner.get(path)
+    assert.equal(response.headers.get('cache-control'), 'private, no-cache')
+    const again = { 'if-modified-since': response.headers.get('last-modified') }
+    assert.equal((await owner.get(path, again)).status, 304)
+    assert.equal((await stranger.get(path, again)).status, 404)
+  }
+
+  const stored = () => readdirSync(service.storageDir, { recursive: true }).filter((file) => file.includes(name))
+  const name = new URL(original, service.baseUrl).searchParams.get('name')
+  assert.ok(stored().some((file) => file.includes('384x384')))
+  await owner.post('/xapi/diary/image-delete', { date, name })
+  assert.deepEqual(stored(), [])
+
+  const avif = Buffer.concat([Buffer.from([0, 0, 0, 28]), Buffer.from('ftypavif'), Buffer.alloc(16)])
+  $ = await upload(avif, 'image/avif')
+  assert.deepEqual(Buffer.from(await (await owner.get($('img').attr('src'))).arrayBuffer()), avif)
 })
 
 test('일기요정 결과는 글과 그림 중 하나만 남는다', async () => {
@@ -249,10 +322,10 @@ test('통계는 월별 작성 수와 기분을 오름차순으로 준다', async
     await save(user, date, '기록')
     await user.post('/api/diary/mood', { date, mood })
   }
-  const data = await (await user.get('/api/statistic/data')).json()
+  const $ = load(await (await user.get('/statistic')).text())
+  const data = $('[data-statistics]').data('statistics')
   assert.deepEqual(data.months, ['202501', '202506', '202507'])
   assert.deepEqual(data.diaryCount, [1, 2, 1])
   assert.deepEqual(data.mood1, [1, 1, 0])
   assert.deepEqual(data.mood5, [0, 1, 0])
-  assert.equal((await user.get('/statistic')).status, 200)
 })

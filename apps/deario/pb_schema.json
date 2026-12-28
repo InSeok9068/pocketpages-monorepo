@@ -182,8 +182,8 @@
     "id": "_pb_users_auth_",
     "listRule": "id = @request.auth.id",
     "viewRule": "id = @request.auth.id",
-    "createRule": "",
-    "updateRule": "id = @request.auth.id",
+    "createRule": "@request.body.deario_enabled:isset = false",
+    "updateRule": "id = @request.auth.id && @request.body.deario_enabled:isset = false",
     "deleteRule": "id = @request.auth.id",
     "name": "users",
     "type": "auth",
@@ -299,6 +299,16 @@
         "system": false,
         "thumbs": [],
         "type": "file"
+      },
+      {
+        "help": "",
+        "hidden": false,
+        "id": "bool1201001020",
+        "name": "deario_enabled",
+        "presentable": false,
+        "required": false,
+        "system": false,
+        "type": "bool"
       },
       {
         "hidden": false,

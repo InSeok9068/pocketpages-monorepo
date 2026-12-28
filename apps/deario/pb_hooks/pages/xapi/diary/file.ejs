@@ -4,11 +4,6 @@
     return
   }
 
-  if (!request.auth) {
-    response.html(401, '로그인이 필요합니다.')
-    return
-  }
-
   const { findDiary, toDiaryDate } = resolve('diary-data')
   const userId = String(request.auth.get('id'))
   const date = toDiaryDate(request.url.query.date)
@@ -21,10 +16,28 @@
     return
   }
 
-  dbg('xapi/diary/file:serve', { userId, date })
+  const isThumb = String(request.url.query.thumb) === '1'
+  const originalKey = diary.baseFilesPath() + '/' + name
+  let fileKey = originalKey
+
+  dbg('xapi/diary/file:serve', { userId, date, isThumb })
   const filesystem = $app.newFilesystem()
   try {
-    filesystem.serve(request.event.response, request.event.request, diary.baseFilesPath() + '/' + name, name)
+    if (isThumb) {
+      // PocketBase와 같은 위치에 두어 원본을 지울 때 함께 지워지게 합니다.
+      const thumbKey = diary.baseFilesPath() + '/thumbs_' + name + '/384x384_' + name
+      try {
+        if (!filesystem.exists(thumbKey)) filesystem.createThumb(originalKey, thumbKey, '384x384')
+        fileKey = thumbKey
+      } catch (exception) {
+        // AVIF처럼 줄일 수 없는 형식은 원본을 보냅니다.
+        dbg('xapi/diary/file:thumb-skipped', { userId, date, error: String(exception.message || exception) })
+      }
+    }
+
+    // 브라우저에 저장하되 매번 서버에 확인해, 로그아웃하거나 앱을 잠그면 볼 수 없게 합니다.
+    response.header('Cache-Control', 'private, no-cache')
+    filesystem.serve(request.event.response, request.event.request, fileKey, name)
   } finally {
     filesystem.close()
   }

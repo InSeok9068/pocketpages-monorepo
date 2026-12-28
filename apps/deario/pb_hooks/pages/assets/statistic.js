@@ -1,4 +1,4 @@
-/* global Chart, showError */
+/* global Chart */
 ;(function () {
   const moodSets = [
     { label: "😁", key: "mood1", color: "#ffeb3b" },
@@ -10,29 +10,12 @@
 
   document.addEventListener("DOMContentLoaded", initStatisticPage)
 
-  async function initStatisticPage() {
-    const countChart = document.getElementById("countChart")
-    const moodChart = document.getElementById("moodStackChart")
-    if (!countChart || !moodChart) return
+  function initStatisticPage() {
+    const data = JSON.parse(document.querySelector("[data-statistics]").dataset.statistics)
+    const labels = data.months.map(formatMonth)
 
-    try {
-      const data = await fetchStatisticData()
-      const labels = data.months.map(formatMonth)
-
-      renderDiaryCountChart(countChart, labels, data)
-      renderMoodStackChart(moodChart, labels, data)
-    } catch (err) {
-      console.error(err)
-      showError("통계 데이터를 불러오지 못했습니다.")
-    }
-  }
-
-  async function fetchStatisticData() {
-    const response = await fetch("/api/statistic/data")
-    if (!response.ok) {
-      throw new Error("통계 데이터를 불러오지 못했습니다.")
-    }
-    return response.json()
+    renderDiaryCountChart(document.getElementById("countChart"), labels, data)
+    renderMoodStackChart(document.getElementById("moodStackChart"), labels, data)
   }
 
   function renderDiaryCountChart(canvas, labels, data) {

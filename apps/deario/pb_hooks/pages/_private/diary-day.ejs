@@ -125,15 +125,18 @@
       <p>이미지를 불러오는 중입니다.</p>
     </nav>
     <div class="space"></div>
-    <button type="button">
-      <i aria-hidden="true">attach_file</i>
-      File
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" id="diary-image-file" aria-label="이미지 파일 선택" data-deario-image-preview disabled />
-    </button>
-    <nav class="right-align">
-      <img id="diary-image-loading" src="<%= asset('/assets/spinner.svg') %>" style="display: none" alt="로딩" />
-      <button type="button" data-deario-image-upload data-date="<%= currentDay.date %>" disabled>업로드</button>
-      <button class="surface-variant" type="button" data-ui="#diary-image-dialog">닫기</button>
-    </nav>
+    <form id="diary-image-form" hx-post="/xapi/diary/image-upload" hx-encoding="multipart/form-data" hx-target="#diary-image-content" hx-swap="outerHTML" hx-sync="this:drop" hx-indicator="#diary-image-loading" hx-disabled-elt="find button[type='submit']">
+      <input type="hidden" name="date" value="<%= currentDay.date %>" />
+      <button type="button">
+        <i aria-hidden="true">attach_file</i>
+        File
+        <input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" id="diary-image-file" aria-label="이미지 파일 선택" disabled />
+      </button>
+      <nav class="right-align">
+        <img id="diary-image-loading" class="htmx-indicator" src="<%= asset('/assets/spinner.svg') %>" alt="로딩" />
+        <button type="submit" disabled>업로드</button>
+        <button class="surface-variant" type="button" data-ui="#diary-image-dialog">닫기</button>
+      </nav>
+    </form>
   </dialog>
 </main>

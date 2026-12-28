@@ -5,9 +5,8 @@
   const { isLocked } = resolve('app-lock-service')
 
   if (!isLocked($app, request)) {
-    const redirectTo = request.auth ? '/' : '/sign-in'
-    dbg('deario/app-lock:redirect', { status: 303, redirectTo })
-    redirect(redirectTo, { status: 303 })
+    dbg('deario/app-lock:redirect', { status: 303, redirectTo: '/' })
+    redirect('/', { status: 303 })
     return
   }
 </script>

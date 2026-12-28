@@ -73,7 +73,7 @@
   })
 
   function busy() {
-    return document.querySelector('#diary-main [aria-busy="true"], #diary-main :is([hx-post], #feedback-loading).htmx-request')
+    return document.querySelector('#diary-main [aria-busy="true"], #diary-main :is([hx-post], .htmx-indicator).htmx-request')
   }
 
   // 날짜 링크는 새 탭에서도 열리는 주소를 쓰고, 화면 안에서는 일기 조각만 받습니다.

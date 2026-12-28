@@ -12,7 +12,7 @@ const superuser = { identity: 'harness@pocketpages.test', password: 'deario-harn
 /**
  * 로컬 pb_data를 건드리지 않고, 빈 DB에 pb_schema.json을 적용한 사본 서비스를 띄웁니다.
  * @param {{ port: number }} options 서버 포트
- * @returns {Promise<{ baseUrl: string, admin: Function, signUp: Function, stop: Function }>}
+ * @returns {Promise<{ baseUrl: string, storageDir: string, admin: Function, signUp: Function, stop: Function }>}
  */
 export async function startDeario({ port }) {
   const baseUrl = `http://127.0.0.1:${port}`
@@ -43,6 +43,7 @@ export async function startDeario({ port }) {
 
   try {
     cpSync(path.join(serviceDir, 'pb_hooks'), path.join(root, 'pb_hooks'), { recursive: true })
+    cpSync(path.join(serviceDir, 'pb_public'), path.join(root, 'pb_public'), { recursive: true })
     // 로그인 플러그인은 기본 포트(8090)로 요청하므로 테스트 포트로 바꿉니다.
     const configPath = path.join(root, 'pb_hooks/pages/+config.js')
     const config = readFileSync(configPath, 'utf8')
@@ -81,10 +82,16 @@ export async function startDeario({ port }) {
     const collections = JSON.parse(readFileSync(path.join(serviceDir, 'pb_schema.json'), 'utf8'))
     await api('PUT', 'collections/import', { collections, deleteMissing: false }, token)
 
+    const admin = (method, pathname, body) => api(method, pathname, body, token)
     return {
       baseUrl,
-      admin: (method, pathname, body) => api(method, pathname, body, token),
-      signUp: (email) => signUp(baseUrl, email),
+      storageDir: path.join(root, 'pb_data/storage'),
+      admin,
+      async signUp(email, { approved = true } = {}) {
+        const user = await signUp(baseUrl, email)
+        if (approved) await admin('PATCH', `collections/users/records/${user.id}`, { deario_enabled: true })
+        return user
+      },
       stop,
     }
   } catch (error) {
@@ -99,7 +106,9 @@ async function signUp(baseUrl, email) {
   const response = await user.post('/xapi/auth/sign-up', { email, password, passwordConfirm: password })
   assert.equal(response.status, 303)
   assert.equal(response.headers.get('location'), '/')
-  return user
+  const token = JSON.parse(decodeURIComponent(user.cookies.get('pb_auth'))).token
+  const { id } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
+  return { ...user, id, token }
 }
 
 /**
@@ -126,7 +135,7 @@ export function createBrowser(baseUrl) {
 
   return {
     cookies,
-    get: (pathname) => send('GET', pathname),
+    get: (pathname, headers) => send('GET', pathname, undefined, headers),
     htmx: (pathname) => send('GET', pathname, undefined, { 'HX-Request': 'true' }),
     post: (pathname, fields) => send('POST', pathname, new URLSearchParams(fields)),
     postForm: (pathname, form) => send('POST', pathname, form, { 'HX-Request': 'true' }),

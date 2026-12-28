@@ -71,54 +71,51 @@ function renderErrorPage(title, message, detail) {
   )
 }
 
-// 앱이 잠겨 있어도 열 수 있는 주소입니다.
-const UNLOCKED_PATHS = [
-  '/app-lock',
-  '/privacy',
-  '/sign-in',
-  '/sign-up',
-  '/xapi/app-lock/unlock',
-  '/xapi/auth/sign-in',
-  '/xapi/auth/sign-out',
-  '/xapi/auth/sign-up',
-  '/api/app-lock/lock',
-]
-
 /**
- * 잠긴 앱의 요청을 잠금 화면으로 보냅니다.
- * @param {any} api PocketPages 요청 context
- * @param {string} pathname 요청 경로
+ * 로그인하지 않아도 열 수 있는 경로인지 판단합니다.
+ * @param {string} pathname 확인할 경로
+ * @returns {boolean}
  */
-function sendLocked(api, pathname) {
-  const { dbg, redirect, request, response } = api
-
-  dbg('deario/app-lock:blocked', { status: 303, redirectTo: '/app-lock', pathname: pathname })
-  if (isApiPath(pathname)) {
-    response.json(423, { ok: false, message: '앱이 잠겨 있습니다.' })
-  } else if (isHtmxRequest(request)) {
-    response.header('HX-Redirect', '/app-lock')
-    response.html(200, '')
-  } else {
-    redirect('/app-lock', { status: 303 })
-  }
+function isPublicPath(pathname) {
+  return (
+    ['/privacy', '/sign-in', '/sign-up'].indexOf(pathname) !== -1 ||
+    pathname.startsWith('/xapi/auth/') ||
+    pathname.startsWith('/assets/')
+  )
 }
+
+// 앱이 잠겨 있어도 열 수 있는 주소입니다.
+const UNLOCKED_PATHS = ['/app-lock', '/xapi/app-lock/unlock', '/api/app-lock/lock']
 
 /** @type {PocketPagesNextMiddlewareFunc} */
 module.exports = function ({ dbg, env, error, request, redirect, resolve, response }, next) {
-  const pathname = String(request.url.pathname || '')
+  const pathname = String(request.url.pathname || '').replace(/(.)\/+$/, '$1')
   const appEnv = String(env('APP_ENV') || 'development').trim()
   const isDevelopment = appEnv === 'development'
   const fallbackMessage = '처리 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.'
 
   try {
-    if (request.auth) {
-      // 일기 화면이 브라우저 캐시에 남지 않게 합니다.
-      response.header('Cache-Control', 'no-store')
+    // 일기 화면이 브라우저 캐시에 남지 않게 합니다.
+    if (request.auth) response.header('Cache-Control', 'no-store')
 
-      const isGuarded = UNLOCKED_PATHS.indexOf(pathname.replace(/\/+$/, '')) === -1
-      if (isGuarded && resolve('app-lock-service').isLocked($app, request)) {
-        return sendLocked({ dbg, redirect, request, response }, pathname)
+    /** @type {{ status: number, message: string, redirectTo: string } | null} */
+    let denied = null
+    if (!isPublicPath(pathname)) {
+      if (!request.auth) {
+        denied = { status: 401, message: '로그인이 필요합니다.', redirectTo: '/sign-in' }
+      } else if (request.auth.get('deario_enabled') !== true) {
+        // 첫 화면은 승인 대기 안내를 보여 줍니다.
+        if (pathname !== '/') denied = { status: 403, message: '관리자의 사용 승인이 필요합니다.', redirectTo: '/' }
+      } else if (UNLOCKED_PATHS.indexOf(pathname) === -1 && resolve('app-lock-service').isLocked($app, request)) {
+        denied = { status: 423, message: '앱이 잠겨 있습니다.', redirectTo: '/app-lock' }
       }
+    }
+
+    if (denied) {
+      dbg('deario/access:denied', { pathname: pathname, status: denied.status, redirectTo: denied.redirectTo })
+      if (isApiPath(pathname)) return response.json(denied.status, { ok: false, message: denied.message })
+      if (isHtmxRequest(request)) return resolve('htmx-response').sendRedirect(response, denied.redirectTo)
+      return redirect(denied.redirectTo, { status: 303 })
     }
 
     next()

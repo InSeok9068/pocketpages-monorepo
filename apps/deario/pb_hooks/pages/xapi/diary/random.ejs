@@ -1,16 +1,6 @@
 <script server>
-  const { sendError, sendRedirect } = resolve('htmx-response')
+  const { sendError } = resolve('htmx-response')
   const isHtmx = String(request.header('HX-Request')).toLowerCase() === 'true'
-
-  if (!request.auth) {
-    dbg('xapi/diary/random:redirect', { status: 303, redirectTo: '/sign-in', isHtmx })
-    if (isHtmx) {
-      sendRedirect(response, '/sign-in')
-      return
-    }
-    redirect('/sign-in', { status: 303 })
-    return
-  }
 
   const { findRandomDiary } = resolve('diary-data')
   const { loadSettings } = resolve('settings-data')

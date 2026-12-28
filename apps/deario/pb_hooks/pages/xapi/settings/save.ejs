@@ -5,12 +5,6 @@
     return
   }
 
-  if (!request.auth) {
-    dbg('xapi/settings/save:redirect', { status: 303, redirectTo: '/sign-in', message: '로그인이 필요합니다.' })
-    redirect('/sign-in', { status: 303, message: '로그인이 필요합니다.' })
-    return
-  }
-
   const { saveSettings } = resolve('settings-data')
   const form = body()
   const userId = String(request.auth.get('id'))

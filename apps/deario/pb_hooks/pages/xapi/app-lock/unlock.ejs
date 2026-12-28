@@ -5,12 +5,6 @@
     return
   }
 
-  if (!request.auth) {
-    dbg('xapi/app-lock/unlock:redirect', { status: 303, redirectTo: '/sign-in', message: '로그인이 필요합니다.' })
-    redirect('/sign-in', { status: 303, message: '로그인이 필요합니다.' })
-    return
-  }
-
   const { isPinFormat, unlock, verifyPin } = resolve('app-lock-service')
   const userId = String(request.auth.get('id'))
   const pin = String(body().pin || '')

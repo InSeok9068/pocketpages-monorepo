@@ -4,11 +4,6 @@
     return
   }
 
-  if (!request.auth) {
-    response.json(401, { ok: false, message: '로그인이 필요합니다.' })
-    return
-  }
-
   const { transcribeAudio } = resolve('diary-ai-service')
   const MAX_DATA_LENGTH = Math.ceil((4 * 1024 * 1024) / 3) * 4
   const form = body()
