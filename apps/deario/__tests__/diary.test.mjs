@@ -22,6 +22,7 @@ before(async () => {
 
 after(() => service?.stop())
 
+const flash = (response) => new URL(response.headers.get('location'), service.baseUrl).searchParams.get('__flash')
 const save = (user, date, content, previous = '') =>
   user.post('/api/diary/save', { date, content, version: versionOf(previous) })
 
@@ -88,12 +89,34 @@ test('관리자가 승인하기 전에는 안내만 보고, 스스로 승인할 
 test('로그인, 로그인 실패, 로그아웃이 동작한다', async () => {
   const user = createBrowser(service.baseUrl)
   const failed = await user.post('/xapi/auth/sign-in', { email: 'owner@example.com', password: 'wrong-password' })
-  assert.match(failed.headers.get('location'), /^\/sign-in\?__flash=/)
+  assert.equal(flash(failed), '이메일 또는 비밀번호가 올바르지 않습니다.')
+  assert.equal(flash(await user.post('/xapi/auth/sign-in', { email: '', password: 'x' })), '이메일이 필요합니다.')
   assert.equal(user.cookies.has('pb_auth'), false)
   await user.post('/xapi/auth/sign-in', { email: 'owner@example.com', password: 'deario-test-password' })
   assert.equal((await user.get('/')).status, 200)
   await user.post('/xapi/auth/sign-out', {})
   assert.equal((await user.get('/')).status, 303)
+})
+
+test('가입하지 못한 이유를 한국어로 알려 준다', async () => {
+  const guest = createBrowser(service.baseUrl)
+  const password = 'deario-test-password'
+  for (const [fields, message] of [
+    [{ email: 'owner@example.com' }, '이미 가입한 이메일입니다.'],
+    [{ email: 'wrong' }, '이메일 형식이 올바르지 않습니다.'],
+    [{ password: 'short', passwordConfirm: 'short' }, '비밀번호는 8자 이상이어야 합니다.'],
+    [{ password: 'a'.repeat(72), passwordConfirm: 'a'.repeat(72) }, '비밀번호는 71자 이하여야 합니다.'],
+    [{ passwordConfirm: 'different-password' }, '비밀번호 확인이 일치하지 않습니다.'],
+  ]) {
+    const response = await guest.post('/xapi/auth/sign-up', {
+      email: 'new@example.com',
+      password,
+      passwordConfirm: password,
+      ...fields,
+    })
+    assert.equal(flash(response), message)
+  }
+  assert.equal(guest.cookies.has('pb_auth'), false)
 })
 
 test('BeerCSS 화면에 하루 일기와 메뉴가 표시된다', async () => {

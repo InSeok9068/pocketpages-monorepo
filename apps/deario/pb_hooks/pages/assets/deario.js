@@ -10,6 +10,7 @@
   document.addEventListener("submit", handleAiFeedbackSubmit)
   document.addEventListener("click", handleAiFeedbackDelete)
 
+  document.addEventListener("htmx:beforeRequest", handleAiFeedbackStart)
   document.addEventListener("htmx:afterRequest", handleImageLoadFailure)
   document.addEventListener("htmx:afterOnLoad", handleHtmxAfterOnLoad)
   document.addEventListener("htmx:afterSwap", handleHtmxAfterSwap)
@@ -54,6 +55,15 @@
         attributeFilter: ["open"],
       })
     }
+  }
+
+  // 기다리는 동안 메뉴가 글을 가리지 않게 닫고, 무엇을 하는지 알려 줍니다.
+  function handleAiFeedbackStart(event) {
+    const { elt } = event.detail
+    const menu = elt.closest?.("#ai-feedback")
+    if (!menu) return
+    menu.classList.remove("active")
+    if (elt.dataset.dearioAiWait) showInfo(elt.dataset.dearioAiWait, 5000)
   }
 
   function handleImageLoadFailure(event) {

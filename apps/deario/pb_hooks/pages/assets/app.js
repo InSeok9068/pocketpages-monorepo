@@ -157,7 +157,11 @@ document.addEventListener('alpine:init', () => {
 // 폼을 저장하고 이동한 뒤 받은 안내를 스낵바로 보여 줍니다.
 document.addEventListener('alpine:initialized', () => {
   const flash = document.querySelector('[data-deario-flash]')
+  const authEmail = sessionStorage.getItem(AUTH_EMAIL_KEY)
+  sessionStorage.removeItem(AUTH_EMAIL_KEY)
   if (!flash) return
+
+  restoreAuthEmail(authEmail)
 
   showInfo(flash.textContent)
   flash.remove()
@@ -165,6 +169,20 @@ document.addEventListener('alpine:initialized', () => {
   url.searchParams.delete('__flash')
   history.replaceState(history.state, '', url)
 })
+
+// 로그인이나 가입에 실패해 돌아왔을 때 입력한 이메일을 되살립니다.
+const AUTH_EMAIL_KEY = 'deario_auth_email'
+document.addEventListener('submit', (event) => {
+  if (event.target.matches('[data-deario-auth-form]')) {
+    sessionStorage.setItem(AUTH_EMAIL_KEY, event.target.elements.email.value)
+  }
+})
+function restoreAuthEmail(email) {
+  const form = document.querySelector('[data-deario-auth-form]')
+  if (!form || !email) return
+  form.elements.email.value = email
+  form.elements.password.focus()
+}
 
 document.addEventListener('deario:error', (event) => showError(event.detail.message))
 document.addEventListener('htmx:sendError', () => showError('서버에 연결하지 못했습니다.'))

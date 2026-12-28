@@ -17,18 +17,18 @@
 <main class="responsive auth-page">
   <section class="auth-panel">
     <h1 class="h5">회원가입</h1>
-    <form method="post" action="/xapi/auth/sign-up">
+    <form method="post" action="/xapi/auth/sign-up" data-deario-auth-form>
       <div class="border field label">
         <input id="email" type="email" name="email" required autocomplete="username" />
         <label for="email">이메일</label>
       </div>
       <div class="border field label">
-        <input id="password" type="password" name="password" required minlength="8" autocomplete="new-password" />
+        <input id="password" type="password" name="password" required minlength="8" maxlength="71" autocomplete="new-password" />
         <label for="password">비밀번호</label>
         <output>8자 이상 입력해 주세요.</output>
       </div>
       <div class="border field label">
-        <input id="password-confirm" type="password" name="passwordConfirm" required minlength="8" autocomplete="new-password" />
+        <input id="password-confirm" type="password" name="passwordConfirm" required minlength="8" maxlength="71" autocomplete="new-password" />
         <label for="password-confirm">비밀번호 확인</label>
       </div>
       <nav class="right-align">

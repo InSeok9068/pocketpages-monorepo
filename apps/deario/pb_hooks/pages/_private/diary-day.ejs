@@ -84,13 +84,13 @@
         </button>
         <menu class="right-align top group no-wrap left large-space" id="ai-feedback">
           <% feedbackTypes.forEach(function (feedbackType) { %>
-          <li hx-post="/xapi/diary/ai-generate" hx-vals='{"type":"<%= feedbackType.value %>"}' hx-include="#diary [name='content']" hx-target="#ai-feedback-content" hx-indicator="#feedback-loading" hx-swap="outerHTML" data-deario-after="ai-feedback:show">
+          <li hx-post="/xapi/diary/ai-generate" hx-vals='{"type":"<%= feedbackType.value %>"}' hx-include="#diary [name='content']" hx-target="#ai-feedback-content" hx-indicator="#feedback-loading" hx-swap="outerHTML" hx-sync="#ai-feedback:drop" hx-disabled-elt="#ai-feedback-action" data-deario-after="ai-feedback:show" data-deario-ai-wait="<%= feedbackType.value === '4' ? '그림일기를 그리고 있습니다. 최대 2분 정도 걸립니다.' : '일기요정이 글을 쓰고 있습니다.' %>">
             <button type="button" class="fill">
               <span><%= feedbackType.label %></span>
             </button>
           </li>
           <% }) %>
-          <li hx-get="/xapi/diary/ai-feedback?date=<%= currentDay.date %>" hx-target="#ai-feedback-content" hx-swap="outerHTML" data-deario-after="ai-feedback:show">
+          <li hx-get="/xapi/diary/ai-feedback?date=<%= currentDay.date %>" hx-target="#ai-feedback-content" hx-swap="outerHTML" hx-sync="#ai-feedback:drop" data-deario-after="ai-feedback:show">
             <button type="button" class="fill">
               <span>다시보기</span>
             </button>

@@ -41,10 +41,13 @@
     })
     return
   } catch (exception) {
-    errorMessage = String(exception.message || exception)
+    // PocketBase의 영어 문구 대신 원인에 맞는 안내를 보여 줍니다.
+    if (!email || !password) errorMessage = String(exception.message)
+    else if (exception.status === 400) errorMessage = '이메일 또는 비밀번호가 올바르지 않습니다.'
+    else errorMessage = '로그인하지 못했습니다. 잠시 후 다시 시도해 주세요.'
     error('deario/xapi/auth/sign-in:failed', {
       email,
-      error: errorMessage,
+      error: String(exception.message || exception),
     })
   }
 

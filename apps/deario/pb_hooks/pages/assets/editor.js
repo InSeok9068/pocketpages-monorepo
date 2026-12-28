@@ -128,6 +128,8 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) flush()
   })
+  // 연결이 끊겨 저장하지 못한 글은 다시 연결되면 바로 저장합니다.
+  window.addEventListener("online", flush)
   window.addEventListener("beforeunload", (event) => {
     if (!hasChanges() && !busy()) return
     event.preventDefault()

@@ -23,16 +23,23 @@
   const passwordConfirm = form.passwordConfirm === undefined || form.passwordConfirm === null ? '' : String(form.passwordConfirm)
   let errorMessage = ''
 
+  if (!email) errorMessage = '이메일이 필요합니다.'
+  else if (!password) errorMessage = '비밀번호가 필요합니다.'
+  else if (password.length < 8) errorMessage = '비밀번호는 8자 이상이어야 합니다.'
+  else if (password.length > 71) errorMessage = '비밀번호는 71자 이하여야 합니다.'
+  else if (password !== passwordConfirm) errorMessage = '비밀번호 확인이 일치하지 않습니다.'
+
+  if (errorMessage) {
+    dbg('deario/xapi/auth/sign-up:invalid', { status: 303, redirectTo: '/sign-up', message: errorMessage })
+    redirect('/sign-up', { status: 303, message: errorMessage })
+    return
+  }
+
   dbg('deario/xapi/auth/sign-up:start', {
     email,
   })
 
   try {
-    if (!email) throw new Error('이메일이 필요합니다.')
-    if (!password) throw new Error('비밀번호가 필요합니다.')
-    if (password.length < 8) throw new Error('비밀번호는 8자 이상이어야 합니다.')
-    if (password !== passwordConfirm) throw new Error('비밀번호 확인이 일치하지 않습니다.')
-
     createUser(email, password, {
       collection: 'users',
       sendVerificationEmail: false,
@@ -51,10 +58,15 @@
     })
     return
   } catch (exception) {
-    errorMessage = String(exception.message || exception)
+    // PocketBase의 영어 문구 대신 원인에 맞는 안내를 보여 줍니다.
+    const fields = (exception.response && exception.response.data) || {}
+    const emailError = fields.email ? String(fields.email.code) : ''
+    if (emailError === 'validation_not_unique') errorMessage = '이미 가입한 이메일입니다.'
+    else if (emailError) errorMessage = '이메일 형식이 올바르지 않습니다.'
+    else errorMessage = '가입하지 못했습니다. 잠시 후 다시 시도해 주세요.'
     error('deario/xapi/auth/sign-up:failed', {
       email,
-      error: errorMessage,
+      error: String(exception.message || exception),
     })
   }
 
