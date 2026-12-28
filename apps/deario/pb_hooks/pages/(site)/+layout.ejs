@@ -26,10 +26,12 @@
     <link
       rel="manifest"
       href="<%= asset('/assets/manifest.webmanifest') %>" />
+    <% if (!isLockPage) { %>
     <link
       rel="preconnect"
       href="https://fonts.gstatic.com"
       crossorigin />
+    <% } %>
     <link
       rel="preload"
       as="font"
@@ -77,12 +79,14 @@
         font-display: block;
       }
     </style>
+    <% if (!isLockPage) { %>
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
     <link
       rel="stylesheet"
       href="<%= googleFonts %>" />
+    <% } %>
   </head>
 
   <body <%= isLockPage ? 'data-app-lock-page' : '' %>>

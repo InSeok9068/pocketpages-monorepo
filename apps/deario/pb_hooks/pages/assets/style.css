@@ -147,7 +147,13 @@ body.deario-privacy-mask > * {
 }
 
 body.deario-privacy-mask::before {
-  content: '';
+  content: 'Deario';
+  display: grid;
+  place-items: center;
+  font:
+    600 1.5rem system-ui,
+    sans-serif;
+  color: var(--on-surface, #222);
   position: fixed;
   inset: 0;
   z-index: 2147483647;
