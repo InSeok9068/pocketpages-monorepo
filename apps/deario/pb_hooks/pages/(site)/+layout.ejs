@@ -2,7 +2,7 @@
   const isSignedIn = !!request.auth
   const canUseDeario = isSignedIn && request.auth.get('deario_enabled') === true
   const isLockPage = String(request.url.pathname).replace(/\/$/, '') === '/app-lock'
-  const oneSignalAppId = canUseDeario ? String(env('ONESIGNAL_APPID') || '').trim() : ''
+  const oneSignalAppId = canUseDeario && !isLockPage ? String(env('ONESIGNAL_APPID') || '').trim() : ''
   const googleFonts =
     'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100..900&family=Noto+Serif+KR:wght@100..900&family=Gowun+Dodum&family=Gowun+Batang:wght@400;700&family=Hahmlet:wght@100..900&display=swap&subset=korean'
 %>
@@ -39,9 +39,11 @@
     <link
       rel="stylesheet"
       href="<%= asset('/assets/vendor/beercss-5.0.3.min.css') %>" />
+    <% if (!isLockPage) { %>
     <script
       src="<%= asset('/assets/vendor/htmx-2.0.11.min.js') %>"
       defer></script>
+    <% } %>
     <script
       type="module"
       blocking="render"
