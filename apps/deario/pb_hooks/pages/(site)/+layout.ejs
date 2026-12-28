@@ -1,8 +1,7 @@
 <%
   const isSignedIn = !!request.auth
   const canUseDeario = isSignedIn && request.auth.get('deario_enabled') === true
-  const isLockPage = String(request.url.pathname).replace(/\/$/, '') === '/app-lock'
-  const oneSignalAppId = canUseDeario && !isLockPage ? String(env('ONESIGNAL_APPID') || '').trim() : ''
+  const oneSignalAppId = canUseDeario ? String(env('ONESIGNAL_APPID') || '').trim() : ''
   const googleFonts =
     'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100..900&family=Noto+Serif+KR:wght@100..900&family=Gowun+Dodum&family=Gowun+Batang:wght@400;700&family=Hahmlet:wght@100..900&display=swap&subset=korean'
 %>
@@ -26,12 +25,10 @@
     <link
       rel="manifest"
       href="<%= asset('/assets/manifest.webmanifest') %>" />
-    <% if (!isLockPage) { %>
     <link
       rel="preconnect"
       href="https://fonts.gstatic.com"
       crossorigin />
-    <% } %>
     <link
       rel="preload"
       as="font"
@@ -41,11 +38,9 @@
     <link
       rel="stylesheet"
       href="<%= asset('/assets/vendor/beercss-5.0.3.min.css') %>" />
-    <% if (!isLockPage) { %>
     <script
       src="<%= asset('/assets/vendor/htmx-2.0.11.min.js') %>"
       defer></script>
-    <% } %>
     <script
       type="module"
       blocking="render"
@@ -79,23 +74,21 @@
         font-display: block;
       }
     </style>
-    <% if (!isLockPage) { %>
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
     <link
       rel="stylesheet"
       href="<%= googleFonts %>" />
-    <% } %>
   </head>
 
-  <body <%= isLockPage ? 'data-app-lock-page' : '' %>>
+  <body>
     <%# 저장된 테마와 글꼴을 화면이 그려지기 전에 적용합니다. %>
     <script
       src="<%= asset('/assets/app.js') %>"
       data-early-appearance></script>
     <div
-      class="snackbar <%= isLockPage ? 'top' : '' %>"
+      class="snackbar"
       x-data="$store.snackbar"
       x-show="visible"
       :class="`${type} ${visible ? 'active' : ''}`"
@@ -104,7 +97,6 @@
     </div>
     <%- include('flash-alert.ejs', { flashMessage: params.__flash }) %>
 
-    <% if (!isLockPage) { %>
     <header class="primary fixed">
       <nav>
         <a
@@ -171,7 +163,6 @@
         </nav>
       </form>
     </dialog>
-    <% } %>
     <% } %>
 
     <%- slots.body || slot %>

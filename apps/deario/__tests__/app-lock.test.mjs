@@ -12,8 +12,7 @@ before(async () => {
 after(() => service?.stop())
 
 const flash = (response) => new URL(response.headers.get('location'), service.baseUrl).searchParams.get('__flash')
-const setPin = (user, pin, current_pin = '') =>
-  user.post('/xapi/app-lock/pin', { pin, pin_confirm: pin, current_pin })
+const setPin = (user, pin, current_pin = '') => user.post('/xapi/app-lock/pin', { pin, pin_confirm: pin, current_pin })
 const unlock = (user, pin) => user.post('/xapi/app-lock/unlock', { pin })
 
 test('PIN을 켜면 잠근 뒤 모든 일기 주소를 막고, 맞는 PIN으로만 푼다', async () => {
@@ -29,10 +28,25 @@ test('PIN을 켜면 잠근 뒤 모든 일기 주소를 막고, 맞는 PIN으로�
   }
   assert.equal((await user.get('/api/diary/month?month=202601')).status, 423)
   assert.equal((await user.htmx('/xapi/diary/list')).headers.get('hx-redirect'), '/app-lock')
-  assert.equal((await user.post('/xapi/app-lock/disable', { current_pin: '0012' })).headers.get('location'), '/app-lock')
+  assert.equal(
+    (await user.post('/xapi/app-lock/disable', { current_pin: '0012' })).headers.get('location'),
+    '/app-lock'
+  )
   const page = await user.get('/app-lock')
   assert.equal(page.status, 200)
-  assert.equal(load(await page.text())('header').length, 0)
+  const $ = load(await page.text())
+  assert.equal($('header, script[src], link[rel="stylesheet"], link[rel="preload"]').length, 0)
+  assert.equal($('#app-lock-form input[name="pin"][type="hidden"]').length, 1)
+  assert.equal($('#app-lock-form input:not([type="hidden"])').length, 0)
+  assert.equal(
+    $('.keypad button[value]')
+      .map((_, button) => $(button).val())
+      .get()
+      .join(''),
+    '1234567890'
+  )
+  assert.equal($('.keypad button[type="submit"][disabled]').length, 1)
+  assert.equal($('form[action="/xapi/auth/sign-out"]').length, 1)
 
   assert.match(flash(await unlock(user, '9999')), /올바르지 않습니다/)
   assert.equal((await unlock(user, '0012')).headers.get('location'), '/')

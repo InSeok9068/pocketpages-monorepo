@@ -87,7 +87,7 @@ function renderErrorPage(title, message, detail) {
  */
 function isPublicPath(pathname) {
   return (
-    ['/privacy', '/sign-in', '/sign-up'].indexOf(pathname) !== -1
+    ['/sign-in', '/sign-up'].indexOf(pathname) !== -1
     || pathname.startsWith('/xapi/auth/')
     || pathname.startsWith('/assets/')
   )

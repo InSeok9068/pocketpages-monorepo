@@ -1,0 +1,205 @@
+<script server>
+  const { isLocked } = resolve('app-lock-service')
+
+  if (!isLocked($app, request)) {
+    dbg('deario/app-lock:redirect', { status: 303, redirectTo: '/' })
+    redirect('/', { status: 303 })
+    return
+  }
+</script>
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>잠금 | Deario</title>
+    <link rel="icon" href="<%= asset('/assets/favicon.ico') %>" />
+    <link rel="manifest" href="<%= asset('/assets/manifest.webmanifest') %>" />
+    <style>
+      :root {
+        --surface: #fffbfe;
+        --on-surface: #1d1b20;
+        --primary: #6750a4;
+        --on-primary: #fff;
+        --primary-container: #eaddff;
+        --on-primary-container: #4f378b;
+        --outline: #79747e;
+        --error: #b3261e;
+      }
+      :root.dark {
+        color-scheme: dark;
+        --surface: #141218;
+        --on-surface: #e6e0e9;
+        --primary: #d0bcff;
+        --on-primary: #381e72;
+        --primary-container: #4f378b;
+        --on-primary-container: #eaddff;
+        --outline: #938f99;
+        --error: #ffb4ab;
+      }
+      body {
+        margin: 0;
+        background: var(--surface);
+        color: var(--on-surface);
+        font: 1rem/1.5 system-ui, sans-serif;
+        text-align: center;
+      }
+      main {
+        width: min(20rem, 88%);
+        margin: clamp(1rem, 8svh, 5rem) auto 1rem;
+      }
+      main > svg {
+        display: block;
+        margin: auto;
+        padding: 1rem;
+        border-radius: 50%;
+        color: var(--on-primary-container);
+        background: var(--primary-container);
+      }
+      h1 { margin: 0.75rem 0; font: 600 1.75rem/1.25 system-ui, sans-serif; }
+      #dots {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: min(1.2vw, 0.3rem);
+        height: 2rem;
+      }
+      #dots span {
+        width: 0.6rem;
+        height: 0.6rem;
+        border-radius: 50%;
+        background: var(--primary);
+      }
+      #dots span.empty { background: transparent; box-shadow: inset 0 0 0 1px var(--outline); }
+      .keypad {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.65rem;
+        margin-top: 1rem;
+      }
+      [role='alert'] { margin: 0.75rem 0 0; color: var(--error); font-size: 0.875rem; }
+      button {
+        margin-top: 0.5rem;
+        padding: 0 1.5rem;
+        min-height: 3rem;
+        border: 0;
+        border-radius: 2rem;
+        background: transparent;
+        color: var(--primary);
+        font: 600 1rem system-ui, sans-serif;
+        cursor: pointer;
+      }
+      .keypad button {
+        margin: 0;
+        padding: 0;
+        height: clamp(3rem, 9svh, 4rem);
+        font: 500 1.5rem system-ui, sans-serif;
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+        touch-action: manipulation;
+      }
+      .keypad svg { display: block; margin: auto; }
+      .keypad #erase { background: transparent; color: var(--primary); }
+      .keypad button[type='submit'] { background: var(--primary); color: var(--on-primary); }
+      button:disabled { opacity: 0.4; cursor: default; }
+      button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+      button:enabled:active { transform: scale(0.94); }
+      @media (max-height: 540px) {
+        main { margin: 0.5rem auto; }
+        main > svg { display: none; }
+        h1 { margin: 0; font-size: 1.25rem; }
+        .keypad { margin-top: 0.25rem; gap: 0.35rem; }
+      }
+    </style>
+    <script>
+      // 잠금 확인 후에만 이전 페이지의 재시도 표시를 지운다.
+      sessionStorage.removeItem('deario_app_hidden_at')
+      sessionStorage.removeItem('deario_app_lock_requested')
+      try {
+        const mode = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'
+        const root = document.documentElement
+        root.classList.add(mode)
+        const palette = JSON.parse(localStorage.getItem('beerPalette:5.0.3'))?.[mode]
+        if (typeof palette === 'string' && /^(--[a-z0-9-]+:#[0-9a-f]{3,8};)+$/i.test(palette)) {
+          root.style.cssText = palette
+        }
+      } catch {
+        // 저장된 색상이 없으면 기본 팔레트를 사용한다.
+      }
+    </script>
+  </head>
+  <body>
+    <main>
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <rect x="5" y="10" width="14" height="11" rx="3" />
+        <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" stroke-linecap="round" />
+      </svg>
+      <h1>Deario</h1>
+      <form id="app-lock-form" method="post" action="/xapi/app-lock/unlock">
+        <input type="hidden" name="pin" autocomplete="off" />
+        <div id="dots" aria-hidden="true"></div>
+        <div id="count" role="status">PIN을 입력하세요</div>
+        <% if (params.__flash) { %>
+        <p role="alert"><%= params.__flash %></p>
+        <% } %>
+        <div class="keypad" role="group" aria-label="PIN 숫자 키패드">
+          <% for (let digit = 1; digit <= 9; digit++) { %>
+          <button type="button" value="<%= digit %>"><%= digit %></button>
+          <% } %>
+          <button type="button" id="erase" aria-label="마지막 숫자 지우기">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12l6-8h14v16H8zM12 9l6 6m0-6l-6 6" />
+            </svg>
+          </button>
+          <button type="button" value="0">0</button>
+          <button type="submit" aria-label="잠금 해제" disabled>
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true">
+              <path d="M5 12l5 5L20 7" />
+            </svg>
+          </button>
+        </div>
+      </form>
+      <form method="post" action="/xapi/auth/sign-out">
+        <button type="submit">로그아웃</button>
+      </form>
+    </main>
+    <script>
+      const form = document.getElementById('app-lock-form')
+      const pin = form.elements.namedItem('pin')
+      const confirmPin = form.querySelector('[type="submit"]')
+      const dots = document.getElementById('dots')
+      const count = document.getElementById('count')
+
+      function updatePin(value) {
+        if (value.length > 20) return
+        pin.value = value
+        confirmPin.disabled = value.length < 4
+        count.textContent = value.length ? value.length + '자리 입력됨' : 'PIN을 입력하세요'
+        dots.replaceChildren()
+        for (let i = 0; i < Math.max(4, value.length); i++) {
+          const dot = document.createElement('span')
+          if (i >= value.length) dot.className = 'empty'
+          dots.append(dot)
+        }
+      }
+
+      for (const button of form.querySelectorAll('button[value]')) {
+        button.addEventListener('click', () => updatePin(pin.value + button.value))
+      }
+      document.getElementById('erase').addEventListener('click', () => updatePin(pin.value.slice(0, -1)))
+      document.addEventListener('keydown', (event) => {
+        if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return
+        if (/^[0-9]$/.test(event.key)) {
+          updatePin(pin.value + event.key)
+        } else if (event.key === 'Backspace') {
+          event.preventDefault()
+          updatePin(pin.value.slice(0, -1))
+        } else if (event.key === 'Enter' && event.target === document.body && !confirmPin.disabled) {
+          form.requestSubmit(confirmPin)
+        }
+      })
+      window.addEventListener('pagehide', () => updatePin(''))
+      updatePin('')
+    </script>
+  </body>
+</html>

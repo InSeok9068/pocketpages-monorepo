@@ -111,16 +111,6 @@ body {
   gap: 0.8rem;
 }
 
-.app-lock-page {
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-}
-
-.app-lock-panel {
-  width: min(100%, 24rem);
-}
-
 /* BeerCSS의 .field > input 초기화보다 우선해야 PIN이 가려집니다. */
 .field > .pin-mask-input {
   -webkit-text-security: disc;

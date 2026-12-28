@@ -50,7 +50,7 @@ test('로그인하지 않으면 화면과 데이터에 접근할 수 없다', as
   assert.equal((await save(guest, '20260101', '몰래')).status, 401)
   assert.equal((await guest.htmx('/xapi/diary/list')).headers.get('hx-redirect'), '/sign-in')
   assert.equal((await guest.get('/sign-in')).status, 200)
-  assert.equal((await guest.get('/privacy')).status, 200)
+
   assert.equal((await guest.get('/OneSignalSDKWorker.js')).status, 200)
 })
 
@@ -67,7 +67,10 @@ test('관리자가 승인하기 전에는 안내만 보고, 스스로 승인할 
   assert.equal((await user.htmx('/xapi/diary/list')).headers.get('hx-redirect'), '/')
   assert.equal((await save(user, '20260101', '몰래')).status, 403)
   assert.equal((await user.post('/api/diary/transcribe', { mimeType: 'audio/webm', data: 'AAAA' })).status, 403)
-  assert.equal((await user.post('/xapi/diary/ai-generate', { type: '4', content: '몰래' })).headers.get('location'), '/')
+  assert.equal(
+    (await user.post('/xapi/diary/ai-generate', { type: '4', content: '몰래' })).headers.get('location'),
+    '/'
+  )
 
   const record = `collections/users/records`
   const send = (method, path, body) =>
@@ -78,7 +81,11 @@ test('관리자가 승인하기 전에는 안내만 보고, 스스로 승인할 
     })
   assert.equal((await send('PATCH', `${record}/${user.id}`, { name: '이름' })).status, 200)
   assert.equal((await send('PATCH', `${record}/${user.id}`, { deario_enabled: true })).status, 404)
-  const account = { email: 'self@example.com', password: 'deario-test-password', passwordConfirm: 'deario-test-password' }
+  const account = {
+    email: 'self@example.com',
+    password: 'deario-test-password',
+    passwordConfirm: 'deario-test-password',
+  }
   assert.equal((await send('POST', record, { ...account, deario_enabled: true })).status, 400)
   assert.equal((await service.admin('GET', `${record}/${user.id}`)).deario_enabled, false)
 
@@ -233,7 +240,10 @@ test('이미지는 본인만 보고, 3장과 형식 제한을 지킨다', async 
   const date = '20260501'
   assert.match(htmxError(await owner.postForm('/xapi/diary/image-upload', imageForm(date))), /먼저 기록/)
   await save(owner, date, '사진')
-  for (const bad of [imageForm(date, Buffer.from('<svg/>'), 'image/png'), imageForm(date, Buffer.alloc(5242881, png))]) {
+  for (const bad of [
+    imageForm(date, Buffer.from('<svg/>'), 'image/png'),
+    imageForm(date, Buffer.alloc(5242881, png)),
+  ]) {
     assert.match(htmxError(await owner.postForm('/xapi/diary/image-upload', bad)), /5MB 이하/)
   }
   let $
@@ -334,14 +344,21 @@ test('다른 사용자의 일기와 PocketBase 기본 API로는 읽을 수 없�
   assert.match((await readDay(owner, '20260701'))('textarea').first().text(), /비밀 이야기/)
   const { token } = JSON.parse(decodeURIComponent(owner.cookies.get('pb_auth')))
   for (const name of ['diaries', 'user_settings']) {
-    const response = await fetch(`${service.baseUrl}/api/collections/${name}/records`, { headers: { authorization: token } })
+    const response = await fetch(`${service.baseUrl}/api/collections/${name}/records`, {
+      headers: { authorization: token },
+    })
     assert.equal(response.status, 403, name)
   }
 })
 
 test('통계는 월별 작성 수와 기분을 오름차순으로 준다', async () => {
   const user = await service.signUp('stats@example.com')
-  for (const [date, mood] of [['20250101', '1'], ['20250601', '1'], ['20250602', '5'], ['20250701', '0']]) {
+  for (const [date, mood] of [
+    ['20250101', '1'],
+    ['20250601', '1'],
+    ['20250602', '5'],
+    ['20250701', '0'],
+  ]) {
     await save(user, date, '기록')
     await user.post('/api/diary/mood', { date, mood })
   }
