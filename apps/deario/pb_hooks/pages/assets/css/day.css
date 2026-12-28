@@ -96,6 +96,38 @@
   overflow: auto;
 }
 
+@media (max-width: 48rem) {
+  body:has(> #diary-main) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  #diary-main {
+    padding-bottom: 0;
+  }
+
+  #diary-main,
+  #diary-editor,
+  #diary,
+  .diary-day .day-page {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+  }
+
+  .diary-day .day-page textarea {
+    height: 10rem;
+    flex: 1 0 auto;
+  }
+
+  .diary-nav {
+    position: sticky;
+    width: 100%;
+  }
+}
+
 .diary-day .day-page textarea:focus-visible {
   outline: 2px solid transparent;
   outline-offset: 0.5rem;

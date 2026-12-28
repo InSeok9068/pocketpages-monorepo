@@ -40,6 +40,24 @@ try {
   await page.context().addCookies([...user.cookies].map(([name, value]) => ({ name, value, url: service.baseUrl })))
   await visit('/?date=20260105')
   const input = page.locator('[data-deario-diary-input]')
+  for (const [width, height] of [
+    [360, 780],
+    [384, 832],
+    [412, 915],
+    [360, 740],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const overflow = await page.locator('html').evaluate((root) => root.scrollHeight - root.clientHeight)
+    assert.equal(overflow, 0, `일기 화면 세로 스크롤: ${width}x${height}`)
+    const tools = await page.locator('.day-tools').boundingBox()
+    const nav = await page.locator('.diary-nav').boundingBox()
+    assert.ok(tools.y + tools.height <= nav.y + 1, '하단 메뉴가 작성 도구를 가리지 않아야 한다')
+  }
+  const toolsBeforeFocus = await page.locator('.day-tools').boundingBox()
+  await input.fill('긴 일기\n'.repeat(80))
+  assert.deepEqual(await page.locator('.day-tools').boundingBox(), toolsBeforeFocus)
+  assert.ok(await input.evaluate((field) => field.scrollHeight > field.clientHeight))
+  assert.ok(await page.locator('html').evaluate((root) => root.scrollHeight === root.clientHeight))
   await input.fill('오늘의 일기')
   await page.locator('[data-deario-save] use[href="#icon-edit"]').waitFor({ state: 'attached' })
   await page.locator('#next-day').click()
