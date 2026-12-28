@@ -185,7 +185,7 @@ test('날짜 조각은 주소를 함께 바꾸고 레이아웃을 포함하지 �
   const response = await owner.htmx('/xapi/diary/day?date=20260301')
   const html = await response.text()
   assert.equal(response.headers.get('hx-push-url'), '/?date=20260301')
-  assert.match(html.trim(), /^<main id="diary-main"/)
+  assert.match(html.trim(), /^<main\s+id="diary-main"/)
   assert.doesNotMatch(html, /<html/)
 })
 
@@ -195,7 +195,7 @@ test('목록은 7개씩, 검색은 앞뒤 글자와 함께 보여 준다', async
   for (let day = 1; day <= 9; day += 1) await save(user, `2026040${day}`, `오늘은 ${day}번째 Happy 산책을 다녀왔다`)
   const first = load(await (await user.htmx('/xapi/diary/list')).text())
   assert.equal(first('a').length, 7)
-  assert.equal(first('a').first().text(), '2026년 04월 09일 목요일')
+  assert.equal(first('a').first().text().trim(), '2026년 04월 09일 목요일')
   const second = load(await (await user.htmx(first('button').attr('hx-get'))).text())
   assert.equal(second('a').length, 2)
   assert.equal(second('button').length, 0)
