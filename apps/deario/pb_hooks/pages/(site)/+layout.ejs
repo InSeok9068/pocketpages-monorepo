@@ -3,33 +3,69 @@
   const canUseDeario = isSignedIn && request.auth.get('deario_enabled') === true
   const isLockPage = String(request.url.pathname).replace(/\/$/, '') === '/app-lock'
   const oneSignalAppId = canUseDeario ? String(env('ONESIGNAL_APPID') || '').trim() : ''
-  const googleFonts = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100..900&family=Noto+Serif+KR:wght@100..900&family=Gowun+Dodum&family=Gowun+Batang:wght@400;700&family=Hahmlet:wght@100..900&display=swap&subset=korean'
+  const googleFonts =
+    'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100..900&family=Noto+Serif+KR:wght@100..900&family=Gowun+Dodum&family=Gowun+Batang:wght@400;700&family=Hahmlet:wght@100..900&display=swap&subset=korean'
 %>
 <!DOCTYPE html>
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="htmx-config" content='{"refreshOnHistoryMiss":true}' />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1" />
+    <meta
+      name="htmx-config"
+      content='{"refreshOnHistoryMiss":true}' />
     <title><%= meta('title') %></title>
-    <meta name="description" content="<%= meta('description') %>" />
-    <link rel="icon" href="<%= asset('/assets/favicon.ico') %>" />
-    <link rel="manifest" href="<%= asset('/assets/manifest.webmanifest') %>" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preload" as="font" type="font/woff2" href="<%= asset('/assets/vendor/material-symbols-outlined.woff2') %>" crossorigin />
-    <link rel="stylesheet" href="<%= asset('/assets/vendor/beercss-5.0.3.min.css') %>" />
-    <script src="<%= asset('/assets/vendor/htmx-2.0.11.min.js') %>" defer></script>
-    <script type="module" blocking="render" src="<%= asset('/assets/app-appearance.mjs') %>"></script>
+    <meta
+      name="description"
+      content="<%= meta('description') %>" />
+    <link
+      rel="icon"
+      href="<%= asset('/assets/favicon.ico') %>" />
+    <link
+      rel="manifest"
+      href="<%= asset('/assets/manifest.webmanifest') %>" />
+    <link
+      rel="preconnect"
+      href="https://fonts.gstatic.com"
+      crossorigin />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="<%= asset('/assets/vendor/material-symbols-outlined.woff2') %>"
+      crossorigin />
+    <link
+      rel="stylesheet"
+      href="<%= asset('/assets/vendor/beercss-5.0.3.min.css') %>" />
+    <script
+      src="<%= asset('/assets/vendor/htmx-2.0.11.min.js') %>"
+      defer></script>
+    <script
+      type="module"
+      blocking="render"
+      src="<%= asset('/assets/app-appearance.mjs') %>"></script>
     <%- slots.head %>
     <% if (canUseDeario) { %>
     <script src="<%= asset('/assets/app-lock.js') %>"></script>
     <% } %>
     <% if (oneSignalAppId) { %>
-    <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-    <script src="<%= asset('/assets/push.js') %>" defer data-app-id="<%= oneSignalAppId %>" data-user-id="<%= String(request.auth.get('id')) %>"></script>
+    <script
+      src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js"
+      defer></script>
+    <script
+      src="<%= asset('/assets/push.js') %>"
+      defer
+      data-app-id="<%= oneSignalAppId %>"
+      data-user-id="<%= String(request.auth.get('id')) %>"></script>
     <% } %>
-    <script src="<%= asset('/assets/vendor/alpine-3.17.4-cdn.min.js') %>" defer></script>
-    <link rel="stylesheet" href="<%= asset('/assets/style.css') %>" />
+    <script
+      src="<%= asset('/assets/vendor/alpine-3.17.4-cdn.min.js') %>"
+      defer></script>
+    <link
+      rel="stylesheet"
+      href="<%= asset('/assets/style.css') %>" />
     <style>
       @font-face {
         font-family: 'Deario Symbols';
@@ -39,32 +75,56 @@
         font-display: block;
       }
     </style>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
-    <link rel="stylesheet" href="<%= googleFonts %>" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+    <link
+      rel="stylesheet"
+      href="<%= googleFonts %>" />
   </head>
 
   <body <%= isLockPage ? 'data-app-lock-page' : '' %>>
     <%# 저장된 테마와 글꼴을 화면이 그려지기 전에 적용합니다. %>
-    <script src="<%= asset('/assets/app.js') %>" data-early-appearance></script>
-    <div class="snackbar <%= isLockPage ? 'top' : '' %>" x-data="$store.snackbar" x-show="visible" :class="`${type} ${visible ? 'active' : ''}`" role="status">
+    <script
+      src="<%= asset('/assets/app.js') %>"
+      data-early-appearance></script>
+    <div
+      class="snackbar <%= isLockPage ? 'top' : '' %>"
+      x-data="$store.snackbar"
+      x-show="visible"
+      :class="`${type} ${visible ? 'active' : ''}`"
+      role="status">
       <span x-text="message"></span>
     </div>
     <%- include('flash-alert.ejs', { flashMessage: params.__flash }) %>
 
     <% if (!isLockPage) { %>
-    <header class="fixed primary">
+    <header class="primary fixed">
       <nav>
-        <a class="max" href="/">
+        <a
+          class="max"
+          href="/">
           <h3>Deario</h3>
         </a>
         <% if (canUseDeario) { %>
-        <button type="button" class="transparent circle" data-ui="#search-dialog" aria-label="검색">
+        <button
+          type="button"
+          class="transparent circle"
+          data-ui="#search-dialog"
+          aria-label="검색">
           <i aria-hidden="true">search</i>
         </button>
         <% } %>
         <% if (isSignedIn) { %>
-        <form method="post" action="/xapi/auth/sign-out" data-deario-logout>
-          <button type="submit" class="transparent">로그아웃</button>
+        <form
+          method="post"
+          action="/xapi/auth/sign-out"
+          data-deario-logout>
+          <button
+            type="submit"
+            class="transparent">
+            로그아웃
+          </button>
         </form>
         <% } else { %>
         <a href="/sign-in">로그인</a>
@@ -72,17 +132,36 @@
       </nav>
     </header>
     <% if (canUseDeario) { %>
-    <dialog id="search-dialog" aria-labelledby="search-title">
+    <dialog
+      id="search-dialog"
+      aria-labelledby="search-title">
       <h5 id="search-title">검색</h5>
-      <form hx-get="/xapi/diary/search" hx-target="#search-result" hx-swap="innerHTML">
+      <form
+        hx-get="/xapi/diary/search"
+        hx-target="#search-result"
+        hx-swap="innerHTML">
         <div class="field large prefix round fill">
-          <i class="front" aria-hidden="true">search</i>
-          <input type="search" name="q" placeholder="검색어 입력" aria-label="검색어" maxlength="100" />
+          <i
+            class="front"
+            aria-hidden="true">
+            search
+          </i>
+          <input
+            type="search"
+            name="q"
+            placeholder="검색어 입력"
+            aria-label="검색어"
+            maxlength="100" />
         </div>
         <div id="search-result"></div>
         <nav class="right-align">
           <button type="submit">검색</button>
-          <button class="surface-variant" type="button" data-ui="#search-dialog">닫기</button>
+          <button
+            class="surface-variant"
+            type="button"
+            data-ui="#search-dialog">
+            닫기
+          </button>
         </nav>
       </form>
     </dialog>

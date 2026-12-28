@@ -18,12 +18,23 @@
 </script>
 <% dates.forEach(function (date) { %>
 <li>
-  <a href="/?date=<%= date %>" data-deario-date-link hx-sync="#diary-main:drop"><%= formatLongDate(date) %></a>
+  <a
+    href="/?date=<%= date %>"
+    data-deario-date-link
+    hx-sync="#diary-main:drop">
+    <%= formatLongDate(date) %>
+  </a>
 </li>
 <% }) %>
 <% if (nextPage) { %>
 <li class="center-align">
-  <button type="button" hx-get="/xapi/diary/list?page=<%= nextPage %>" hx-target="closest li" hx-swap="outerHTML" hx-disabled-elt="this" aria-label="더 보기">
+  <button
+    type="button"
+    hx-get="/xapi/diary/list?page=<%= nextPage %>"
+    hx-target="closest li"
+    hx-swap="outerHTML"
+    hx-disabled-elt="this"
+    aria-label="더 보기">
     <i aria-hidden="true">arrow_drop_down</i>
   </button>
 </li>

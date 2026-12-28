@@ -15,34 +15,91 @@
     { value: '4', label: '그림일기' },
   ]
 %>
-<main id="diary-main" class="responsive" hx-history="false" data-deario-date="<%= currentDay.date %>">
+<main
+  id="diary-main"
+  class="responsive"
+  hx-history="false"
+  data-deario-date="<%= currentDay.date %>">
   <div id="diary-editor">
     <nav class="gap-08">
-      <a id="prev-day" data-deario-date-link hx-sync="#diary-main:drop" href="/?date=<%= currentDay.prevDate %>" aria-label="이전 날">
-        <i class="large" aria-hidden="true">keyboard_arrow_left</i>
+      <a
+        id="prev-day"
+        data-deario-date-link
+        hx-sync="#diary-main:drop"
+        href="/?date=<%= currentDay.prevDate %>"
+        aria-label="이전 날">
+        <i
+          class="large"
+          aria-hidden="true">
+          keyboard_arrow_left
+        </i>
       </a>
-      <a id="today-day" class="chip" data-deario-date-link hx-sync="#diary-main:drop" href="/?date=<%= currentDay.today %>">
+      <a
+        id="today-day"
+        class="chip"
+        data-deario-date-link
+        hx-sync="#diary-main:drop"
+        href="/?date=<%= currentDay.today %>">
         <i aria-hidden="true">today</i>
         <span class="bold">Today</span>
       </a>
-      <a id="next-day" data-deario-date-link hx-sync="#diary-main:drop" href="/?date=<%= currentDay.nextDate %>" aria-label="다음 날">
-        <i class="large" aria-hidden="true">keyboard_arrow_right</i>
+      <a
+        id="next-day"
+        data-deario-date-link
+        hx-sync="#diary-main:drop"
+        href="/?date=<%= currentDay.nextDate %>"
+        aria-label="다음 날">
+        <i
+          class="large"
+          aria-hidden="true">
+          keyboard_arrow_right
+        </i>
       </a>
-      <button type="button" class="chip" data-ui="#calendar-dialog" data-deario-date-chip>
+      <button
+        type="button"
+        class="chip"
+        data-ui="#calendar-dialog"
+        data-deario-date-chip>
         <i aria-hidden="true">calendar_month</i>
         <span class="bold deario-date-label"><%= currentDay.dateLabel %></span>
       </button>
-      <button type="button" class="transparent circle" data-deario-save x-data="" :aria-label="$store.save.label" :title="$store.save.label" :class="{ 'error-text': $store.save.status === 'error' }">
-        <i aria-hidden="true" x-text="$store.save.icon">check</i>
+      <button
+        type="button"
+        class="transparent circle"
+        data-deario-save
+        x-data=""
+        :aria-label="$store.save.label"
+        :title="$store.save.label"
+        :class="{ 'error-text': $store.save.status === 'error' }">
+        <i
+          aria-hidden="true"
+          x-text="$store.save.icon">
+          check
+        </i>
       </button>
     </nav>
     <hr class="medium" />
-    <form id="diary" action="/api/diary/save" method="post">
-      <input type="hidden" name="version" value="<%= currentDay.version %>" />
-      <input type="hidden" name="date" value="<%= currentDay.date %>" />
-      <div class="border field">
+    <form
+      id="diary"
+      action="/api/diary/save"
+      method="post">
+      <input
+        type="hidden"
+        name="version"
+        value="<%= currentDay.version %>" />
+      <input
+        type="hidden"
+        name="date"
+        value="<%= currentDay.date %>" />
+      <div class="field border">
         <%# HTML은 textarea의 첫 줄바꿈을 버리므로, 줄바꿈으로 시작하는 일기를 위해 하나를 먼저 둡니다. %>
-        <textarea name="content" data-deario-diary-input aria-label="일기 내용" placeholder="오늘의 일기를 입력하세요" rows="12" maxlength="100000">
+        <textarea
+          name="content"
+          data-deario-diary-input
+          aria-label="일기 내용"
+          placeholder="오늘의 일기를 입력하세요"
+          rows="12"
+          maxlength="100000">
 <%= currentDay.content %></textarea>
       </div>
     </form>
@@ -50,17 +107,37 @@
       <div class="max">
         <p class="bold">하루의 기분을 아이콘으로 표현해주세요 ✅</p>
       </div>
-      <button type="button" class="chip circle microphone" data-deario-voice-toggle aria-label="음성으로 입력">
+      <button
+        type="button"
+        class="chip circle microphone"
+        data-deario-voice-toggle
+        aria-label="음성으로 입력">
         <i aria-hidden="true">mic</i>
       </button>
     </nav>
     <nav>
       <div x-data="{ mood: '<%= currentDay.mood %>' }">
-        <form id="diary-mood" action="/api/diary/mood" method="post">
-          <input type="hidden" name="date" value="<%= currentDay.date %>" />
-          <input type="hidden" name="mood" value="<%= currentDay.mood %>" x-model="mood" />
+        <form
+          id="diary-mood"
+          action="/api/diary/mood"
+          method="post">
+          <input
+            type="hidden"
+            name="date"
+            value="<%= currentDay.date %>" />
+          <input
+            type="hidden"
+            name="mood"
+            value="<%= currentDay.mood %>"
+            x-model="mood" />
           <% moods.forEach(function (mood) { %>
-          <button type="button" value="<%= mood.value %>" class="chip circle" aria-label="<%= mood.label %>" x-bind:aria-pressed="mood === '<%= mood.value %>'" x-bind:class="mood === '<%= mood.value %>' ? 'primary' : ''">
+          <button
+            type="button"
+            value="<%= mood.value %>"
+            class="chip circle"
+            aria-label="<%= mood.label %>"
+            x-bind:aria-pressed="mood === '<%= mood.value %>'"
+            x-bind:class="mood === '<%= mood.value %>' ? 'primary' : ''">
             <i aria-hidden="true"><%= mood.icon %></i>
           </button>
           <% }) %>
@@ -68,30 +145,66 @@
       </div>
     </nav>
     <nav>
-      <button type="button" class="chip" data-ui="#cbt-dialog">
+      <button
+        type="button"
+        class="chip"
+        data-ui="#cbt-dialog">
         <i aria-hidden="true">psychology_alt</i>
         CBT
       </button>
-      <button type="button" id="diary-image-action" class="chip <%= currentDay.hasImages ? 'diary-data-dot' : '' %>" data-ui="#diary-image-dialog">
+      <button
+        type="button"
+        id="diary-image-action"
+        class="chip <%= currentDay.hasImages ? 'diary-data-dot' : '' %>"
+        data-ui="#diary-image-dialog">
         <i aria-hidden="true">image</i>
         이미지
       </button>
       <div class="max"></div>
-      <img id="feedback-loading" class="htmx-indicator" src="<%= asset('/assets/spinner.svg') %>" alt="로딩" />
+      <img
+        id="feedback-loading"
+        class="htmx-indicator"
+        src="<%= asset('/assets/spinner.svg') %>"
+        alt="로딩" />
       <nav class="min active">
-        <button type="button" id="ai-feedback-action" class="<%= currentDay.hasAi ? 'diary-data-dot' : '' %>" data-ui="#ai-feedback">
+        <button
+          type="button"
+          id="ai-feedback-action"
+          class="<%= currentDay.hasAi ? 'diary-data-dot' : '' %>"
+          data-ui="#ai-feedback">
           <span>일기요정</span>
         </button>
-        <menu class="right-align top group no-wrap left large-space" id="ai-feedback">
+        <menu
+          class="right-align top group no-wrap left large-space"
+          id="ai-feedback">
           <% feedbackTypes.forEach(function (feedbackType) { %>
-          <li hx-post="/xapi/diary/ai-generate" hx-vals='{"type":"<%= feedbackType.value %>"}' hx-include="#diary [name='content']" hx-target="#ai-feedback-content" hx-indicator="#feedback-loading" hx-swap="outerHTML" hx-sync="#ai-feedback:drop" hx-disabled-elt="#ai-feedback-action" data-deario-after="ai-feedback:show" data-deario-ai-wait="<%= feedbackType.value === '4' ? '그림일기를 그리고 있습니다. 최대 2분 정도 걸립니다.' : '일기요정이 글을 쓰고 있습니다.' %>">
-            <button type="button" class="fill">
+          <li
+            hx-post="/xapi/diary/ai-generate"
+            hx-vals='{"type":"<%= feedbackType.value %>"}'
+            hx-include="#diary [name='content']"
+            hx-target="#ai-feedback-content"
+            hx-indicator="#feedback-loading"
+            hx-swap="outerHTML"
+            hx-sync="#ai-feedback:drop"
+            hx-disabled-elt="#ai-feedback-action"
+            data-deario-after="ai-feedback:show"
+            data-deario-ai-wait="<%= feedbackType.value === '4' ? '그림일기를 그리고 있습니다. 최대 2분 정도 걸립니다.' : '일기요정이 글을 쓰고 있습니다.' %>">
+            <button
+              type="button"
+              class="fill">
               <span><%= feedbackType.label %></span>
             </button>
           </li>
           <% }) %>
-          <li hx-get="/xapi/diary/ai-feedback?date=<%= currentDay.date %>" hx-target="#ai-feedback-content" hx-swap="outerHTML" hx-sync="#ai-feedback:drop" data-deario-after="ai-feedback:show">
-            <button type="button" class="fill">
+          <li
+            hx-get="/xapi/diary/ai-feedback?date=<%= currentDay.date %>"
+            hx-target="#ai-feedback-content"
+            hx-swap="outerHTML"
+            hx-sync="#ai-feedback:drop"
+            data-deario-after="ai-feedback:show">
+            <button
+              type="button"
+              class="fill">
               <span>다시보기</span>
             </button>
           </li>
@@ -100,13 +213,27 @@
     </nav>
   </div>
 
-  <dialog id="ai-feedback-dialog" class="max" aria-labelledby="ai-feedback-title">
+  <dialog
+    id="ai-feedback-dialog"
+    class="max"
+    aria-labelledby="ai-feedback-title">
     <h5 id="ai-feedback-title">일기 요정</h5>
-    <form id="ai-feedback-form" action="/api/diary/ai-save" method="post">
-      <input type="hidden" name="date" value="<%= currentDay.date %>" />
+    <form
+      id="ai-feedback-form"
+      action="/api/diary/ai-save"
+      method="post">
+      <input
+        type="hidden"
+        name="date"
+        value="<%= currentDay.date %>" />
       <div id="ai-feedback-content"></div>
       <nav class="right-align">
-        <button id="ai-feedback-delete-action" class="error" type="button" data-deario-ai-delete <%= currentDay.hasAi ? '' : 'hidden' %>>
+        <button
+          id="ai-feedback-delete-action"
+          class="error"
+          type="button"
+          data-deario-ai-delete
+          <%= currentDay.hasAi ? '' : 'hidden' %>>
           <i aria-hidden="true">delete</i>
           <span>삭제</span>
         </button>
@@ -114,28 +241,73 @@
           <i aria-hidden="true">save</i>
           <span>저장</span>
         </button>
-        <button type="button" class="surface-variant" data-ui="#ai-feedback-dialog">닫기</button>
+        <button
+          type="button"
+          class="surface-variant"
+          data-ui="#ai-feedback-dialog">
+          닫기
+        </button>
       </nav>
     </form>
   </dialog>
 
-  <dialog id="diary-image-dialog" class="bottom" data-deario-load-on-open aria-labelledby="diary-image-title">
+  <dialog
+    id="diary-image-dialog"
+    class="bottom"
+    data-deario-load-on-open
+    aria-labelledby="diary-image-title">
     <h5 id="diary-image-title">이미지</h5>
-    <nav id="diary-image-content" class="row scroll" data-deario-initial-load hx-get="/xapi/diary/images?date=<%= currentDay.date %>" hx-trigger="deario:dialog-open" hx-swap="outerHTML">
+    <nav
+      id="diary-image-content"
+      class="row scroll"
+      data-deario-initial-load
+      hx-get="/xapi/diary/images?date=<%= currentDay.date %>"
+      hx-trigger="deario:dialog-open"
+      hx-swap="outerHTML">
       <p>이미지를 불러오는 중입니다.</p>
     </nav>
     <div class="space"></div>
-    <form id="diary-image-form" hx-post="/xapi/diary/image-upload" hx-encoding="multipart/form-data" hx-target="#diary-image-content" hx-swap="outerHTML" hx-sync="this:drop" hx-indicator="#diary-image-loading" hx-disabled-elt="find button[type='submit']">
-      <input type="hidden" name="date" value="<%= currentDay.date %>" />
+    <form
+      id="diary-image-form"
+      hx-post="/xapi/diary/image-upload"
+      hx-encoding="multipart/form-data"
+      hx-target="#diary-image-content"
+      hx-swap="outerHTML"
+      hx-sync="this:drop"
+      hx-indicator="#diary-image-loading"
+      hx-disabled-elt="find button[type='submit']">
+      <input
+        type="hidden"
+        name="date"
+        value="<%= currentDay.date %>" />
       <button type="button">
         <i aria-hidden="true">attach_file</i>
         File
-        <input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" id="diary-image-file" aria-label="이미지 파일 선택" disabled />
+        <input
+          type="file"
+          name="file"
+          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+          id="diary-image-file"
+          aria-label="이미지 파일 선택"
+          disabled />
       </button>
       <nav class="right-align">
-        <img id="diary-image-loading" class="htmx-indicator" src="<%= asset('/assets/spinner.svg') %>" alt="로딩" />
-        <button type="submit" disabled>업로드</button>
-        <button class="surface-variant" type="button" data-ui="#diary-image-dialog">닫기</button>
+        <img
+          id="diary-image-loading"
+          class="htmx-indicator"
+          src="<%= asset('/assets/spinner.svg') %>"
+          alt="로딩" />
+        <button
+          type="submit"
+          disabled>
+          업로드
+        </button>
+        <button
+          class="surface-variant"
+          type="button"
+          data-ui="#diary-image-dialog">
+          닫기
+        </button>
       </nav>
     </form>
   </dialog>

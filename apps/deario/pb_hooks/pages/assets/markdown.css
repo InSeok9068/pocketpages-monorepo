@@ -77,7 +77,7 @@
 }
 
 /* 체크리스트 (- [ ] ) */
-#ai-feedback-markdown input[type="checkbox"] {
+#ai-feedback-markdown input[type='checkbox'] {
   margin-right: 0.5em;
   accent-color: var(--primary);
 }
@@ -96,8 +96,7 @@
 #ai-feedback-markdown code,
 #ai-feedback-markdown pre,
 #ai-feedback-markdown kbd {
-  font-family:
-    ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 }
 
 #ai-feedback-markdown code {

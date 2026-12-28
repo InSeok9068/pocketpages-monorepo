@@ -11,9 +11,7 @@
   const { buildSnippet, formatShortDate } = resolve('diary-view')
   const userId = String(request.auth.get('id'))
   // request.url.query는 '1.50' 같은 검색어를 숫자로 바꾸므로 원래 값을 읽습니다.
-  const keyword = String(request.event.request.url.query().get('q'))
-    .trim()
-    .slice(0, 100)
+  const keyword = String(request.event.request.url.query().get('q')).trim().slice(0, 100)
   const items = keyword
     ? searchDiaries($app, userId, keyword).map(function (diary) {
         return {
@@ -26,12 +24,19 @@
   dbg('xapi/diary/search:response', { userId, keywordLength: keyword.length, count: items.length })
 </script>
 <% if (items.length > 0) { %>
-<ul class="border list">
+<ul class="list border">
   <% items.forEach(function (item) { %>
   <li>
-    <a href="/?date=<%= item.date %>" data-deario-date-link hx-sync="#diary-main:drop">
+    <a
+      href="/?date=<%= item.date %>"
+      data-deario-date-link
+      hx-sync="#diary-main:drop">
       <span><%= formatShortDate(item.date) %></span>
-      <span><%= item.snippet.prefix %><span class="primary"><%= item.snippet.match %></span><%= item.snippet.suffix %></span>
+      <span>
+        <%= item.snippet.prefix %>
+        <span class="primary"><%= item.snippet.match %></span>
+        <%= item.snippet.suffix %>
+      </span>
     </a>
   </li>
   <% }) %>

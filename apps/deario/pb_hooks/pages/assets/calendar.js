@@ -1,22 +1,22 @@
 /* global flatpickr */
 ;(function () {
   let calendar
-  document.addEventListener("deario:dialog-open", (event) => {
-    if (event.target.id !== "calendar-picker") return
+  document.addEventListener('deario:dialog-open', (event) => {
+    if (event.target.id !== 'calendar-picker') return
     if (!calendar) return initCalendar()
     calendar.setDate(selectedDate())
     loadDiaryDates(calendar)
   })
 
   function initCalendar() {
-    const el = document.getElementById("calendar-picker")
+    const el = document.getElementById('calendar-picker')
     if (!el) return
 
     calendar = flatpickr(el, {
       inline: true,
-      dateFormat: "Ymd",
+      dateFormat: 'Ymd',
       appendTo: el,
-      locale: "ko",
+      locale: 'ko',
       defaultDate: selectedDate(),
       onChange: (_selectedDates, dateStr) => {
         if (!dateStr) return
@@ -35,21 +35,18 @@
   }
 
   function selectedDate() {
-    return document.getElementById("diary-main")?.dataset.dearioDate || "today"
+    return document.getElementById('diary-main')?.dataset.dearioDate || 'today'
   }
 
   async function loadDiaryDates(instance) {
     const year = instance.currentYear
-    const month = String(instance.currentMonth + 1).padStart(2, "0")
+    const month = String(instance.currentMonth + 1).padStart(2, '0')
 
     try {
       const response = await fetch(`/api/diary/month?month=${year}${month}`)
       if (!response.ok) return
       const { dates } = await response.json()
-      if (
-        year === instance.currentYear &&
-        month === String(instance.currentMonth + 1).padStart(2, "0")
-      ) {
+      if (year === instance.currentYear && month === String(instance.currentMonth + 1).padStart(2, '0')) {
         highlightDates(instance, dates)
       }
     } catch (err) {
@@ -60,18 +57,18 @@
   function highlightDates(instance, dates) {
     const diaryDates = new Set(dates)
 
-    instance.days.querySelectorAll(".flatpickr-day").forEach((dayEl) => {
+    instance.days.querySelectorAll('.flatpickr-day').forEach((dayEl) => {
       const date = dayEl.dateObj
       if (!date) return
 
-      dayEl.classList.toggle("has-diary", diaryDates.has(formatDate(date)))
+      dayEl.classList.toggle('has-diary', diaryDates.has(formatDate(date)))
     })
   }
 
   function formatDate(date) {
     const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, "0")
-    const day = String(date.getDate()).padStart(2, "0")
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
     return `${year}${month}${day}`
   }
 })()

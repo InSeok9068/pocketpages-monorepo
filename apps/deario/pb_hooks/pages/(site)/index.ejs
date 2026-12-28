@@ -15,11 +15,21 @@
 
 <!-- slot:head -->
 <% if (canUseDeario) { %>
-<link rel="stylesheet" href="<%= asset('/assets/vendor/flatpickr-4.6.13.min.css') %>" />
-<script defer src="<%= asset('/assets/vendor/flatpickr-4.6.13.min.js') %>"></script>
-<script defer src="<%= asset('/assets/vendor/flatpickr-4.6.13-ko.js') %>"></script>
-<script defer src="<%= asset('/assets/vendor/marked-18.4.1.umd.js') %>"></script>
-<script defer src="<%= asset('/assets/vendor/hammer-2.0.10.min.js') %>"></script>
+<link
+  rel="stylesheet"
+  href="<%= asset('/assets/vendor/flatpickr-4.6.13.min.css') %>" />
+<script
+  defer
+  src="<%= asset('/assets/vendor/flatpickr-4.6.13.min.js') %>"></script>
+<script
+  defer
+  src="<%= asset('/assets/vendor/flatpickr-4.6.13-ko.js') %>"></script>
+<script
+  defer
+  src="<%= asset('/assets/vendor/marked-18.4.1.umd.js') %>"></script>
+<script
+  defer
+  src="<%= asset('/assets/vendor/hammer-2.0.10.min.js') %>"></script>
 <script src="<%= asset('/assets/deario.js') %>"></script>
 <script src="<%= asset('/assets/editor.js') %>"></script>
 <script src="<%= asset('/assets/calendar.js') %>"></script>
@@ -35,6 +45,12 @@
 <main class="responsive">
   <h1 class="h5">승인을 기다리고 있습니다</h1>
   <p>관리자가 사용을 승인하면 일기를 쓸 수 있습니다.</p>
-  <p><a class="link" href="/privacy">개인정보 처리방침</a></p>
+  <p>
+    <a
+      class="link"
+      href="/privacy">
+      개인정보 처리방침
+    </a>
+  </p>
 </main>
 <% } %>

@@ -5,9 +5,12 @@
  */
 function sendError(response, message) {
   // 응답 헤더에는 ASCII만 쓸 수 있어 한글을 이스케이프합니다.
-  const trigger = JSON.stringify({ 'deario:error': { message: message } }).replace(/[^\x20-\x7e]/g, function (character) {
-    return '\\u' + ('0000' + character.charCodeAt(0).toString(16)).slice(-4)
-  })
+  const trigger = JSON.stringify({ 'deario:error': { message: message } }).replace(
+    /[^\x20-\x7e]/g,
+    function (character) {
+      return '\\u' + ('0000' + character.charCodeAt(0).toString(16)).slice(-4)
+    }
+  )
   response.header('HX-Trigger', trigger)
   response.header('HX-Reswap', 'none')
   response.html(200, '')

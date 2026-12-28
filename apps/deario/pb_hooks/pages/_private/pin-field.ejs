@@ -1,4 +1,20 @@
-<div class="border field label">
-  <input id="<%= id %>" class="pin-mask-input" type="text" name="<%= name %>" inputmode="numeric" pattern="[0-9]{4,20}" minlength="4" maxlength="20" title="숫자 4자리 이상" required autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" form="<%= formId %>" <%= typeof autofocus !== 'undefined' && autofocus ? 'autofocus' : '' %> />
+<div class="field label border">
+  <input
+    id="<%= id %>"
+    class="pin-mask-input"
+    type="text"
+    name="<%= name %>"
+    inputmode="numeric"
+    pattern="[0-9]{4,20}"
+    minlength="4"
+    maxlength="20"
+    title="숫자 4자리 이상"
+    required
+    autocomplete="off"
+    autocorrect="off"
+    spellcheck="false"
+    enterkeyhint="done"
+    form="<%= formId %>"
+    <%= typeof autofocus !== 'undefined' && autofocus ? 'autofocus' : '' %> />
   <label for="<%= id %>"><%= label %></label>
 </div>

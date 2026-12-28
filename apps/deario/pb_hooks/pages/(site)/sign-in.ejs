@@ -17,23 +17,46 @@
 <main class="responsive auth-page">
   <section class="auth-panel">
     <h1 class="h5">로그인</h1>
-    <form method="post" action="/xapi/auth/sign-in" data-deario-auth-form>
-      <div class="border field label">
-        <input id="email" type="email" name="email" required autocomplete="username" />
+    <form
+      method="post"
+      action="/xapi/auth/sign-in"
+      data-deario-auth-form>
+      <div class="field label border">
+        <input
+          id="email"
+          type="email"
+          name="email"
+          required
+          autocomplete="username" />
         <label for="email">이메일</label>
       </div>
-      <div class="border field label">
-        <input id="password" type="password" name="password" required autocomplete="current-password" />
+      <div class="field label border">
+        <input
+          id="password"
+          type="password"
+          name="password"
+          required
+          autocomplete="current-password" />
         <label for="password">비밀번호</label>
       </div>
       <nav class="right-align">
-        <a class="button transparent" href="/sign-up">회원가입</a>
+        <a
+          class="button transparent"
+          href="/sign-up">
+          회원가입
+        </a>
         <button type="submit">
           <i aria-hidden="true">login</i>
           <span>로그인</span>
         </button>
       </nav>
     </form>
-    <p class="center-align"><a class="link" href="/privacy">개인정보 처리방침</a></p>
+    <p class="center-align">
+      <a
+        class="link"
+        href="/privacy">
+        개인정보 처리방침
+      </a>
+    </p>
   </section>
 </main>

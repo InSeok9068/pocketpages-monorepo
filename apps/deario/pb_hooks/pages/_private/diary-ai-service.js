@@ -96,7 +96,8 @@ function generateFeedback(type, content) {
       timeoutSeconds: 120,
       maxAttempts: 1,
     })
-    if (!imageResult.ok) throw new Error('그림일기 요청 실패: ' + imageResult.statusCode + ' ' + imageResult.errorMessage)
+    if (!imageResult.ok)
+      throw new Error('그림일기 요청 실패: ' + imageResult.statusCode + ' ' + imageResult.errorMessage)
     const imageSrc = findImageSrc(imageResult.responseJson)
     if (!imageSrc) throw new Error('그림일기 응답에 이미지가 없습니다.')
     return { text: '', imageSrc: imageSrc }
@@ -125,7 +126,8 @@ function transcribeAudio(mimeType, data) {
     timeoutSeconds: 60,
     maxAttempts: 1,
   })
-  if (!result.ok || !result.text) throw new Error('음성 변환 요청 실패: ' + result.statusCode + ' ' + result.errorMessage)
+  if (!result.ok || !result.text)
+    throw new Error('음성 변환 요청 실패: ' + result.statusCode + ' ' + result.errorMessage)
   return result.text
 }
 

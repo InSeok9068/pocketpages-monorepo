@@ -1,8 +1,7 @@
 /* global Alpine */
 /* exported closeModal, showError, showInfo, showModal */
 const appFontFamilies = {
-  pretendard:
-    '"Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif',
+  pretendard: '"Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif',
   noto_sans_kr: '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif',
   nanum_square_round: '"NanumSquareRound", "Noto Sans KR", sans-serif',
   gowun_dodum: '"Gowun Dodum", "Noto Sans KR", sans-serif',

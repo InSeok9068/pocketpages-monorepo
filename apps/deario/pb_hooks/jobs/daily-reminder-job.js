@@ -7,9 +7,16 @@ const { dateutil } = require('@pocketpages/utils')
 function run() {
   if (!String(process.env.ONESIGNAL_APPID || '').trim() || !String(process.env.ONESIGNAL_APIKEY || '').trim()) return
 
-  const settings = $app.findRecordsByFilter('user_settings', 'push_enabled = true && push_time = {:now} && user_id.deario_enabled = true', '', 0, 0, {
-    now: dateutil.formatDate(new Date(), 'HH:mm'),
-  })
+  const settings = $app.findRecordsByFilter(
+    'user_settings',
+    'push_enabled = true && push_time = {:now} && user_id.deario_enabled = true',
+    '',
+    0,
+    0,
+    {
+      now: dateutil.formatDate(new Date(), 'HH:mm'),
+    }
+  )
   if (settings.length === 0) return
 
   const result = createOneSignalClient().createNotification({

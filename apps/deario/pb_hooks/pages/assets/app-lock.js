@@ -1,10 +1,10 @@
 ;(function () {
   const LOCK_AFTER_MS = 5000
   const RETRY_MS = 5000
-  const HIDDEN_AT_KEY = "deario_app_hidden_at"
-  const LOCK_REQUESTED_KEY = "deario_app_lock_requested"
+  const HIDDEN_AT_KEY = 'deario_app_hidden_at'
+  const LOCK_REQUESTED_KEY = 'deario_app_lock_requested'
 
-  if (["/app-lock", "/sign-in"].includes(location.pathname)) {
+  if (['/app-lock', '/sign-in'].includes(location.pathname)) {
     sessionStorage.removeItem(HIDDEN_AT_KEY)
     sessionStorage.removeItem(LOCK_REQUESTED_KEY)
     return
@@ -15,7 +15,7 @@
   let retryTimer
 
   function scheduleLock() {
-    document.body?.classList.add("deario-privacy-mask")
+    document.body?.classList.add('deario-privacy-mask')
     if (!hiddenAt) {
       hiddenAt = Date.now()
       sessionStorage.setItem(HIDDEN_AT_KEY, String(hiddenAt))
@@ -23,41 +23,41 @@
   }
 
   function lockIfNeededOnReturn() {
-    if (document.visibilityState !== "visible" || lockInFlight) return
+    if (document.visibilityState !== 'visible' || lockInFlight) return
 
-    const pending = sessionStorage.getItem(LOCK_REQUESTED_KEY) === "1"
+    const pending = sessionStorage.getItem(LOCK_REQUESTED_KEY) === '1'
     const expired = hiddenAt && Date.now() - hiddenAt >= LOCK_AFTER_MS
     hiddenAt = 0
     sessionStorage.removeItem(HIDDEN_AT_KEY)
 
     if (pending || expired) {
-      document.body?.classList.add("deario-privacy-mask")
+      document.body?.classList.add('deario-privacy-mask')
       requestLock()
       return
     }
-    document.body?.classList.remove("deario-privacy-mask")
+    document.body?.classList.remove('deario-privacy-mask')
   }
 
   async function requestLock() {
     clearTimeout(retryTimer)
     lockInFlight = true
-    sessionStorage.setItem(LOCK_REQUESTED_KEY, "1")
+    sessionStorage.setItem(LOCK_REQUESTED_KEY, '1')
 
     try {
-      const response = await fetch("/api/app-lock/lock", {
-        method: "POST",
-        credentials: "same-origin",
-        redirect: "error",
+      const response = await fetch('/api/app-lock/lock', {
+        method: 'POST',
+        credentials: 'same-origin',
+        redirect: 'error',
         signal: AbortSignal.timeout(10000),
       })
       if (response.status === 401) {
         sessionStorage.removeItem(LOCK_REQUESTED_KEY)
-        location.replace("/sign-in")
+        location.replace('/sign-in')
         return
       }
       const result = response.ok ? await response.json() : null
       if (result?.locked === true) {
-        location.replace("/app-lock")
+        location.replace('/app-lock')
         return
       }
       // 서버가 잠금 비활성화를 확인한 경우에만 본문을 다시 표시한다.
@@ -74,22 +74,22 @@
     retryTimer = setTimeout(lockIfNeededOnReturn, RETRY_MS)
   }
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
       scheduleLock()
       return
     }
     lockIfNeededOnReturn()
   })
-  window.addEventListener("pagehide", scheduleLock)
-  window.addEventListener("pageshow", lockIfNeededOnReturn)
-  if (document.visibilityState === "hidden") scheduleLock()
+  window.addEventListener('pagehide', scheduleLock)
+  window.addEventListener('pageshow', lockIfNeededOnReturn)
+  if (document.visibilityState === 'hidden') scheduleLock()
 
   // 새로고침 시 head에서 스크립트가 실행되어도 잠금 확인 전에 본문이 보이지 않도록 한다.
   if (hiddenAt || sessionStorage.getItem(LOCK_REQUESTED_KEY)) {
     document.documentElement.hidden = true
-    document.addEventListener("DOMContentLoaded", () => {
-      document.body.classList.add("deario-privacy-mask")
+    document.addEventListener('DOMContentLoaded', () => {
+      document.body.classList.add('deario-privacy-mask')
       document.documentElement.hidden = false
       lockIfNeededOnReturn()
     })

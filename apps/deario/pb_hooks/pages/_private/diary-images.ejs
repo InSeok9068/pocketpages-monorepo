@@ -3,13 +3,30 @@
     return '/xapi/diary/file?date=' + date + '&name=' + encodeURIComponent(name)
   }
 %>
-<nav class="row scroll" id="diary-image-content">
+<nav
+  class="row scroll"
+  id="diary-image-content">
   <% images.forEach(function (name) { %>
   <div>
-    <a href="<%= fileUrl(name) %>" target="_blank" aria-label="원본 이미지 열기">
-      <img src="<%= fileUrl(name) %>&thumb=1" class="small-width small-height" alt="일기 이미지" />
+    <a
+      href="<%= fileUrl(name) %>"
+      target="_blank"
+      aria-label="원본 이미지 열기">
+      <img
+        src="<%= fileUrl(name) %>&thumb=1"
+        class="small-width small-height"
+        alt="일기 이미지" />
     </a>
-    <button class="transparent" type="button" style="position: absolute; right: 1px" aria-label="이미지 삭제" hx-post="/xapi/diary/image-delete" hx-target="#diary-image-content" hx-swap="outerHTML" hx-disabled-elt="this" hx-vals="<%= JSON.stringify({ date: date, name: name }) %>">
+    <button
+      class="transparent"
+      type="button"
+      style="position: absolute; right: 1px"
+      aria-label="이미지 삭제"
+      hx-post="/xapi/diary/image-delete"
+      hx-target="#diary-image-content"
+      hx-swap="outerHTML"
+      hx-disabled-elt="this"
+      hx-vals="<%= JSON.stringify({ date: date, name: name }) %>">
       <i aria-hidden="true">close</i>
     </button>
   </div>
