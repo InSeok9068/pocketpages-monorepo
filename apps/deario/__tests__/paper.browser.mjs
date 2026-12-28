@@ -40,17 +40,29 @@ try {
   await page.context().addCookies([...user.cookies].map(([name, value]) => ({ name, value, url: service.baseUrl })))
   await visit('/?date=20260105')
   const input = page.locator('[data-deario-diary-input]')
+  const shortEntry = '짧은 일기입니다.\n두 번째 줄입니다.'
+  await input.fill(shortEntry)
+  await page.locator('[data-deario-save]').click()
+  await page.locator('[data-deario-save][aria-label="저장됨"]').waitFor()
   for (const [width, height] of [
+    [360, 700],
+    [360, 640],
     [360, 780],
     [384, 832],
     [412, 915],
     [360, 740],
   ]) {
     await page.setViewportSize({ width, height })
+    await page.reload()
+    await input.waitFor()
+    await page.evaluate(() => globalThis.document.fonts.ready.then(() => true))
+    assert.equal(await input.inputValue(), shortEntry)
     const overflow = await page.locator('html').evaluate((root) => root.scrollHeight - root.clientHeight)
     assert.equal(overflow, 0, `일기 화면 세로 스크롤: ${width}x${height}`)
     const tools = await page.locator('.day-tools').boundingBox()
     const nav = await page.locator('.diary-nav').boundingBox()
+    assert.ok(nav.y + nav.height <= height + 1, '하단 메뉴가 화면 안에 있어야 한다')
+    assert.ok(await input.evaluate((field) => field.clientHeight > 0 && field.scrollHeight <= field.clientHeight))
     assert.ok(tools.y + tools.height <= nav.y + 1, '하단 메뉴가 작성 도구를 가리지 않아야 한다')
   }
   const toolsBeforeFocus = await page.locator('.day-tools').boundingBox()

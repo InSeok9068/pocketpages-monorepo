@@ -96,34 +96,47 @@
   overflow: auto;
 }
 
-@media (max-width: 48rem) {
+@media (max-width: 48rem) and (min-height: 32rem) {
   body:has(> #diary-main) {
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
-    min-height: 100dvh;
+    height: 100vh;
+    height: 100dvh;
   }
 
   #diary-main {
     padding-bottom: 0;
   }
 
+  .masthead,
+  .diary-nav,
+  #diary-editor > :not(#diary) {
+    flex: none;
+  }
+
+  /* textarea의 기본 행 수 대신 상하단 메뉴와 도구를 제외한 높이만 사용한다. */
   #diary-main,
   #diary-editor,
   #diary,
   .diary-day .day-page {
     display: flex;
     flex-direction: column;
-    flex: 1 0 auto;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  #diary {
+    min-height: 7rem;
   }
 
   .diary-day .day-page textarea {
-    height: 10rem;
-    flex: 1 0 auto;
+    height: 0;
+    flex: 1 1 0;
+    overscroll-behavior-y: contain;
   }
 
   .diary-nav {
-    position: sticky;
+    position: static;
     width: 100%;
   }
 }
