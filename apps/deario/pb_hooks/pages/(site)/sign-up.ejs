@@ -14,23 +14,29 @@
   }
 </script>
 
-<main class="responsive auth-page">
-  <section class="auth-panel">
-    <h1 class="h5">회원가입</h1>
+<main class="paper-screen paper-auth">
+  <section class="paper-sheet">
+    <div class="paper-kicker">Deario</div>
+    <h1 id="auth-title">회원가입</h1>
+    <p class="paper-note">나만의 일기장에 첫 페이지를 열어 보세요.</p>
     <form
+      class="paper-fields"
       method="post"
       action="/xapi/auth/sign-up"
+      aria-labelledby="auth-title"
       data-deario-auth-form>
-      <div class="field label border">
+      <div>
+        <label for="email">이메일</label>
         <input
           id="email"
           type="email"
           name="email"
           required
-          autocomplete="username" />
-        <label for="email">이메일</label>
+          autocomplete="username"
+          autocapitalize="none" />
       </div>
-      <div class="field label border">
+      <div>
+        <label for="password">비밀번호</label>
         <input
           id="password"
           type="password"
@@ -38,11 +44,16 @@
           required
           minlength="8"
           maxlength="71"
-          autocomplete="new-password" />
-        <label for="password">비밀번호</label>
-        <output>8자 이상 입력해 주세요.</output>
+          autocomplete="new-password"
+          aria-describedby="password-hint" />
+        <small
+          class="paper-note"
+          id="password-hint">
+          8자 이상 입력해 주세요.
+        </small>
       </div>
-      <div class="field label border">
+      <div>
+        <label for="password-confirm">비밀번호 확인</label>
         <input
           id="password-confirm"
           type="password"
@@ -51,19 +62,20 @@
           minlength="8"
           maxlength="71"
           autocomplete="new-password" />
-        <label for="password-confirm">비밀번호 확인</label>
       </div>
-      <nav class="right-align">
-        <a
-          class="button transparent"
-          href="/sign-in">
-          로그인
-        </a>
-        <button type="submit">
-          <i aria-hidden="true">person_add</i>
-          <span>가입</span>
-        </button>
-      </nav>
+      <button type="submit">
+        회원가입
+        <svg
+          class="icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true">
+          <use href="#icon-arrow_forward" />
+        </svg>
+      </button>
     </form>
+    <p class="paper-next">
+      이미 계정이 있나요?
+      <a href="/sign-in">로그인</a>
+    </p>
   </section>
 </main>

@@ -14,42 +14,49 @@
   }
 </script>
 
-<main class="responsive auth-page">
-  <section class="auth-panel">
-    <h1 class="h5">로그인</h1>
+<main class="paper-screen paper-auth">
+  <section class="paper-sheet">
+    <div class="paper-kicker">Deario</div>
+    <h1 id="auth-title">로그인</h1>
+    <p class="paper-note">오늘의 이야기를 이어 써 보세요.</p>
     <form
+      class="paper-fields"
       method="post"
       action="/xapi/auth/sign-in"
+      aria-labelledby="auth-title"
       data-deario-auth-form>
-      <div class="field label border">
+      <div>
+        <label for="email">이메일</label>
         <input
           id="email"
           type="email"
           name="email"
           required
-          autocomplete="username" />
-        <label for="email">이메일</label>
+          autocomplete="username"
+          autocapitalize="none" />
       </div>
-      <div class="field label border">
+      <div>
+        <label for="password">비밀번호</label>
         <input
           id="password"
           type="password"
           name="password"
           required
           autocomplete="current-password" />
-        <label for="password">비밀번호</label>
       </div>
-      <nav class="right-align">
-        <a
-          class="button transparent"
-          href="/sign-up">
-          회원가입
-        </a>
-        <button type="submit">
-          <i aria-hidden="true">login</i>
-          <span>로그인</span>
-        </button>
-      </nav>
+      <button type="submit">
+        로그인
+        <svg
+          class="icon"
+          viewBox="0 0 24 24"
+          aria-hidden="true">
+          <use href="#icon-arrow_forward" />
+        </svg>
+      </button>
     </form>
+    <p class="paper-next">
+      처음 오셨나요?
+      <a href="/sign-up">회원가입</a>
+    </p>
   </section>
 </main>

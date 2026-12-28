@@ -1,0 +1,285 @@
+.diary-nav {
+  position: fixed;
+  z-index: 10;
+  inset: auto 0 0;
+  margin-inline: auto;
+  max-width: 46rem;
+  padding: 0.25rem 0 calc(0.25rem + env(safe-area-inset-bottom));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+
+.diary-nav a,
+.diary-menu a,
+.diary-timeline a {
+  display: flex;
+  text-decoration: none;
+  color: var(--on-surface);
+  border-radius: 0.6rem;
+}
+
+.diary-nav a {
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 3.25rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+:is(.diary-nav, .diary-menu, .diary-timeline) a:is(:hover, :focus-visible, :active) {
+  color: var(--on-primary-container);
+  background: var(--primary-container);
+}
+
+@media (any-pointer: coarse) {
+  body:has([data-deario-diary-input]:focus) .diary-nav {
+    display: none;
+  }
+}
+
+.diary-pending {
+  padding-block: 4rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.diary-pending h1,
+.diary-panel-title h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  color: var(--on-surface);
+}
+
+dialog.diary-panel,
+#search-dialog {
+  box-sizing: border-box;
+  width: min(34rem, 94vw);
+  max-height: 90vh;
+  max-height: 90dvh;
+  padding: 0 1rem 1rem;
+  background: var(--paper);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.diary-panel::backdrop,
+#search-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.diary-panel-title {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 0.65rem;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+#menu-dialog {
+  width: min(23rem, 94vw);
+}
+
+.diary-menu {
+  display: grid;
+  gap: 0;
+  margin-top: 0.5rem;
+}
+
+.diary-menu a {
+  align-items: center;
+  gap: 0.85rem;
+  padding: 1rem 0.5rem;
+}
+
+.diary-menu .icon:last-child {
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+
+#cbt-dialog h3 {
+  margin-top: 1.5rem;
+  color: var(--primary);
+  font-size: 1rem;
+}
+
+#cbt-dialog :is(ol, ul) {
+  padding-inline-start: 1.4rem;
+  line-height: 1.6;
+}
+
+#cbt-dialog p {
+  margin: 0.2rem 0 1rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+#search-dialog {
+  padding-top: 1rem;
+}
+
+#search-dialog input[type='search'] {
+  min-width: 0;
+  font-size: max(1rem, 16px);
+}
+
+#search-result {
+  max-height: 48vh;
+  max-height: 48dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.diary-timeline {
+  list-style: none;
+  margin: 0.65rem 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.diary-timeline a {
+  position: relative;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.9rem 0.65rem 0.9rem 2rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.diary-timeline a::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0.875rem;
+  width: 1px;
+  background: var(--line);
+}
+
+.diary-timeline a::after,
+.calendar-key::before,
+#calendar-picker .has-diary::after {
+  content: '';
+  display: inline-block;
+  width: 0.36rem;
+  height: 0.36rem;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.diary-timeline a::after {
+  position: absolute;
+  left: 0.875rem;
+  top: 1.55rem;
+  transform: translate(-50%, -50%);
+}
+
+.timeline-date,
+.calendar-key {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.diary-timeline .primary {
+  color: var(--on-primary-container);
+  background: var(--primary-container);
+  font-weight: 700;
+}
+
+.timeline-more,
+.timeline-empty {
+  text-align: center;
+  color: var(--muted);
+  padding-block: 1rem;
+}
+
+#calendar-dialog {
+  width: min(25rem, 94vw);
+}
+
+#calendar-picker {
+  margin-top: 1rem;
+  isolation: isolate;
+}
+
+#calendar-picker :is(.flatpickr-calendar, .flatpickr-rContainer, .flatpickr-days, .dayContainer) {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+#calendar-picker
+  :is(
+    .flatpickr-month,
+    .flatpickr-weekdays,
+    .flatpickr-weekday,
+    .flatpickr-monthDropdown-months,
+    .cur-year,
+    .flatpickr-prev-month,
+    .flatpickr-next-month
+  ) {
+  color: var(--on-surface);
+  fill: currentColor;
+  background: transparent;
+}
+
+#calendar-picker .flatpickr-weekday {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+#calendar-picker .dayContainer {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+}
+
+#calendar-picker .flatpickr-day {
+  width: 100%;
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+#calendar-picker :is(.prevMonthDay, .nextMonthDay) {
+  color: var(--muted);
+}
+
+#calendar-picker .today {
+  border-color: var(--primary);
+}
+
+#calendar-picker .flatpickr-day:is(:hover, :focus) {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  border-color: var(--primary);
+}
+
+#calendar-picker .flatpickr-day.selected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--surface);
+}
+
+#calendar-picker .has-diary::after {
+  position: absolute;
+  bottom: 0.16rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: currentColor;
+}
+
+.calendar-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  margin: 0.85rem 0 0;
+}

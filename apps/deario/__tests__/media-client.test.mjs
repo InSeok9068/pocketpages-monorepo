@@ -37,7 +37,7 @@ function setup(script, mocks) {
     removeAttribute: (key) => { delete button[key] },
   }
   const document = { addEventListener: (name, fn) => { events[name] = fn } }
-  const source = readFileSync(new URL(`../pb_hooks/pages/assets/${script}`, import.meta.url), "utf8")
+  const source = readFileSync(new URL(`../pb_hooks/pages/assets/js/${script}`, import.meta.url), "utf8")
   vm.runInNewContext(source.slice(source.indexOf(";(function")), {
     document, window: document, Blob, FormData, Event,
     showInfo() {}, showError() {}, FileReader, location: { assign() {} }, ...mocks,
@@ -144,7 +144,7 @@ function upload({ flush = async () => true, saved = 0, type = "image/png" } = {}
     addEventListener: (name, fn) => { events[name] = fn },
     querySelectorAll: () => Array(saved),
   }
-  const source = readFileSync(new URL("../pb_hooks/pages/assets/image-upload.js", import.meta.url), "utf8")
+  const source = readFileSync(new URL("../pb_hooks/pages/assets/js/image-upload.js", import.meta.url), "utf8")
   vm.runInNewContext(source, {
     document, window: { dearioEditor: { flush } }, showError: (message) => calls.errors.push(message),
   })

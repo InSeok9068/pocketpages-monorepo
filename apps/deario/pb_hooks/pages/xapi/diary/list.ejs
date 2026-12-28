@@ -22,12 +22,12 @@
     href="/?date=<%= date %>"
     data-deario-date-link
     hx-sync="#diary-main:drop">
-    <%= formatLongDate(date) %>
+    <span><%= formatLongDate(date) %></span>
   </a>
 </li>
 <% }) %>
 <% if (nextPage) { %>
-<li class="center-align">
+<li class="timeline-more">
   <button
     type="button"
     hx-get="/xapi/diary/list?page=<%= nextPage %>"
@@ -35,9 +35,15 @@
     hx-swap="outerHTML"
     hx-disabled-elt="this"
     aria-label="더 보기">
-    <i aria-hidden="true">arrow_drop_down</i>
+    더 보기
+    <svg
+      class="icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true">
+      <use href="#icon-expand_more" />
+    </svg>
   </button>
 </li>
 <% } else if (dates.length === 0) { %>
-<li>작성한 일기가 없습니다.</li>
+<li class="timeline-empty">작성한 일기가 없습니다.</li>
 <% } %>

@@ -4,7 +4,7 @@ import fs from "node:fs"
 import vm from "node:vm"
 import { setImmediate as settle } from "node:timers/promises"
 
-const script = new vm.Script(fs.readFileSync(new URL("../pb_hooks/pages/assets/app-lock.js", import.meta.url), "utf8"))
+const script = new vm.Script(fs.readFileSync(new URL("../pb_hooks/pages/assets/js/app-lock.js", import.meta.url), "utf8"))
 const response = (status, body = null) => ({ status, ok: status === 200, json: async () => body })
 const locked = response(200, { ok: true, locked: true })
 

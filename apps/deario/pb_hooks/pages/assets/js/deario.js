@@ -1,7 +1,7 @@
-/* global Hammer, closeModal, htmx, marked, showError, showInfo, showModal */
+/* global closeModal, htmx, marked, showError, showInfo, showModal */
 ;(function () {
   let displayedDiaryDate
-  let swipeNavigation
+  let swipeStart
 
   const DATA_DOT_CLASS = 'diary-data-dot'
   const AI_FEEDBACK_DIALOG = '#ai-feedback-dialog'
@@ -17,7 +17,6 @@
   document.addEventListener('htmx:afterSettle', handleDiaryDaySettled)
   document.addEventListener('DOMContentLoaded', () => {
     displayedDiaryDate = document.getElementById('diary-main')?.dataset.dearioDate
-    initSwipeNavigation()
   })
   document.addEventListener('DOMContentLoaded', initDialogLoading)
 
@@ -59,7 +58,7 @@
     const { elt } = event.detail
     const menu = elt.closest?.('#ai-feedback')
     if (!menu) return
-    menu.classList.remove('active')
+
     if (elt.dataset.dearioAiWait) showInfo(elt.dataset.dearioAiWait, 5000)
   }
 
@@ -92,11 +91,9 @@
       )
     }
 
-    // HTMX가 교체된 요소의 속성을 반영한 뒤 Hammer의 터치 스타일을 설정합니다.
-    initSwipeNavigation()
     initDialogLoading()
     for (const id of ['calendar-dialog', 'diary-list-dialog', 'search-dialog']) {
-      if (document.getElementById(id)?.open) window.ui?.(`#${id}`)
+      document.getElementById(id)?.close()
     }
   }
 
@@ -250,23 +247,29 @@
   }
   window.dearioPost = postForm
 
-  function initSwipeNavigation() {
-    const mainEl = document.getElementById('diary-editor')
-    if (!mainEl || !window.Hammer) return
-
-    const prev = document.getElementById('prev-day')
-    const next = document.getElementById('next-day')
-
-    swipeNavigation?.destroy()
-    swipeNavigation = new Hammer(mainEl)
-    swipeNavigation.get('swipe').set({ direction: Hammer.DIRECTION_HORIZONTAL, threshold: 60 })
-
-    swipeNavigation.on('swipeleft', () => {
-      next?.click()
-    })
-
-    swipeNavigation.on('swiperight', () => {
-      prev?.click()
-    })
-  }
+  // 글을 선택하거나 커서를 이동하는 동작은 날짜 전환으로 처리하지 않는다.
+  document.addEventListener(
+    'touchstart',
+    (event) => {
+      swipeStart = null
+      if (event.touches.length !== 1 || !event.target.closest('#diary-editor')) return
+      if (event.target.closest('textarea, input, button, a') || document.activeElement?.matches('textarea')) return
+      const touch = event.touches[0]
+      swipeStart = { x: touch.clientX, y: touch.clientY, time: event.timeStamp }
+    },
+    { passive: true }
+  )
+  document.addEventListener(
+    'touchend',
+    (event) => {
+      const start = swipeStart
+      swipeStart = null
+      if (!start || event.timeStamp - start.time > 450) return
+      const touch = event.changedTouches[0]
+      const dx = touch.clientX - start.x
+      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(touch.clientY - start.y) * 2) return
+      document.getElementById(dx < 0 ? 'next-day' : 'prev-day')?.click()
+    },
+    { passive: true }
+  )
 })()

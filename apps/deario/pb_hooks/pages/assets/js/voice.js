@@ -137,6 +137,6 @@
 
   function setButtonRecording(button, recording) {
     button.classList.toggle('primary', recording)
-    button.innerHTML = recording ? '<i>stop</i>' : '<i>mic</i>'
+    button.setAttribute('aria-label', recording ? '녹음 중지' : '음성으로 입력')
   }
 })()

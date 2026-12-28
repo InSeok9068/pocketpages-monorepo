@@ -1,0 +1,316 @@
+/* 나눔스퀘어라운드 */
+@font-face {
+  font-family: 'NanumSquareRound';
+  src: url('https://cdn.jsdelivr.net/gh/sweetherofonts/fontshero_pack3/nanumsquareround/nanumsquareround-Light.woff2')
+    format('woff2');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NanumSquareRound';
+  src: url('https://cdn.jsdelivr.net/gh/sweetherofonts/fontshero_pack3/nanumsquareround/nanumsquareround-Regular.woff2')
+    format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NanumSquareRound';
+  src: url('https://cdn.jsdelivr.net/gh/sweetherofonts/fontshero_pack3/nanumsquareround/nanumsquareround-Bold.woff2')
+    format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NanumSquareRound';
+  src: url('https://cdn.jsdelivr.net/gh/sweetherofonts/fontshero_pack3/nanumsquareround/nanumsquareround-ExtraBold.woff2')
+    format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* G마켓 산스 */
+@font-face {
+  font-family: 'GmarketSans';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/GmarketSansLight.woff') format('woff');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'GmarketSans';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/GmarketSansMedium.woff') format('woff');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'GmarketSans';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/GmarketSansBold.woff') format('woff');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --surface: #faf8f5;
+  --paper: #fffefa;
+  --on-surface: #302d29;
+  --primary: #805c43;
+  --primary-container: #f1e8df;
+  --muted: #716960;
+  --outline: #948679;
+  --line: #e5dfd6;
+  --error: #ab3c32;
+  --font-family: system-ui, sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --surface: #1c1b19;
+  --paper: #252320;
+  --on-surface: #f0eae1;
+  --primary: #e2bc99;
+  --primary-container: #41342c;
+  --muted: #bbb2a7;
+  --outline: #9b9084;
+  --line: #433f39;
+  --error: #ffaba3;
+  color-scheme: dark;
+}
+
+@supports (color: color-mix(in srgb, black, white)) {
+  :root[data-custom-color] {
+    --primary: color-mix(in srgb, var(--accent) 43%, black);
+    --primary-container: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  }
+  :root[data-custom-color][data-theme='dark'] {
+    --primary: color-mix(in srgb, var(--accent) 45%, white);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden],
+[x-cloak] {
+  display: none !important;
+}
+body {
+  --on-primary-container: var(--primary);
+  --on-surface-variant: var(--muted);
+  --outline-variant: var(--line);
+  --surface-container: var(--primary-container);
+  --surface-container-low: var(--paper);
+  margin: 0;
+  background: var(--surface);
+  color: var(--on-surface);
+  font: 1rem/1.6 var(--font-family);
+  overflow-wrap: anywhere;
+}
+
+main,
+.masthead {
+  width: min(46rem, 100% - 2.25rem);
+  margin-inline: auto;
+}
+#diary-main {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+}
+.masthead nav {
+  padding-top: env(safe-area-inset-top);
+  min-height: 4rem;
+  border-bottom: 1px solid var(--line);
+  gap: 0.25rem;
+}
+.wordmark {
+  font:
+    italic bold 1.75rem/1.2 Georgia,
+    serif;
+  letter-spacing: -0.055em;
+  text-decoration: none;
+}
+.wordmark::after {
+  content: '.';
+  color: var(--outline);
+}
+.masthead .circle {
+  color: var(--muted);
+}
+nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.max {
+  flex: 1;
+}
+.right-align {
+  justify-content: end;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+a {
+  color: var(--primary);
+  text-underline-offset: 0.2em;
+}
+a,
+button {
+  touch-action: manipulation;
+}
+.icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  font-size: 1.4rem;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  accent-color: var(--primary);
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 0.75rem;
+  background: var(--primary);
+  color: var(--paper);
+  font-weight: 600;
+  cursor: pointer;
+}
+button.transparent {
+  color: var(--primary);
+  background: transparent;
+}
+button.circle {
+  width: 2.75rem;
+  padding: 0;
+  border-radius: 50%;
+}
+button.surface-variant,
+button.transparent:hover {
+  background: var(--primary-container);
+  color: var(--primary);
+}
+button:active {
+  opacity: 0.75;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+:where(.field, .paper-screen, #diary-image-form)
+  input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='color']),
+.paper-screen select {
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  border-radius: 0.6rem;
+}
+.field {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.25rem;
+  margin-block: 1rem;
+}
+.field label {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.pin-mask-input {
+  -webkit-text-security: disc;
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog {
+  width: min(36rem, 94vw);
+  max-width: 96vw;
+  max-height: 88vh;
+  max-height: 88dvh;
+  padding: clamp(1rem, 4vw, 1.75rem);
+  border: 1px solid var(--line);
+  border-radius: 1.15rem;
+  background: var(--paper);
+  color: var(--on-surface);
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: rgb(31 25 20 / 45%);
+}
+dialog > :is(h2, h5) {
+  margin: 0 0 1rem;
+  font-size: 1.3rem;
+}
+.snackbar {
+  position: fixed;
+  inset: 1rem 0 auto;
+  margin: auto;
+  width: fit-content;
+  max-width: 90vw;
+  z-index: 20;
+  padding: 0.65rem 1.1rem;
+  border-radius: 0.75rem;
+  color: var(--paper);
+  background: var(--on-surface);
+  pointer-events: none;
+}
+.snackbar.error {
+  background: var(--error);
+}
+dialog .snackbar {
+  position: sticky;
+  top: 0;
+}
+body.deario-privacy-mask dialog[open] {
+  display: none;
+}
+body.deario-privacy-mask > * {
+  visibility: hidden !important;
+}
+
+body.deario-privacy-mask::before {
+  content: 'Deario';
+  display: grid;
+  place-items: center;
+  font:
+    600 1.5rem system-ui,
+    sans-serif;
+  color: var(--on-surface, #222);
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  visibility: visible;
+  background: var(--surface, #fff);
+}

@@ -27,7 +27,12 @@
       hx-swap="outerHTML"
       hx-disabled-elt="this"
       hx-vals="<%= JSON.stringify({ date: date, name: name }) %>">
-      <i aria-hidden="true">close</i>
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true">
+        <use href="#icon-close" />
+      </svg>
     </button>
   </div>
   <% }) %>

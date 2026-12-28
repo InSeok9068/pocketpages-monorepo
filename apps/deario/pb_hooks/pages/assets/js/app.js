@@ -10,11 +10,18 @@ const appFontFamilies = {
   gowun_batang: '"Gowun Batang", "Noto Serif KR", serif',
   hahmlet: '"Hahmlet", "Gowun Batang", serif',
 }
-const beerPaletteKey = 'beerPalette:5.0.3'
+const fontSources = {
+  pretendard: 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css',
+  noto_sans_kr: 'Noto+Sans+KR:wght@100..900',
+  noto_serif_kr: 'Noto+Serif+KR:wght@100..900',
+  gowun_dodum: 'Gowun+Dodum',
+  gowun_batang: 'Gowun+Batang:wght@400;700',
+  hahmlet: 'Hahmlet:wght@100..900',
+}
 const appearance = readAppearance()
 
 function readAppearance() {
-  const settings = { font: 'pretendard', mode: 'light', color: '#6200ee' }
+  const settings = { font: 'pretendard', mode: 'light', color: '#805c43' }
   try {
     const font = localStorage.getItem('font')
     const mode = localStorage.getItem('theme')
@@ -40,38 +47,23 @@ function applyFont(font) {
   const fontFamily = appFontFamilies[font] || appFontFamilies.pretendard
   const style = document.documentElement.style
   style.setProperty('--font-family', fontFamily)
-  style.setProperty('--font', fontFamily)
+  const source = fontSources[font]
+  if (!source || document.getElementById('font-' + font)) return
+  const link = document.createElement('link')
+  link.id = 'font-' + font
+  link.rel = 'stylesheet'
+  link.href = font === 'pretendard' ? source : `https://fonts.googleapis.com/css2?family=${source}&display=swap`
+  document.head.append(link)
 }
 
-function readBeerPalette(color) {
-  try {
-    const cached = JSON.parse(localStorage.getItem(beerPaletteKey))
-    const isPalette = (value) => typeof value === 'string' && /^(--[a-z0-9-]+:#[0-9a-f]{3,8};)+$/i.test(value)
-    if (cached?.color === color && isPalette(cached.light) && isPalette(cached.dark)) {
-      return { light: cached.light, dark: cached.dark }
-    }
-  } catch {
-    // 캐시를 읽을 수 없으면 팔레트를 다시 계산합니다.
-  }
+function applyColor(color) {
+  const root = document.documentElement
+  root.toggleAttribute('data-custom-color', color.toLowerCase() !== '#805c43')
+  root.style.setProperty('--accent', color)
 }
 
-async function applyBeerColor(color) {
-  if (typeof window.ui !== 'function') return
-  const cached = readBeerPalette(color)
-  const palette = await window.ui('theme', cached || color)
-  if (!cached && palette?.light && palette.dark) {
-    saveAppearance(beerPaletteKey, JSON.stringify({ color, ...palette }))
-  }
-}
-
-function applyBeerMode(mode) {
-  document.documentElement.style.colorScheme = mode
-  if (typeof window.ui === 'function') {
-    window.ui('mode', mode)
-  } else {
-    document.body.classList.toggle('dark', mode === 'dark')
-    document.body.classList.toggle('light', mode === 'light')
-  }
+function applyMode(mode) {
+  document.documentElement.dataset.theme = mode
 }
 
 function applyFlatpickrTheme(mode) {
@@ -88,13 +80,9 @@ function applyFlatpickrTheme(mode) {
   }
 }
 
-// BeerCSS 모듈을 불러온 뒤 app-appearance.mjs가 호출합니다.
-window.initializeAppAppearance = () => applyBeerColor(appearance.color)
-
 applyFont(appearance.font)
-applyBeerMode(appearance.mode)
-const initialPalette = readBeerPalette(appearance.color)
-if (initialPalette) document.body.style.cssText = initialPalette[appearance.mode]
+applyMode(appearance.mode)
+applyColor(appearance.color)
 
 document.addEventListener('alpine:init', () => {
   Alpine.store('snackbar', {
@@ -110,6 +98,18 @@ document.addEventListener('alpine:init', () => {
       this.isShowing = true
       while (this.queue.length > 0) {
         const next = this.queue.shift()
+        // 모달 바깥의 요소는 비활성화되므로 안내도 열린 창 안에 표시한다.
+        const dialog = document.querySelector('dialog[open]')
+        if (dialog) {
+          const notice = document.createElement('div')
+          notice.className = 'snackbar ' + next.type
+          notice.setAttribute('role', 'status')
+          dialog.prepend(notice)
+          notice.textContent = next.message
+          setTimeout(() => notice.remove(), next.duration)
+          dialog.addEventListener('close', () => notice.remove(), { once: true })
+          continue
+        }
         this.message = next.message
         this.type = next.type
         this.visible = true
@@ -138,13 +138,13 @@ document.addEventListener('alpine:init', () => {
     },
     set(mode) {
       this.value = mode
-      applyBeerMode(mode)
+      applyMode(mode)
       applyFlatpickrTheme(mode)
       saveAppearance('theme', mode)
     },
     setColor(color) {
       this.color = color
-      applyBeerColor(color)
+      applyColor(color)
       saveAppearance('themeColor', color)
     },
     toggle() {
@@ -194,6 +194,19 @@ function showInfo(message, duration) {
 function showError(message, duration) {
   return Alpine.store('snackbar').show(message, 'error', duration)
 }
+
+document.addEventListener('click', (event) => {
+  const trigger = event.target.closest('[data-ui]')
+  if (!trigger || event.defaultPrevented) return
+  const dialog = document.querySelector(trigger.dataset.ui)
+  if (!(dialog instanceof HTMLDialogElement)) return
+  event.preventDefault()
+  if (dialog.open) dialog.close()
+  else {
+    dialog.setAttribute('closedby', 'any')
+    dialog.showModal()
+  }
+})
 
 function showModal(selector) {
   document.querySelector(selector)?.showModal()

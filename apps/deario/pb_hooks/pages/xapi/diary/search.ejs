@@ -24,14 +24,14 @@
   dbg('xapi/diary/search:response', { userId, keywordLength: keyword.length, count: items.length })
 </script>
 <% if (items.length > 0) { %>
-<ul class="list border">
+<ul class="diary-timeline">
   <% items.forEach(function (item) { %>
   <li>
     <a
       href="/?date=<%= item.date %>"
       data-deario-date-link
       hx-sync="#diary-main:drop">
-      <span><%= formatShortDate(item.date) %></span>
+      <span class="timeline-date"><%= formatShortDate(item.date) %></span>
       <%# 검색어와 앞뒤 글자 사이에 공백이 생기지 않도록 한 줄로 둡니다. %>
       <!-- prettier-ignore -->
       <span><%= item.snippet.prefix %><span class="primary"><%= item.snippet.match %></span><%= item.snippet.suffix %></span>
@@ -40,5 +40,5 @@
   <% }) %>
 </ul>
 <% } else { %>
-<p><%= keyword ? '검색 결과가 없습니다.' : '검색어를 입력해 주세요.' %></p>
+<p class="timeline-empty"><%= keyword ? '검색 결과가 없습니다.' : '검색어를 입력해 주세요.' %></p>
 <% } %>

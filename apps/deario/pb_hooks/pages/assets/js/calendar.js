@@ -14,6 +14,8 @@
 
     calendar = flatpickr(el, {
       inline: true,
+      disableMobile: true,
+      ariaDateFormat: 'Y년 n월 j일',
       dateFormat: 'Ymd',
       appendTo: el,
       locale: 'ko',
@@ -61,7 +63,10 @@
       const date = dayEl.dateObj
       if (!date) return
 
-      dayEl.classList.toggle('has-diary', diaryDates.has(formatDate(date)))
+      const hasDiary = diaryDates.has(formatDate(date))
+      dayEl.classList.toggle('has-diary', hasDiary)
+      const label = instance.formatDate(date, instance.config.ariaDateFormat)
+      dayEl.setAttribute('aria-label', hasDiary ? `${label}, 일기 있음` : label)
     })
   }
 

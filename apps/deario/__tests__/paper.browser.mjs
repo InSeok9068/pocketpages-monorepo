@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict'
+import { chromium } from '@playwright/test'
+import { startDeario } from './deario-service.mjs'
+
+const service = await startDeario({ port: 18129 })
+let browser
+try {
+  browser = await chromium.launch({ channel: 'chrome' })
+  const page = await browser.newPage({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })
+  page.setDefaultTimeout(5000)
+  const errors = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  await page.route('**/*', (route) =>
+    route
+      .request()
+      .url()
+      .startsWith(service.baseUrl + '/')
+      ? route.continue()
+      : route.abort()
+  )
+  async function checkIcons() {
+    const missing = await page
+      .locator('svg.icon use')
+      .evaluateAll((icons) =>
+        icons
+          .map((icon) => icon.getAttribute('href'))
+          .filter((href) => !href || !globalThis.document.querySelector(href))
+      )
+    assert.deepEqual(missing, [])
+  }
+  async function visit(path) {
+    await page.goto(service.baseUrl + path)
+    const fits = await page.locator('html').evaluate((root) => root.scrollWidth <= root.clientWidth)
+    assert.equal(fits, true, path)
+    await checkIcons()
+  }
+  await visit('/sign-in')
+  await visit('/sign-up')
+  const user = await service.signUp('paper@example.com')
+  await page.context().addCookies([...user.cookies].map(([name, value]) => ({ name, value, url: service.baseUrl })))
+  await visit('/?date=20260105')
+  const input = page.locator('[data-deario-diary-input]')
+  await input.fill('오늘의 일기')
+  await page.locator('[data-deario-save] use[href="#icon-edit"]').waitFor({ state: 'attached' })
+  await page.locator('#next-day').click()
+  await page.waitForSelector('[data-deario-date="20260106"]')
+  await page.locator('#prev-day').click()
+  await page.waitForSelector('[data-deario-date="20260105"]')
+  assert.equal(await input.inputValue(), '오늘의 일기')
+  await checkIcons()
+  await page.locator('[data-deario-save] use[href="#icon-check"]').waitFor({ state: 'attached' })
+  for (const id of [
+    'calendar-dialog',
+    'diary-list-dialog',
+    'menu-dialog',
+    'search-dialog',
+    'cbt-dialog',
+    'diary-image-dialog',
+  ]) {
+    await page
+      .locator('[data-ui="#' + id + '"]:visible')
+      .first()
+      .tap()
+    const dialog = page.locator('#' + id + '[open]')
+    await dialog.waitFor()
+    if (id === 'calendar-dialog') await dialog.locator('.flatpickr-day.selected').first().waitFor()
+    if (id === 'diary-list-dialog') await dialog.locator('a').first().waitFor()
+    if (id === 'search-dialog') {
+      await dialog.locator('[name=q]').fill('오늘의')
+      await dialog.locator('button[type=submit]').tap()
+      await dialog.locator('#search-result a[href="/?date=20260105"]').waitFor()
+    }
+    await dialog.locator('[data-ui]').first().tap()
+    await dialog.waitFor({ state: 'hidden' })
+  }
+  await visit('/settings')
+  await page.locator('[data-ui="#pin-dialog"]:visible').click()
+  await page.locator('#pin-dialog[open]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('input[type=checkbox][x-bind\\:checked]').check()
+  await visit('/statistic')
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+  await page.setViewportSize({ width: 1280, height: 820 })
+  await visit('/')
+  assert.deepEqual(errors, [])
+  console.log('Deario browser smoke passed')
+} finally {
+  await browser?.close()
+  await service.stop()
+}

@@ -19,11 +19,12 @@
   })
 
   const pending = new Set()
+  let composing
   let saving
   let timer
 
   function hasChanges() {
-    return pending.size > 0 || Boolean(saving)
+    return pending.size > 0 || Boolean(saving || composing)
   }
 
   async function save(form) {
@@ -44,6 +45,11 @@
     // 전송 중 다시 편집한 폼은 새 버전을 받은 뒤 최신 내용으로 한 번 더 보낸다.
     while (pending.size) {
       const form = pending.values().next().value
+      // 이전 요청이 끝나도 조합 중인 글은 화면이 숨겨질 때만 전송한다.
+      if (composing?.form === form && !document.hidden) {
+        state.status = 'dirty'
+        return false
+      }
       pending.delete(form)
       state.status = 'saving'
       if (!(await save(form))) {
@@ -52,26 +58,39 @@
         return false
       }
     }
-    state.status = 'saved'
-    return true
+    state.status = composing ? 'dirty' : 'saved'
+    return !composing
   }
 
   function flush() {
     clearTimeout(timer)
     if (saving) return saving
-    if (!pending.size) return Promise.resolve(true)
+    if (!pending.size) return Promise.resolve(!composing)
     saving = drain().finally(() => {
       saving = null
     })
     return saving
   }
 
-  document.addEventListener('input', (event) => {
-    if (!event.target.matches?.('[data-deario-diary-input]')) return
-    pending.add(event.target.form)
+  document.addEventListener('compositionstart', ({ target }) => {
+    if (!target.matches?.('[data-deario-diary-input]')) return
+    composing = target
+  })
+
+  function queueInput({ target }) {
+    if (!target.matches?.('[data-deario-diary-input]')) return
+    pending.add(target.form)
     Alpine.store('save').status = 'dirty'
     clearTimeout(timer)
-    timer = setTimeout(flush, 500)
+    if (document.hidden) return flush()
+    if (target !== composing) timer = setTimeout(flush, 500)
+  }
+
+  document.addEventListener('input', queueInput)
+  document.addEventListener('compositionend', (event) => {
+    if (event.target !== composing) return
+    composing = null
+    queueInput(event)
   })
 
   function busy() {
@@ -88,7 +107,7 @@
 
   async function navigate(url, source) {
     const main = document.getElementById('diary-main')
-    if (!(await flush()) || !main.isConnected) return
+    if (!(await flush()) || hasChanges() || !main.isConnected) return
     if (busy()) {
       showInfo('진행 중인 작업이 끝난 뒤 이동해 주세요.')
       return

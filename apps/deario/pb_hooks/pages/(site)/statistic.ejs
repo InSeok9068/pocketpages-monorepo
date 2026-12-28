@@ -5,6 +5,7 @@
   const { loadStatistics } = resolve('diary-data')
   const userId = String(request.auth.get('id'))
   const statistics = loadStatistics($app, userId)
+  const total = statistics.diaryCount.reduce((sum, count) => sum + count, 0)
 
   dbg('deario/statistic:loaded', { userId, monthCount: statistics.months.length })
 </script>
@@ -13,21 +14,97 @@
 <script
   defer
   src="<%= asset('/assets/vendor/chart-4.6.3.umd.js') %>"></script>
-<script src="<%= asset('/assets/deario.js') %>"></script>
-<script src="<%= asset('/assets/statistic.js') %>"></script>
+<script src="<%= asset('/assets/js/deario.js') %>"></script>
+<script src="<%= asset('/assets/js/statistic.js') %>"></script>
 
 <!-- slot:body -->
 <main
-  class="responsive"
+  class="paper-screen"
   data-statistics="<%= JSON.stringify(statistics) %>">
-  <h1 class="h5">월별 일기 통계</h1>
-  <canvas
-    id="countChart"
-    role="img"
-    aria-label="최근 월별 일기 작성 수"></canvas>
-  <h2 class="h5">월별 기분 분포</h2>
-  <canvas
-    id="moodStackChart"
-    role="img"
-    aria-label="최근 월별 기분 분포"></canvas>
+  <div class="paper-kicker">Journal insights</div>
+  <h1>일기 통계</h1>
+  <% if (statistics.months.length) { %>
+  <section class="paper-sheet">
+    <h2>
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true">
+        <use href="#icon-edit_note" />
+      </svg>
+      월별 일기
+    </h2>
+    <p class="paper-note">
+      표시된 <%= statistics.months.length %>개월 동안 쓴 일기
+      <strong><%= total %>편</strong>
+    </p>
+    <div class="paper-chart">
+      <canvas
+        id="countChart"
+        role="img"
+        aria-label="최근 월별 일기 작성 수"></canvas>
+    </div>
+  </section>
+  <section class="paper-sheet">
+    <h2>
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true">
+        <use href="#icon-sentiment_satisfied" />
+      </svg>
+      월별 기분 분포
+    </h2>
+    <div class="paper-chart">
+      <canvas
+        id="moodStackChart"
+        role="img"
+        aria-label="최근 월별 기분 분포"></canvas>
+    </div>
+  </section>
+  <details class="paper-sheet">
+    <summary>월별 기록을 표로 보기</summary>
+    <div class="paper-table">
+      <table aria-label="월별 일기 수와 기분별 기록 수">
+        <thead>
+          <tr>
+            <th>월</th>
+            <th>일기</th>
+            <th>😁</th>
+            <th>🙂</th>
+            <th>😐</th>
+            <th>😣</th>
+            <th>😭</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% statistics.months.forEach((month, index) => { %>
+          <tr>
+            <th scope="row"><%= month.slice(0, 4) %>.<%= month.slice(4) %></th>
+            <td><%= statistics.diaryCount[index] %></td>
+            <td><%= statistics.mood1[index] %></td>
+            <td><%= statistics.mood2[index] %></td>
+            <td><%= statistics.mood3[index] %></td>
+            <td><%= statistics.mood4[index] %></td>
+            <td><%= statistics.mood5[index] %></td>
+          </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </details>
+  <% } else { %>
+  <section class="paper-sheet">
+    <h2>
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true">
+        <use href="#icon-auto_stories" />
+      </svg>
+      아직 기록이 없어요.
+    </h2>
+    <p class="paper-note">첫 일기를 쓰면 이곳에서 월별 기록과 기분을 볼 수 있어요.</p>
+  </section>
+  <% } %>
 </main>

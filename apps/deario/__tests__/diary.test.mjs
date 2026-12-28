@@ -126,10 +126,11 @@ test('가입하지 못한 이유를 한국어로 알려 준다', async () => {
   assert.equal(guest.cookies.has('pb_auth'), false)
 })
 
-test('BeerCSS 화면에 하루 일기와 메뉴가 표시된다', async () => {
+test('외부 UI 초기화 없이 하루 일기와 메뉴가 표시된다', async () => {
   const $ = await readDay(owner, '20260105')
-  assert.equal($('header.fixed.primary h3').text(), 'Deario')
-  assert.equal($('link[href*="beercss"]').length, 1)
+  assert.equal($('header .wordmark').text(), 'Deario')
+  assert.equal($('link[href*="beercss"],script[src*="app-appearance"],script[src*="beercss"]').length, 0)
+  assert.equal($('link[href^="/assets/css/day."][href$=".css"]').length, 1)
   assert.equal($('#diary-main').attr('data-deario-date'), '20260105')
   assert.equal($('[data-deario-date-chip] span').text(), '1월 5일')
   assert.equal($('#prev-day').attr('href'), '/?date=20260104')
