@@ -98,46 +98,48 @@
 
 @media (max-width: 48rem) and (min-height: 32rem) {
   body:has(> #diary-main) {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     height: 100vh;
     height: 100dvh;
+    max-height: var(--diary-visible-height, none);
+  }
+
+  .masthead {
+    grid-row: 1;
   }
 
   #diary-main {
+    grid-row: 2;
     padding-bottom: 0;
   }
 
-  .masthead,
-  .diary-nav,
-  #diary-editor > :not(#diary) {
-    flex: none;
+  .diary-nav {
+    grid-row: 3;
+    position: static;
+    width: 100%;
   }
 
-  /* textarea의 기본 행 수 대신 상하단 메뉴와 도구를 제외한 높이만 사용한다. */
-  #diary-main,
-  #diary-editor,
-  #diary,
-  .diary-day .day-page {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
-    min-height: 0;
+  /* 날짜, 기분, 작성 도구의 실제 높이를 빼고 남은 공간만 본문에 배정한다. */
+  #diary-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    height: 100%;
   }
 
   #diary {
-    min-height: 7rem;
+    min-height: 0;
+  }
+
+  .diary-day .day-page,
+  .diary-day .day-page textarea {
+    height: 100%;
   }
 
   .diary-day .day-page textarea {
-    height: 0;
-    flex: 1 1 0;
     overscroll-behavior-y: contain;
-  }
-
-  .diary-nav {
-    position: static;
-    width: 100%;
   }
 }
 

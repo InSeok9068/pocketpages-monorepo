@@ -16,7 +16,22 @@
   document.addEventListener('htmx:afterSwap', handleHtmxAfterSwap)
   document.addEventListener('htmx:afterSettle', handleDiaryDaySettled)
   document.addEventListener('DOMContentLoaded', () => {
-    displayedDiaryDate = document.getElementById('diary-main')?.dataset.dearioDate
+    const main = document.getElementById('diary-main')
+    if (!main) return
+    displayedDiaryDate = main.dataset.dearioDate
+
+    // 모바일 새로고침 직후 100dvh가 실제 보이는 영역보다 클 수 있다.
+    const viewport = window.visualViewport
+    if (!viewport) return
+    function fitDiary() {
+      if (viewport.scale !== 1 || document.activeElement?.matches('textarea, input, [contenteditable]')) return
+      const height = Math.min(viewport.height, window.innerHeight)
+      if (height > 0) document.body.style.setProperty('--diary-visible-height', `${height}px`)
+    }
+    fitDiary()
+    window.addEventListener('pageshow', fitDiary)
+    window.addEventListener('resize', fitDiary)
+    viewport.addEventListener('resize', fitDiary)
   })
   document.addEventListener('DOMContentLoaded', initDialogLoading)
 

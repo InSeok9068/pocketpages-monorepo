@@ -44,6 +44,19 @@ try {
   await input.fill(shortEntry)
   await page.locator('[data-deario-save]').click()
   await page.locator('[data-deario-save][aria-label="저장됨"]').waitFor()
+  async function checkDiaryLayout(width, height) {
+    await input.waitFor()
+    await page.evaluate(() => globalThis.document.fonts.ready.then(() => true))
+    assert.equal(await input.inputValue(), shortEntry)
+    const overflow = await page.locator('html').evaluate((root) => root.scrollHeight - root.clientHeight)
+    assert.equal(overflow, 0, `일기 화면 세로 스크롤: ${width}x${height}`)
+    const tools = await page.locator('.day-tools').boundingBox()
+    const nav = await page.locator('.diary-nav').boundingBox()
+    assert.ok(Math.abs(nav.y + nav.height - height) <= 1, '하단 메뉴가 화면 끝에 맞아야 한다')
+    assert.ok(await input.evaluate((field) => field.clientHeight > 0 && field.scrollHeight <= field.clientHeight))
+    assert.ok(tools.y + tools.height <= nav.y + 1, '하단 메뉴가 작성 도구를 가리지 않아야 한다')
+    return input.boundingBox()
+  }
   for (const [width, height] of [
     [360, 700],
     [360, 640],
@@ -53,18 +66,30 @@ try {
     [360, 740],
   ]) {
     await page.setViewportSize({ width, height })
+    const before = await checkDiaryLayout(width, height)
     await page.reload()
-    await input.waitFor()
-    await page.evaluate(() => globalThis.document.fonts.ready.then(() => true))
-    assert.equal(await input.inputValue(), shortEntry)
-    const overflow = await page.locator('html').evaluate((root) => root.scrollHeight - root.clientHeight)
-    assert.equal(overflow, 0, `일기 화면 세로 스크롤: ${width}x${height}`)
-    const tools = await page.locator('.day-tools').boundingBox()
-    const nav = await page.locator('.diary-nav').boundingBox()
-    assert.ok(nav.y + nav.height <= height + 1, '하단 메뉴가 화면 안에 있어야 한다')
-    assert.ok(await input.evaluate((field) => field.clientHeight > 0 && field.scrollHeight <= field.clientHeight))
-    assert.ok(tools.y + tools.height <= nav.y + 1, '하단 메뉴가 작성 도구를 가리지 않아야 한다')
+    assert.deepEqual(await checkDiaryLayout(width, height), before, '새로고침 후 입력창 위치와 높이 유지')
   }
+  const nav = page.locator('.diary-nav')
+  const initial = await input.boundingBox()
+  // Android 새로고침 직후 보이는 영역만 레이아웃보다 작은 상황을 모사한다.
+  await page.evaluate(() => {
+    const viewport = globalThis.visualViewport
+    Object.defineProperty(viewport, 'height', { configurable: true, value: viewport.height - 56 })
+    globalThis.dispatchEvent(new globalThis.Event('pageshow'))
+  })
+  await checkDiaryLayout(360, 684)
+  await page.evaluate(() => {
+    const viewport = globalThis.visualViewport
+    delete viewport.height
+    viewport.dispatchEvent(new globalThis.Event('resize'))
+  })
+  assert.deepEqual(await checkDiaryLayout(360, 740), initial)
+  await nav.evaluate((el) => el.style.setProperty('padding-bottom', 'calc(0.25rem + 24px)'))
+  const resized = await checkDiaryLayout(360, 740)
+  assert.equal(resized.y, initial.y)
+  assert.equal(resized.height, initial.height - 24)
+  await nav.evaluate((el) => el.style.removeProperty('padding-bottom'))
   const toolsBeforeFocus = await page.locator('.day-tools').boundingBox()
   await input.fill('긴 일기\n'.repeat(80))
   assert.deepEqual(await page.locator('.day-tools').boundingBox(), toolsBeforeFocus)
