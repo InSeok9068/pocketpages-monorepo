@@ -1,0 +1,187 @@
+/* global Alpine */
+/* exported closeModal, showError, showInfo, showModal */
+const appFontFamilies = {
+  pretendard:
+    '"Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif',
+  noto_sans_kr: '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif',
+  nanum_square_round: '"NanumSquareRound", "Noto Sans KR", sans-serif',
+  gowun_dodum: '"Gowun Dodum", "Noto Sans KR", sans-serif',
+  gmarket_sans: '"GmarketSans", "Noto Sans KR", sans-serif',
+  noto_serif_kr: '"Noto Serif KR", "AppleMyungjo", Batang, serif',
+  gowun_batang: '"Gowun Batang", "Noto Serif KR", serif',
+  hahmlet: '"Hahmlet", "Gowun Batang", serif',
+}
+const beerPaletteKey = 'beerPalette:5.0.3'
+const appearance = readAppearance()
+
+function readAppearance() {
+  const settings = { font: 'pretendard', mode: 'light', color: '#6200ee' }
+  try {
+    const font = localStorage.getItem('font')
+    const mode = localStorage.getItem('theme')
+    const color = localStorage.getItem('themeColor')
+    if (Object.hasOwn(appFontFamilies, font)) settings.font = font
+    if (mode === 'light' || mode === 'dark') settings.mode = mode
+    if (/^#[0-9a-f]{6}$/i.test(color)) settings.color = color
+  } catch {
+    // 저장소 접근이 제한된 브라우저에서는 기본 모양을 사용합니다.
+  }
+  return settings
+}
+
+function saveAppearance(key, value) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // 저장할 수 없어도 현재 화면에는 적용됩니다.
+  }
+}
+
+function applyFont(font) {
+  const fontFamily = appFontFamilies[font] || appFontFamilies.pretendard
+  const style = document.documentElement.style
+  style.setProperty('--font-family', fontFamily)
+  style.setProperty('--font', fontFamily)
+}
+
+function readBeerPalette(color) {
+  try {
+    const cached = JSON.parse(localStorage.getItem(beerPaletteKey))
+    const isPalette = (value) => typeof value === 'string' && /^(--[a-z0-9-]+:#[0-9a-f]{3,8};)+$/i.test(value)
+    if (cached?.color === color && isPalette(cached.light) && isPalette(cached.dark)) {
+      return { light: cached.light, dark: cached.dark }
+    }
+  } catch {
+    // 캐시를 읽을 수 없으면 팔레트를 다시 계산합니다.
+  }
+}
+
+async function applyBeerColor(color) {
+  if (typeof window.ui !== 'function') return
+  const cached = readBeerPalette(color)
+  const palette = await window.ui('theme', cached || color)
+  if (!cached && palette?.light && palette.dark) {
+    saveAppearance(beerPaletteKey, JSON.stringify({ color, ...palette }))
+  }
+}
+
+function applyBeerMode(mode) {
+  document.documentElement.style.colorScheme = mode
+  if (typeof window.ui === 'function') {
+    window.ui('mode', mode)
+  } else {
+    document.body.classList.toggle('dark', mode === 'dark')
+    document.body.classList.toggle('light', mode === 'light')
+  }
+}
+
+function applyFlatpickrTheme(mode) {
+  if (!document.getElementById('calendar-picker')) return
+  const link = document.getElementById('flatpickr-dark')
+  if (mode !== 'dark') {
+    link?.remove()
+  } else if (!link) {
+    const stylesheet = document.createElement('link')
+    stylesheet.id = 'flatpickr-dark'
+    stylesheet.rel = 'stylesheet'
+    stylesheet.href = '/assets/vendor/flatpickr-4.6.13-dark.css'
+    document.head.append(stylesheet)
+  }
+}
+
+// BeerCSS 모듈을 불러온 뒤 app-appearance.mjs가 호출합니다.
+window.initializeAppAppearance = () => applyBeerColor(appearance.color)
+
+applyFont(appearance.font)
+applyBeerMode(appearance.mode)
+const initialPalette = readBeerPalette(appearance.color)
+if (initialPalette) document.body.style.cssText = initialPalette[appearance.mode]
+
+document.addEventListener('alpine:init', () => {
+  Alpine.store('snackbar', {
+    visible: false,
+    message: '',
+    type: 'primary',
+    queue: [],
+    isShowing: false,
+    async show(message, type, duration = 3000) {
+      this.queue.push({ message, type, duration })
+      if (this.isShowing) return
+
+      this.isShowing = true
+      while (this.queue.length > 0) {
+        const next = this.queue.shift()
+        this.message = next.message
+        this.type = next.type
+        this.visible = true
+        await new Promise((resolve) => setTimeout(resolve, next.duration))
+        this.visible = false
+        await new Promise((resolve) => setTimeout(resolve, 120))
+      }
+      this.isShowing = false
+    },
+  })
+
+  Alpine.store('font', {
+    value: appearance.font,
+    set(font) {
+      this.value = font
+      applyFont(font)
+      saveAppearance('font', font)
+    },
+  })
+
+  Alpine.store('theme', {
+    value: appearance.mode,
+    color: appearance.color,
+    init() {
+      applyFlatpickrTheme(this.value)
+    },
+    set(mode) {
+      this.value = mode
+      applyBeerMode(mode)
+      applyFlatpickrTheme(mode)
+      saveAppearance('theme', mode)
+    },
+    setColor(color) {
+      this.color = color
+      applyBeerColor(color)
+      saveAppearance('themeColor', color)
+    },
+    toggle() {
+      this.set(this.value === 'dark' ? 'light' : 'dark')
+    },
+  })
+})
+
+// 폼을 저장하고 이동한 뒤 받은 안내를 스낵바로 보여 줍니다.
+document.addEventListener('alpine:initialized', () => {
+  const flash = document.querySelector('[data-deario-flash]')
+  if (!flash) return
+
+  showInfo(flash.textContent)
+  flash.remove()
+  const url = new URL(location.href)
+  url.searchParams.delete('__flash')
+  history.replaceState(history.state, '', url)
+})
+
+document.addEventListener('deario:error', (event) => showError(event.detail.message))
+document.addEventListener('htmx:sendError', () => showError('서버에 연결하지 못했습니다.'))
+document.addEventListener('htmx:responseError', () => showError('요청을 처리하지 못했습니다.'))
+
+function showInfo(message, duration) {
+  return Alpine.store('snackbar').show(message, 'primary', duration)
+}
+
+function showError(message, duration) {
+  return Alpine.store('snackbar').show(message, 'error', duration)
+}
+
+function showModal(selector) {
+  document.querySelector(selector)?.showModal()
+}
+
+function closeModal(selector) {
+  document.querySelector(selector)?.close()
+}

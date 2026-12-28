@@ -1,0 +1,29 @@
+<script server>
+  if (request.method !== 'POST') {
+    dbg('xapi/app-lock/disable:redirect', { status: 303, redirectTo: '/settings', message: '잘못된 요청입니다.' })
+    redirect('/settings', { status: 303, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/app-lock/disable:redirect', { status: 303, redirectTo: '/sign-in', message: '로그인이 필요합니다.' })
+    redirect('/sign-in', { status: 303, message: '로그인이 필요합니다.' })
+    return
+  }
+
+  const { disable, lock } = resolve('app-lock-service')
+  const userId = String(request.auth.get('id'))
+  let message = disable($app, userId, String(body().current_pin || ''))
+
+  if (message) {
+    warn('xapi/app-lock/disable:failed', { userId })
+  } else {
+    lock(response)
+    info('xapi/app-lock/disable:saved', { userId })
+    message = 'PIN 잠금을 껐습니다.'
+  }
+
+  dbg('xapi/app-lock/disable:redirect', { status: 303, redirectTo: '/settings', message })
+  redirect('/settings', { status: 303, message })
+  return
+</script>

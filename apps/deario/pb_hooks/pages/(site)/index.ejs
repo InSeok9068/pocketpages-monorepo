@@ -1,0 +1,35 @@
+<script server>
+  meta('title', 'Deario')
+  meta('description', 'AI 피드백 일기 서비스')
+
+  if (!request.auth) {
+    dbg('deario/index:redirect', { status: 303, redirectTo: '/sign-in' })
+    redirect('/sign-in', { status: 303 })
+    return
+  }
+
+  const { findDiary, toDiaryDate, todayDate } = resolve('diary-data')
+  const { buildDiaryDay } = resolve('diary-view')
+
+  const userId = String(request.auth.get('id'))
+  const date = toDiaryDate(request.url.query.date) || todayDate()
+  const day = buildDiaryDay(date, findDiary($app, userId, date))
+
+  dbg('deario/index:loaded', { userId, date, hasContent: !!day.content })
+</script>
+
+<!-- slot:head -->
+<link rel="stylesheet" href="<%= asset('/assets/vendor/flatpickr-4.6.13.min.css') %>" />
+<script defer src="<%= asset('/assets/vendor/flatpickr-4.6.13.min.js') %>"></script>
+<script defer src="<%= asset('/assets/vendor/flatpickr-4.6.13-ko.js') %>"></script>
+<script defer src="<%= asset('/assets/vendor/marked-18.4.1.umd.js') %>"></script>
+<script defer src="<%= asset('/assets/vendor/hammer-2.0.10.min.js') %>"></script>
+<script src="<%= asset('/assets/deario.js') %>"></script>
+<script src="<%= asset('/assets/editor.js') %>"></script>
+<script src="<%= asset('/assets/calendar.js') %>"></script>
+<script src="<%= asset('/assets/voice.js') %>"></script>
+<script src="<%= asset('/assets/image-upload.js') %>"></script>
+
+<!-- slot:body -->
+<%- include('diary-day.ejs', { day }) %>
+<%- include('diary-dialogs.ejs') %>

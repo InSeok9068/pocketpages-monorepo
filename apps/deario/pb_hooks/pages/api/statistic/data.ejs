@@ -1,0 +1,18 @@
+<script server>
+  if (request.method !== 'GET') {
+    response.json(405, { ok: false, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (!request.auth) {
+    response.json(401, { ok: false, message: '로그인이 필요합니다.' })
+    return
+  }
+
+  const { loadStatistics } = resolve('diary-data')
+  const userId = String(request.auth.get('id'))
+  const statistics = loadStatistics($app, userId)
+
+  dbg('api/statistic/data:response', { userId, monthCount: statistics.months.length })
+  response.json(200, Object.assign({ ok: true }, statistics))
+</script>

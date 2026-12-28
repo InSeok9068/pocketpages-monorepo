@@ -1,0 +1,38 @@
+<script server>
+  const { sendError, sendRedirect } = resolve('htmx-response')
+
+  if (request.method !== 'GET') {
+    dbg('xapi/diary/list:rejected', { method: request.method })
+    sendError(response, '잘못된 요청입니다.')
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/diary/list:redirect', { redirectTo: '/sign-in' })
+    sendRedirect(response, '/sign-in')
+    return
+  }
+
+  const { listDates } = resolve('diary-data')
+  const { formatLongDate } = resolve('diary-view')
+  const userId = String(request.auth.get('id'))
+  const requestedPage = Number(request.url.query.page)
+  const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
+  const { dates, nextPage } = listDates($app, userId, page)
+
+  dbg('xapi/diary/list:response', { userId, page, count: dates.length })
+</script>
+<% dates.forEach(function (date) { %>
+<li>
+  <a href="/?date=<%= date %>" data-deario-date-link hx-sync="#diary-main:drop"><%= formatLongDate(date) %></a>
+</li>
+<% }) %>
+<% if (nextPage) { %>
+<li class="center-align">
+  <button type="button" hx-get="/xapi/diary/list?page=<%= nextPage %>" hx-target="closest li" hx-swap="outerHTML" hx-disabled-elt="this" aria-label="더 보기">
+    <i aria-hidden="true">arrow_drop_down</i>
+  </button>
+</li>
+<% } else if (dates.length === 0) { %>
+<li>작성한 일기가 없습니다.</li>
+<% } %>

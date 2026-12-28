@@ -1,0 +1,44 @@
+<script server>
+  meta('title', '회원가입 | Deario')
+  meta('description', 'Deario 회원가입')
+
+  if (request.auth) {
+    dbg('deario/sign-up:redirect', {
+      status: 303,
+      redirectTo: '/',
+    })
+    redirect('/', {
+      status: 303,
+    })
+    return
+  }
+</script>
+
+<main class="responsive auth-page">
+  <section class="auth-panel">
+    <h1 class="h5">회원가입</h1>
+    <form method="post" action="/xapi/auth/sign-up">
+      <div class="border field label">
+        <input id="email" type="email" name="email" required autocomplete="username" />
+        <label for="email">이메일</label>
+      </div>
+      <div class="border field label">
+        <input id="password" type="password" name="password" required minlength="8" autocomplete="new-password" />
+        <label for="password">비밀번호</label>
+        <output>8자 이상 입력해 주세요.</output>
+      </div>
+      <div class="border field label">
+        <input id="password-confirm" type="password" name="passwordConfirm" required minlength="8" autocomplete="new-password" />
+        <label for="password-confirm">비밀번호 확인</label>
+      </div>
+      <nav class="right-align">
+        <a class="button transparent" href="/sign-in">로그인</a>
+        <button type="submit">
+          <i aria-hidden="true">person_add</i>
+          <span>가입</span>
+        </button>
+      </nav>
+    </form>
+    <p class="center-align"><a class="link" href="/privacy">개인정보 처리방침</a></p>
+  </section>
+</main>

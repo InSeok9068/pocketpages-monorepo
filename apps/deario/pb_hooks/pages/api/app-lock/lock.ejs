@@ -1,0 +1,21 @@
+<script server>
+  if (request.method !== 'POST') {
+    response.json(405, { ok: false, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (!request.auth) {
+    response.json(401, { ok: false, message: '로그인이 필요합니다.' })
+    return
+  }
+
+  const { loadSettings } = resolve('settings-data')
+  const { lock } = resolve('app-lock-service')
+  const userId = String(request.auth.get('id'))
+  const isEnabled = !!loadSettings($app, userId).get('app_lock_enabled')
+
+  lock(response)
+
+  dbg('api/app-lock/lock:response', { userId, isEnabled })
+  response.json(200, { ok: true, locked: isEnabled })
+</script>

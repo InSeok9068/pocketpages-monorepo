@@ -1,0 +1,42 @@
+<script server>
+  const { sendError, sendRedirect } = resolve('htmx-response')
+
+  if (request.method !== 'POST') {
+    dbg('xapi/diary/ai-generate:rejected', { method: request.method })
+    sendError(response, '잘못된 요청입니다.')
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/diary/ai-generate:redirect', { redirectTo: '/sign-in' })
+    sendRedirect(response, '/sign-in')
+    return
+  }
+
+  const { generateFeedback, isFeedbackType } = resolve('diary-ai-service')
+  const form = body()
+  const userId = String(request.auth.get('id'))
+  const type = String(form.type || '')
+  const content = String(form.content || '').trim()
+
+  if (!isFeedbackType(type) || !content || content.length > 100000) {
+    dbg('xapi/diary/ai-generate:invalid', { userId, type, contentLength: content.length })
+    sendError(response, content ? '일기요정 요청이 올바르지 않습니다.' : '내용을 입력해주세요.')
+    return
+  }
+
+  dbg('xapi/diary/ai-generate:start', { userId, type, contentLength: content.length })
+
+  /** @type {types.DiaryAiResult | null} */
+  let result = null
+  try {
+    result = generateFeedback(type, content)
+  } catch (exception) {
+    error('xapi/diary/ai-generate:failed', { userId, type, error: String(exception.message || exception) })
+    sendError(response, type === '4' ? '그림일기를 생성하지 못했습니다.' : '일기요정 피드백을 생성하지 못했습니다.')
+    return
+  }
+
+  info('xapi/diary/ai-generate:done', { userId, type })
+</script>
+<%- include('ai-feedback-content.ejs', { result }) %>

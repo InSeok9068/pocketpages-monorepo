@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { load } from 'cheerio'
+import { createBrowser, startDeario } from './deario-service.mjs'
+
+let service
+
+before(async () => {
+  service = await startDeario({ port: 18118 })
+})
+
+after(() => service?.stop())
+
+const flash = (response) => new URL(response.headers.get('location'), service.baseUrl).searchParams.get('__flash')
+const setPin = (user, pin, current_pin = '') =>
+  user.post('/xapi/app-lock/pin', { pin, pin_confirm: pin, current_pin })
+const unlock = (user, pin) => user.post('/xapi/app-lock/unlock', { pin })
+
+test('PIN을 켜면 잠근 뒤 모든 일기 주소를 막고, 맞는 PIN으로만 푼다', async () => {
+  const user = await service.signUp('lock@example.com')
+  assert.deepEqual(await (await user.post('/api/app-lock/lock', {})).json(), { ok: true, locked: false })
+  assert.match(flash(await setPin(user, '12')), /4자리 이상/)
+  assert.match(flash(await setPin(user, '0012')), /저장했습니다/)
+  assert.equal((await user.get('/')).status, 200, 'PIN을 정한 브라우저는 바로 잠기지 않는다')
+
+  assert.equal((await (await user.post('/api/app-lock/lock', {})).json()).locked, true)
+  for (const path of ['/', '/settings', '/statistic', '/xapi/diary/file?date=20260101&name=a.png']) {
+    assert.equal((await user.get(path)).headers.get('location'), '/app-lock', path)
+  }
+  assert.equal((await user.get('/api/diary/month?month=202601')).status, 423)
+  assert.equal((await user.htmx('/xapi/diary/list')).headers.get('hx-redirect'), '/app-lock')
+  assert.equal((await user.post('/xapi/app-lock/disable', { current_pin: '0012' })).headers.get('location'), '/app-lock')
+  const page = await user.get('/app-lock')
+  assert.equal(page.status, 200)
+  assert.equal(load(await page.text())('header').length, 0)
+
+  assert.match(flash(await unlock(user, '9999')), /올바르지 않습니다/)
+  assert.equal((await unlock(user, '0012')).headers.get('location'), '/')
+  assert.equal((await user.get('/')).status, 200)
+})
+
+test('PIN을 바꾸면 다른 브라우저의 잠금 해제가 풀리고, 끄려면 현재 PIN이 필요하다', async () => {
+  const first = await service.signUp('change@example.com')
+  await setPin(first, '1234')
+  const second = createBrowser(service.baseUrl)
+  await second.post('/xapi/auth/sign-in', { email: 'change@example.com', password: 'deario-test-password' })
+  assert.equal((await second.get('/')).headers.get('location'), '/app-lock', '새로 로그인하면 잠겨 있다')
+  await unlock(second, '1234')
+  assert.equal((await second.get('/')).status, 200)
+
+  assert.match(flash(await setPin(first, '5678', '0000')), /올바르지 않습니다/)
+  assert.match(flash(await setPin(first, '5678', '1234')), /저장했습니다/)
+  assert.equal((await second.get('/')).headers.get('location'), '/app-lock')
+  assert.match(flash(await first.post('/xapi/app-lock/disable', { current_pin: '1234' })), /올바르지 않습니다/)
+  assert.match(flash(await first.post('/xapi/app-lock/disable', { current_pin: '5678' })), /껐습니다/)
+  assert.equal((await second.get('/')).status, 200)
+})
+
+test('PIN을 다섯 번 틀리면 맞는 PIN도 잠시 막는다', async () => {
+  const user = await service.signUp('lockout@example.com')
+  await setPin(user, '1234')
+  await user.post('/api/app-lock/lock', {})
+  await Promise.all(Array.from({ length: 5 }, () => unlock(user, '0000')))
+  assert.match(flash(await unlock(user, '1234')), /초 후 다시/)
+  assert.equal((await user.get('/')).headers.get('location'), '/app-lock')
+  assert.match((await user.post('/xapi/auth/sign-out', {})).headers.get('location'), /^\/sign-in/)
+})
+
+test('설정은 기본값을 보여 주고 잘못된 값을 거절한다', async () => {
+  const user = await service.signUp('settings@example.com')
+  const read = async () => load(await (await user.get('/settings')).text())
+  assert.equal((await read())('[name=random_range]').val(), '365')
+  const save = (fields) => user.post('/xapi/settings/save', fields)
+  assert.match(flash(await save({ push_enabled: '1', push_time: '', random_range: '10' })), /시간을 선택/)
+  assert.match(flash(await save({ push_time: '25:00', random_range: '10' })), /올바르지 않습니다/)
+  assert.match(flash(await save({ push_time: '', random_range: '3651' })), /3650/)
+  assert.match(flash(await save({ push_enabled: '1', push_time: '21:30', random_range: '0' })), /저장 되었습니다/)
+  const $ = await read()
+  assert.equal($('[name=random_range]').val(), '0')
+  assert.equal($('[name=push_time]').val(), '21:30')
+  assert.equal($('[name=push_enabled]').attr('checked'), 'checked')
+})

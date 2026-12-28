@@ -1,0 +1,37 @@
+<script server>
+  meta('title', '잠금 | Deario')
+  meta('description', 'Deario 앱 잠금')
+
+  const { isLocked } = resolve('app-lock-service')
+
+  if (!isLocked($app, request)) {
+    const redirectTo = request.auth ? '/' : '/sign-in'
+    dbg('deario/app-lock:redirect', { status: 303, redirectTo })
+    redirect(redirectTo, { status: 303 })
+    return
+  }
+</script>
+
+<main class="responsive app-lock-page">
+  <section class="app-lock-panel">
+    <i class="extra" aria-hidden="true">lock</i>
+    <h1 class="h4">Deario</h1>
+    <form id="app-lock-form" method="post" action="/xapi/app-lock/unlock">
+      <%- include('pin-field.ejs', { id: 'unlock-pin', name: 'pin', label: 'PIN', formId: 'app-lock-form', autofocus: true }) %>
+      <nav class="right-align">
+        <button type="submit">
+          <i aria-hidden="true">lock_open</i>
+          <span>열기</span>
+        </button>
+      </nav>
+    </form>
+    <form method="post" action="/xapi/auth/sign-out">
+      <nav class="right-align">
+        <button type="submit" class="surface-variant">
+          <i aria-hidden="true">logout</i>
+          <span>로그아웃</span>
+        </button>
+      </nav>
+    </form>
+  </section>
+</main>

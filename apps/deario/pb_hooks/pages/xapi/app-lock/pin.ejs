@@ -1,0 +1,36 @@
+<script server>
+  if (request.method !== 'POST') {
+    dbg('xapi/app-lock/pin:redirect', { status: 303, redirectTo: '/settings', message: '잘못된 요청입니다.' })
+    redirect('/settings', { status: 303, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/app-lock/pin:redirect', { status: 303, redirectTo: '/sign-in', message: '로그인이 필요합니다.' })
+    redirect('/sign-in', { status: 303, message: '로그인이 필요합니다.' })
+    return
+  }
+
+  const { isPinFormat, savePin, unlock } = resolve('app-lock-service')
+  const form = body()
+  const userId = String(request.auth.get('id'))
+  const pin = String(form.pin || '')
+  let message = ''
+
+  if (!isPinFormat(pin)) message = '새 PIN은 숫자 4자리 이상으로 입력해주세요.'
+  else if (pin !== String(form.pin_confirm || '')) message = '새 PIN과 PIN 확인이 일치하지 않습니다.'
+  else message = savePin($app, userId, String(form.current_pin || ''), pin)
+
+  if (message) {
+    warn('xapi/app-lock/pin:failed', { userId })
+  } else {
+    // 방금 PIN을 정한 이 브라우저는 바로 잠그지 않습니다.
+    unlock($app, request.auth, response, env('APP_ENV') === 'production')
+    info('xapi/app-lock/pin:saved', { userId })
+    message = 'PIN 잠금을 저장했습니다.'
+  }
+
+  dbg('xapi/app-lock/pin:redirect', { status: 303, redirectTo: '/settings', message })
+  redirect('/settings', { status: 303, message })
+  return
+</script>

@@ -1,0 +1,40 @@
+<script server>
+  const { sendError, sendRedirect } = resolve('htmx-response')
+
+  if (request.method !== 'POST') {
+    dbg('xapi/diary/image-delete:rejected', { method: request.method })
+    sendError(response, '잘못된 요청입니다.')
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/diary/image-delete:redirect', { redirectTo: '/sign-in' })
+    sendRedirect(response, '/sign-in')
+    return
+  }
+
+  const { findDiary, removeImage, toDiaryDate } = resolve('diary-data')
+  const form = body()
+  const userId = String(request.auth.get('id'))
+  const date = toDiaryDate(form.date)
+
+  if (!date) {
+    dbg('xapi/diary/image-delete:invalid-date', { userId })
+    sendError(response, '날짜 형식이 올바르지 않습니다.')
+    return
+  }
+
+  const rejection = removeImage($app, userId, date, String(form.name || ''))
+  if (rejection) {
+    dbg('xapi/diary/image-delete:rejected', { userId, date, status: rejection.status })
+    sendError(response, rejection.message)
+    return
+  }
+
+  // 마지막 내용을 지우면 일기도 함께 지워집니다.
+  const diary = findDiary($app, userId, date)
+  const images = diary ? diary.get('images') : []
+
+  info('xapi/diary/image-delete:deleted', { userId, date, count: images.length })
+</script>
+<%- include('diary-images.ejs', { date, images }) %>

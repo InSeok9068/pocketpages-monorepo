@@ -1,0 +1,31 @@
+<script server>
+  const { sendError, sendRedirect } = resolve('htmx-response')
+
+  if (request.method !== 'GET') {
+    dbg('xapi/diary/images:rejected', { method: request.method })
+    sendError(response, '잘못된 요청입니다.')
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/diary/images:redirect', { redirectTo: '/sign-in' })
+    sendRedirect(response, '/sign-in')
+    return
+  }
+
+  const { findDiary, toDiaryDate } = resolve('diary-data')
+  const userId = String(request.auth.get('id'))
+  const date = toDiaryDate(request.url.query.date)
+
+  if (!date) {
+    dbg('xapi/diary/images:invalid-date', { userId })
+    sendError(response, '날짜 형식이 올바르지 않습니다.')
+    return
+  }
+
+  const diary = findDiary($app, userId, date)
+  const images = diary ? diary.get('images') : []
+
+  dbg('xapi/diary/images:response', { userId, date, count: images.length })
+</script>
+<%- include('diary-images.ejs', { date, images }) %>

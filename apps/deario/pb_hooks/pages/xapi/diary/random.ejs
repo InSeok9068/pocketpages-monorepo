@@ -1,0 +1,47 @@
+<script server>
+  const { sendError, sendRedirect } = resolve('htmx-response')
+  const isHtmx = String(request.header('HX-Request')).toLowerCase() === 'true'
+
+  if (!request.auth) {
+    dbg('xapi/diary/random:redirect', { status: 303, redirectTo: '/sign-in', isHtmx })
+    if (isHtmx) {
+      sendRedirect(response, '/sign-in')
+      return
+    }
+    redirect('/sign-in', { status: 303 })
+    return
+  }
+
+  const { findRandomDiary } = resolve('diary-data')
+  const { loadSettings } = resolve('settings-data')
+  const { buildDiaryDay } = resolve('diary-view')
+  const userId = String(request.auth.get('id'))
+  const diary = findRandomDiary($app, userId, Number(loadSettings($app, userId).get('random_range')))
+
+  if (!diary) {
+    const message = '선택한 기간에 작성한 일기가 없습니다.'
+    dbg('xapi/diary/random:empty', { status: 303, redirectTo: '/', message, isHtmx })
+    if (isHtmx) {
+      sendError(response, message)
+      return
+    }
+    redirect('/', { status: 303, message })
+    return
+  }
+
+  const date = String(diary.get('entry_date'))
+  const location = '/?date=' + date
+
+  // 새 탭으로 연 링크는 일반 화면으로 보냅니다.
+  if (!isHtmx) {
+    dbg('xapi/diary/random:redirect', { status: 303, redirectTo: location })
+    redirect(location, { status: 303 })
+    return
+  }
+
+  const day = buildDiaryDay(date, diary)
+
+  dbg('xapi/diary/random:response', { userId, date })
+  response.header('HX-Push-Url', location)
+</script>
+<%- include('diary-day.ejs', { day }) %>

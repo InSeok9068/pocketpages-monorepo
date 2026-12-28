@@ -1,0 +1,13 @@
+<nav class="row scroll" id="diary-image-content">
+  <% images.forEach(function (name) { %>
+  <div>
+    <img src="/xapi/diary/file?date=<%= date %>&name=<%= encodeURIComponent(name) %>" class="small-width small-height" alt="일기 이미지" />
+    <button class="transparent" type="button" style="position: absolute; right: 1px" aria-label="이미지 삭제" hx-post="/xapi/diary/image-delete" hx-target="#diary-image-content" hx-swap="outerHTML" hx-disabled-elt="this" hx-vals="<%= JSON.stringify({ date: date, name: name }) %>">
+      <i aria-hidden="true">close</i>
+    </button>
+  </div>
+  <% }) %>
+  <% if (images.length === 0) { %>
+  <p>이미지가 없습니다.</p>
+  <% } %>
+</nav>

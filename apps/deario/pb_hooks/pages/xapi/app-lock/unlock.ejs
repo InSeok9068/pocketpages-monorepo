@@ -1,0 +1,30 @@
+<script server>
+  if (request.method !== 'POST') {
+    dbg('xapi/app-lock/unlock:redirect', { status: 303, redirectTo: '/app-lock', message: '잘못된 요청입니다.' })
+    redirect('/app-lock', { status: 303, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/app-lock/unlock:redirect', { status: 303, redirectTo: '/sign-in', message: '로그인이 필요합니다.' })
+    redirect('/sign-in', { status: 303, message: '로그인이 필요합니다.' })
+    return
+  }
+
+  const { isPinFormat, unlock, verifyPin } = resolve('app-lock-service')
+  const userId = String(request.auth.get('id'))
+  const pin = String(body().pin || '')
+  const message = isPinFormat(pin) ? verifyPin($app, userId, pin) : 'PIN은 숫자 4자리 이상으로 입력해주세요.'
+
+  if (message) {
+    warn('xapi/app-lock/unlock:failed', { userId })
+    dbg('xapi/app-lock/unlock:redirect', { status: 303, redirectTo: '/app-lock', message })
+    redirect('/app-lock', { status: 303, message })
+    return
+  }
+
+  unlock($app, request.auth, response, env('APP_ENV') === 'production')
+  dbg('xapi/app-lock/unlock:redirect', { status: 303, redirectTo: '/' })
+  redirect('/', { status: 303 })
+  return
+</script>

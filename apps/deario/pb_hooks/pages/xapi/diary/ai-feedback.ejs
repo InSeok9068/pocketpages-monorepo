@@ -1,0 +1,37 @@
+<script server>
+  const { sendError, sendRedirect } = resolve('htmx-response')
+
+  if (request.method !== 'GET') {
+    dbg('xapi/diary/ai-feedback:rejected', { method: request.method })
+    sendError(response, '잘못된 요청입니다.')
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/diary/ai-feedback:redirect', { redirectTo: '/sign-in' })
+    sendRedirect(response, '/sign-in')
+    return
+  }
+
+  const { findDiary, toDiaryDate } = resolve('diary-data')
+  const userId = String(request.auth.get('id'))
+  const date = toDiaryDate(request.url.query.date)
+  const diary = date ? findDiary($app, userId, date) : null
+  const imageName = diary ? String(diary.get('ai_image') || '') : ''
+  const text = diary ? String(diary.get('ai_feedback') || '') : ''
+
+  if (!imageName && !text) {
+    dbg('xapi/diary/ai-feedback:empty', { userId, date })
+    sendError(response, '저장된 일기요정이 없습니다.')
+    return
+  }
+
+  /** @type {types.DiaryAiResult} */
+  const result = {
+    text,
+    imageSrc: imageName ? '/xapi/diary/file?date=' + date + '&name=' + encodeURIComponent(imageName) : '',
+  }
+
+  dbg('xapi/diary/ai-feedback:response', { userId, date, isImage: !!imageName })
+</script>
+<%- include('ai-feedback-content.ejs', { result }) %>

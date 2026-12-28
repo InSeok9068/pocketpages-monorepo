@@ -1,0 +1,11 @@
+<div id="ai-feedback-content">
+  <% if (result.imageSrc) { %>
+  <div id="ai-image-result" class="right-align">
+    <img src="<%= result.imageSrc %>" alt="일기요정이 그린 그림일기" />
+  </div>
+  <% } else { %>
+  <div id="ai-feedback-markdown"><%= result.text %></div>
+  <textarea name="ai-feedback" hidden>
+<%= result.text %></textarea>
+  <% } %>
+</div>

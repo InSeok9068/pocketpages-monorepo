@@ -1,0 +1,54 @@
+<script server>
+  const { sendError, sendRedirect } = resolve('htmx-response')
+
+  if (request.method !== 'POST') {
+    dbg('xapi/diary/image-upload:rejected', { method: request.method })
+    sendError(response, '잘못된 요청입니다.')
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/diary/image-upload:redirect', { redirectTo: '/sign-in' })
+    sendRedirect(response, '/sign-in')
+    return
+  }
+
+  const { addImage, findDiary, toDiaryDate } = resolve('diary-data')
+  const userId = String(request.auth.get('id'))
+  const date = toDiaryDate(body().date)
+  const invalidFileMessage = '5MB 이하의 JPG, PNG, WebP, GIF, AVIF 이미지를 선택해 주세요.'
+  let file = null
+
+  try {
+    file = request.event.findUploadedFiles('file')[0]
+  } catch (_exception) {
+    // PocketBase는 파일이 없으면 예외를 던집니다.
+  }
+
+  if (!date || !file) {
+    dbg('xapi/diary/image-upload:invalid', { userId, hasDate: !!date, hasFile: !!file })
+    sendError(response, date ? invalidFileMessage : '날짜 형식이 올바르지 않습니다.')
+    return
+  }
+
+  try {
+    const rejection = addImage($app, userId, date, file)
+    if (rejection) {
+      dbg('xapi/diary/image-upload:rejected', { userId, date, status: rejection.status })
+      sendError(response, rejection.message)
+      return
+    }
+  } catch (exception) {
+    // 형식과 크기는 컬렉션의 images 필드 규칙이 실제 파일 내용으로 확인합니다.
+    const errorMessage = String(exception.message || exception)
+    const isInvalidFile = errorMessage.indexOf('images:') !== -1
+    warn('xapi/diary/image-upload:failed', { userId, date, error: errorMessage })
+    sendError(response, isInvalidFile ? invalidFileMessage : '이미지 업로드에 실패했습니다.')
+    return
+  }
+
+  const images = findDiary($app, userId, date).get('images')
+
+  info('xapi/diary/image-upload:saved', { userId, date, count: images.length })
+</script>
+<%- include('diary-images.ejs', { date, images }) %>

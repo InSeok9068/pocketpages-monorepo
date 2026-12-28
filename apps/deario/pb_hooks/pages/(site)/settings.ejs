@@ -1,0 +1,106 @@
+<script server>
+  meta('title', '설정 | Deario')
+  meta('description', 'Deario 설정')
+
+  if (!request.auth) {
+    dbg('deario/settings:redirect', { status: 303, redirectTo: '/sign-in' })
+    redirect('/sign-in', { status: 303 })
+    return
+  }
+
+  const { loadSettings } = resolve('settings-data')
+  const userId = String(request.auth.get('id'))
+  const settings = loadSettings($app, userId)
+  const isPushEnabled = !!settings.get('push_enabled')
+  const isAppLockEnabled = !!settings.get('app_lock_enabled')
+  const isPushReady = !!String(env('ONESIGNAL_APPID') || '').trim()
+
+  dbg('deario/settings:loaded', { userId, isPushEnabled, isAppLockEnabled })
+</script>
+
+<!-- slot:head -->
+<script src="<%= asset('/assets/deario.js') %>"></script>
+
+<!-- slot:body -->
+<main class="responsive deario-settings-page">
+  <form id="settings-form" method="post" action="/xapi/settings/save">
+    <fieldset>
+      <legend>설정</legend>
+      <nav>알림</nav>
+      <label class="switch">
+        <input type="checkbox" name="push_enabled" value="1" aria-label="알림 받기" data-deario-push-toggle <%= isPushEnabled ? 'checked' : '' %> />
+        <span></span>
+      </label>
+      <% if (!isPushReady) { %>
+      <p>알림 서비스가 연결되지 않아 지금은 알림이 발송되지 않습니다.</p>
+      <% } %>
+      <div class="border field label">
+        <input id="push-time" type="time" name="push_time" value="<%= settings.get('push_time') %>" />
+        <label for="push-time">알림시간</label>
+      </div>
+      <div class="border field label">
+        <input id="random-range" type="number" name="random_range" min="0" max="3650" required value="<%= settings.get('random_range') %>" />
+        <label for="random-range">랜덤일자</label>
+      </div>
+      <nav>앱 잠금</nav>
+      <% if (isAppLockEnabled) { %>
+      <div class="chip primary">
+        <i aria-hidden="true">lock</i>
+        <span>PIN 잠금 켜짐</span>
+      </div>
+      <%- include('pin-field.ejs', { id: 'pin-current', name: 'current_pin', label: '현재 PIN', formId: 'app-lock-pin-form' }) %>
+      <% } %>
+      <%- include('pin-field.ejs', { id: 'pin-new', name: 'pin', label: '새 PIN', formId: 'app-lock-pin-form' }) %>
+      <%- include('pin-field.ejs', { id: 'pin-confirm', name: 'pin_confirm', label: 'PIN 확인', formId: 'app-lock-pin-form' }) %>
+      <nav class="right-align">
+        <button type="submit" form="app-lock-pin-form">
+          <i aria-hidden="true"><%= isAppLockEnabled ? 'vpn_key' : 'lock' %></i>
+          <span><%= isAppLockEnabled ? 'PIN 변경' : '잠금 켜기' %></span>
+        </button>
+      </nav>
+      <% if (isAppLockEnabled) { %>
+      <%- include('pin-field.ejs', { id: 'pin-disable', name: 'current_pin', label: '현재 PIN', formId: 'app-lock-disable-form' }) %>
+      <nav class="right-align">
+        <button type="submit" class="surface-variant" form="app-lock-disable-form">
+          <i aria-hidden="true">lock_open</i>
+          <span>잠금 끄기</span>
+        </button>
+      </nav>
+      <% } %>
+      <nav>테마</nav>
+      <label class="switch icon">
+        <input type="checkbox" aria-label="어두운 테마" x-data="" x-bind:checked="$store.theme.value === 'dark'" x-on:change="$store.theme.toggle()" />
+        <span>
+          <i aria-hidden="true">dark_mode</i>
+        </span>
+      </label>
+      <nav>테마색</nav>
+      <div class="border field label">
+        <button type="button">
+          <i aria-hidden="true">palette</i>
+          <span>Color</span>
+          <input type="color" aria-label="테마색" x-data="" x-model="$store.theme.color" x-on:change="$store.theme.setColor($event.target.value)" />
+        </button>
+      </div>
+      <nav>폰트</nav>
+      <div class="border field label">
+        <select id="font-select" x-data="" x-model="$store.font.value" x-on:change="$store.font.set($event.target.value)">
+          <option value="pretendard">프리텐다드 (기본)</option>
+          <option value="noto_sans_kr">Noto Sans KR</option>
+          <option value="nanum_square_round">나눔스퀘어라운드 (둥글고 친근한 UI)</option>
+          <option value="gowun_dodum">고운돋움 (부드럽고 따뜻한 UI)</option>
+          <option value="gmarket_sans">G마켓 산스 (활기 있고 정돈된 느낌)</option>
+          <option value="noto_serif_kr">Noto Serif KR</option>
+          <option value="gowun_batang">고운바탕 (차분한 일기 본문)</option>
+          <option value="hahmlet">Hahmlet (감성적인 일기장)</option>
+        </select>
+        <label for="font-select">폰트</label>
+      </div>
+      <nav class="right-align">
+        <button type="submit">저장</button>
+      </nav>
+    </fieldset>
+  </form>
+  <form id="app-lock-pin-form" method="post" action="/xapi/app-lock/pin"></form>
+  <form id="app-lock-disable-form" method="post" action="/xapi/app-lock/disable"></form>
+</main>

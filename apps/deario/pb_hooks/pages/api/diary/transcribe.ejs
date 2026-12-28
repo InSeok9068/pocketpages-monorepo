@@ -1,0 +1,44 @@
+<script server>
+  if (request.method !== 'POST') {
+    response.json(405, { ok: false, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (!request.auth) {
+    response.json(401, { ok: false, message: '로그인이 필요합니다.' })
+    return
+  }
+
+  const { transcribeAudio } = resolve('diary-ai-service')
+  const MAX_DATA_LENGTH = Math.ceil((4 * 1024 * 1024) / 3) * 4
+  const form = body()
+  const userId = String(request.auth.get('id'))
+  const mimeType = String(form.mimeType || '')
+  const data = String(form.data || '')
+
+  if (!/^audio\/(webm|mp4|ogg)$/.test(mimeType)) {
+    dbg('api/diary/transcribe:invalid-type', { userId })
+    response.json(415, { ok: false, message: '지원하지 않는 음성 형식입니다.' })
+    return
+  }
+
+  if (data.length > MAX_DATA_LENGTH || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+    dbg('api/diary/transcribe:invalid-data', { userId, length: data.length })
+    response.json(400, { ok: false, message: '4MB 이하로 녹음해 주세요.' })
+    return
+  }
+
+  dbg('api/diary/transcribe:start', { userId, mimeType, length: data.length })
+
+  let text = ''
+  try {
+    text = transcribeAudio(mimeType, data)
+  } catch (exception) {
+    error('api/diary/transcribe:failed', { userId, error: String(exception.message || exception) })
+    response.json(502, { ok: false, message: '음성 인식에 실패했습니다.' })
+    return
+  }
+
+  info('api/diary/transcribe:done', { userId, textLength: text.length })
+  response.json(200, { ok: true, text })
+</script>

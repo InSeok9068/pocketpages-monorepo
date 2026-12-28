@@ -1,0 +1,46 @@
+<script server>
+  const { sendError, sendRedirect } = resolve('htmx-response')
+
+  if (request.method !== 'GET') {
+    dbg('xapi/diary/search:rejected', { method: request.method })
+    sendError(response, '잘못된 요청입니다.')
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/diary/search:redirect', { redirectTo: '/sign-in' })
+    sendRedirect(response, '/sign-in')
+    return
+  }
+
+  const { searchDiaries } = resolve('diary-data')
+  const { buildSnippet, formatShortDate } = resolve('diary-view')
+  const userId = String(request.auth.get('id'))
+  const keyword = String(request.url.query.q || '')
+    .trim()
+    .slice(0, 100)
+  const items = keyword
+    ? searchDiaries($app, userId, keyword).map(function (diary) {
+        return {
+          date: String(diary.get('entry_date')),
+          snippet: buildSnippet(String(diary.get('content')), keyword),
+        }
+      })
+    : []
+
+  dbg('xapi/diary/search:response', { userId, keywordLength: keyword.length, count: items.length })
+</script>
+<% if (items.length > 0) { %>
+<ul class="border list">
+  <% items.forEach(function (item) { %>
+  <li>
+    <a href="/?date=<%= item.date %>" data-deario-date-link hx-sync="#diary-main:drop">
+      <span><%= formatShortDate(item.date) %></span>
+      <span><%= item.snippet.prefix %><span class="primary"><%= item.snippet.match %></span><%= item.snippet.suffix %></span>
+    </a>
+  </li>
+  <% }) %>
+</ul>
+<% } else { %>
+<p><%= keyword ? '검색 결과가 없습니다.' : '검색어를 입력해 주세요.' %></p>
+<% } %>

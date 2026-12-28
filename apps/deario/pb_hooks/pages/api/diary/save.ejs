@@ -1,0 +1,36 @@
+<script server>
+  if (request.method !== 'POST') {
+    response.json(405, { ok: false, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (!request.auth) {
+    response.json(401, { ok: false, message: '로그인이 필요합니다.' })
+    return
+  }
+
+  const { saveContent, toDiaryDate } = resolve('diary-data')
+  const form = body()
+  const userId = String(request.auth.get('id'))
+  const date = toDiaryDate(form.date)
+  const version = String(form.version || '')
+
+  if (!date || form.content === undefined || !/^[0-9a-f]{64}$/.test(version)) {
+    dbg('api/diary/save:invalid', { userId, hasDate: !!date, hasContent: form.content !== undefined })
+    response.json(400, { ok: false, message: '페이지를 새로고침한 뒤 저장해 주세요.' })
+    return
+  }
+
+  const content = String(form.content)
+  dbg('api/diary/save:start', { userId, date, contentLength: content.length })
+
+  const result = saveContent($app, userId, date, content, version)
+  if (result.rejection) {
+    warn('api/diary/save:rejected', { userId, date, status: result.rejection.status })
+    response.json(result.rejection.status, { ok: false, message: result.rejection.message })
+    return
+  }
+
+  info('api/diary/save:saved', { userId, date })
+  response.json(200, { ok: true, version: result.version })
+</script>

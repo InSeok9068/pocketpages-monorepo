@@ -1,0 +1,26 @@
+<script server>
+  if (request.method !== 'POST') {
+    response.json(405, { ok: false, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (!request.auth) {
+    response.json(401, { ok: false, message: '로그인이 필요합니다.' })
+    return
+  }
+
+  const { deleteAiResult, toDiaryDate } = resolve('diary-data')
+  const userId = String(request.auth.get('id'))
+  const date = toDiaryDate(body().date)
+
+  if (!date) {
+    dbg('api/diary/ai-delete:invalid-date', { userId })
+    response.json(400, { ok: false, message: '날짜 형식이 올바르지 않습니다.' })
+    return
+  }
+
+  deleteAiResult($app, userId, date)
+
+  info('api/diary/ai-delete:deleted', { userId, date })
+  response.json(200, { ok: true })
+</script>

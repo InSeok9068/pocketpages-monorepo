@@ -1,0 +1,52 @@
+<script server>
+  if (request.method !== 'POST') {
+    response.json(405, { ok: false, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (!request.auth) {
+    response.json(401, { ok: false, message: '로그인이 필요합니다.' })
+    return
+  }
+
+  const { saveAiResult, toDiaryDate } = resolve('diary-data')
+  const form = body()
+  const userId = String(request.auth.get('id'))
+  const date = toDiaryDate(form.date)
+  const feedback = String(form['ai-feedback'] || '').trim()
+  let imageFile = null
+
+  try {
+    imageFile = request.event.findUploadedFiles('ai-image')[0]
+  } catch (_exception) {
+    // PocketBase는 파일이 없으면 예외를 던집니다.
+  }
+
+  // 글과 그림 중 정확히 하나만 저장합니다.
+  if (!date || !!feedback === !!imageFile || feedback.length > 20000) {
+    dbg('api/diary/ai-save:invalid', { userId, hasDate: !!date, hasFeedback: !!feedback, hasImage: !!imageFile })
+    response.json(400, { ok: false, message: '저장할 일기요정 결과가 없습니다.' })
+    return
+  }
+
+  try {
+    const rejection = saveAiResult($app, userId, date, feedback, imageFile)
+    if (rejection) {
+      dbg('api/diary/ai-save:rejected', { userId, date, status: rejection.status })
+      response.json(rejection.status, { ok: false, message: rejection.message })
+      return
+    }
+  } catch (exception) {
+    const errorMessage = String(exception.message || exception)
+    warn('api/diary/ai-save:failed', { userId, date, error: errorMessage })
+    const isInvalidFile = errorMessage.indexOf('ai_image:') !== -1
+    response.json(isInvalidFile ? 400 : 500, {
+      ok: false,
+      message: isInvalidFile ? '그림일기 이미지가 올바르지 않습니다.' : '일기요정을 저장하지 못했습니다.',
+    })
+    return
+  }
+
+  info('api/diary/ai-save:saved', { userId, date, isImage: !!imageFile })
+  response.json(200, { ok: true })
+</script>

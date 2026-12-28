@@ -1,0 +1,39 @@
+<script server>
+  if (request.method !== 'POST') {
+    dbg('xapi/settings/save:redirect', { status: 303, redirectTo: '/settings', message: '잘못된 요청입니다.' })
+    redirect('/settings', { status: 303, message: '잘못된 요청입니다.' })
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/settings/save:redirect', { status: 303, redirectTo: '/sign-in', message: '로그인이 필요합니다.' })
+    redirect('/sign-in', { status: 303, message: '로그인이 필요합니다.' })
+    return
+  }
+
+  const { saveSettings } = resolve('settings-data')
+  const form = body()
+  const userId = String(request.auth.get('id'))
+  const pushTime = String(form.push_time || '')
+  const randomRange = Number(form.random_range)
+  const pushEnabled = String(form.push_enabled || '') === '1'
+  let message = ''
+
+  if (pushTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(pushTime)) message = '알림 시간이 올바르지 않습니다.'
+  else if (pushEnabled && !pushTime) message = '알림을 받을 시간을 선택해 주세요.'
+  else if (!/^\d{1,4}$/.test(String(form.random_range)) || randomRange > 3650) {
+    message = '랜덤일자는 0에서 3650 사이로 입력해 주세요.'
+  }
+
+  if (message) {
+    dbg('xapi/settings/save:invalid', { userId })
+  } else {
+    saveSettings($app, userId, { pushEnabled, pushTime, randomRange })
+    info('xapi/settings/save:saved', { userId, pushEnabled })
+    message = '저장 되었습니다.'
+  }
+
+  dbg('xapi/settings/save:redirect', { status: 303, redirectTo: '/settings', message })
+  redirect('/settings', { status: 303, message })
+  return
+</script>

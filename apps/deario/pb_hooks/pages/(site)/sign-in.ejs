@@ -1,0 +1,39 @@
+<script server>
+  meta('title', '로그인 | Deario')
+  meta('description', 'Deario 로그인')
+
+  if (request.auth) {
+    dbg('deario/sign-in:redirect', {
+      status: 303,
+      redirectTo: '/',
+    })
+    redirect('/', {
+      status: 303,
+    })
+    return
+  }
+</script>
+
+<main class="responsive auth-page">
+  <section class="auth-panel">
+    <h1 class="h5">로그인</h1>
+    <form method="post" action="/xapi/auth/sign-in">
+      <div class="border field label">
+        <input id="email" type="email" name="email" required autocomplete="username" />
+        <label for="email">이메일</label>
+      </div>
+      <div class="border field label">
+        <input id="password" type="password" name="password" required autocomplete="current-password" />
+        <label for="password">비밀번호</label>
+      </div>
+      <nav class="right-align">
+        <a class="button transparent" href="/sign-up">회원가입</a>
+        <button type="submit">
+          <i aria-hidden="true">login</i>
+          <span>로그인</span>
+        </button>
+      </nav>
+    </form>
+    <p class="center-align"><a class="link" href="/privacy">개인정보 처리방침</a></p>
+  </section>
+</main>

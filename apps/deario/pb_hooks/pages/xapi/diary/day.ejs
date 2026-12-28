@@ -1,0 +1,32 @@
+<script server>
+  const { sendError, sendRedirect } = resolve('htmx-response')
+
+  if (request.method !== 'GET') {
+    dbg('xapi/diary/day:rejected', { method: request.method })
+    sendError(response, '잘못된 요청입니다.')
+    return
+  }
+
+  if (!request.auth) {
+    dbg('xapi/diary/day:redirect', { redirectTo: '/sign-in' })
+    sendRedirect(response, '/sign-in')
+    return
+  }
+
+  const { findDiary, toDiaryDate } = resolve('diary-data')
+  const { buildDiaryDay } = resolve('diary-view')
+  const userId = String(request.auth.get('id'))
+  const date = toDiaryDate(request.url.query.date)
+
+  if (!date) {
+    dbg('xapi/diary/day:invalid-date', { userId })
+    sendError(response, '날짜 형식이 올바르지 않습니다.')
+    return
+  }
+
+  const day = buildDiaryDay(date, findDiary($app, userId, date))
+
+  dbg('xapi/diary/day:response', { userId, date })
+  response.header('HX-Push-Url', '/?date=' + date)
+</script>
+<%- include('diary-day.ejs', { day }) %>

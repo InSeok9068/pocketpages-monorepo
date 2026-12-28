@@ -1,0 +1,32 @@
+<script server>
+  if (request.method !== 'GET') {
+    response.html(405, 'GET 요청만 가능합니다.')
+    return
+  }
+
+  if (!request.auth) {
+    response.html(401, '로그인이 필요합니다.')
+    return
+  }
+
+  const { findDiary, toDiaryDate } = resolve('diary-data')
+  const userId = String(request.auth.get('id'))
+  const date = toDiaryDate(request.url.query.date)
+  const name = String(request.url.query.name || '')
+  const diary = date ? findDiary($app, userId, date) : null
+
+  if (!diary || !name || (diary.get('images').indexOf(name) === -1 && diary.get('ai_image') !== name)) {
+    dbg('xapi/diary/file:not-found', { userId, date })
+    response.html(404, '이미지를 찾지 못했습니다.')
+    return
+  }
+
+  dbg('xapi/diary/file:serve', { userId, date })
+  const filesystem = $app.newFilesystem()
+  try {
+    filesystem.serve(request.event.response, request.event.request, diary.baseFilesPath() + '/' + name, name)
+  } finally {
+    filesystem.close()
+  }
+  return
+</script>

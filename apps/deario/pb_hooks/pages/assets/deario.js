@@ -1,0 +1,285 @@
+/* global Hammer, closeModal, htmx, marked, showError, showInfo, showModal */
+;(function () {
+  let displayedDiaryDate
+  let swipeNavigation
+
+  const DATA_DOT_CLASS = "diary-data-dot"
+  const AI_FEEDBACK_DIALOG = "#ai-feedback-dialog"
+
+  document.addEventListener("submit", handleLogoutSubmit)
+  document.addEventListener("submit", handleAiFeedbackSubmit)
+  document.addEventListener("click", handleAiFeedbackDelete)
+
+  document.addEventListener("htmx:afterRequest", handleImageLoadFailure)
+  document.addEventListener("htmx:afterOnLoad", handleHtmxAfterOnLoad)
+  document.addEventListener("htmx:afterSwap", handleHtmxAfterSwap)
+  document.addEventListener("htmx:afterSettle", handleDiaryDaySettled)
+  document.addEventListener("DOMContentLoaded", () => {
+    displayedDiaryDate =
+      document.getElementById("diary-main")?.dataset.dearioDate
+    initSwipeNavigation()
+  })
+  document.addEventListener("DOMContentLoaded", initDialogLoading)
+
+  // 저장이 끝난 뒤에만 로그아웃합니다.
+  async function handleLogoutSubmit(event) {
+    const form = event.target.closest?.("[data-deario-logout]")
+    const editor = window.dearioEditor
+    if (!form || !editor) return
+
+    event.preventDefault()
+    if (!(await editor.flush())) return
+    if (editor.busy()) {
+      showInfo("진행 중인 작업이 끝난 뒤 로그아웃해 주세요.")
+      return
+    }
+    form.submit()
+  }
+
+  const dialogObserver = new MutationObserver((changes) => {
+    for (const { target: dialog } of changes) {
+      if (!dialog.open) continue
+      const loader = dialog.querySelector("[data-deario-initial-load]")
+      if (loader) htmx.trigger(loader, "deario:dialog-open")
+    }
+  })
+
+  function initDialogLoading() {
+    dialogObserver.disconnect()
+    for (const dialog of document.querySelectorAll(
+      "dialog[data-deario-load-on-open]",
+    )) {
+      dialogObserver.observe(dialog, {
+        attributes: true,
+        attributeFilter: ["open"],
+      })
+    }
+  }
+
+  function handleImageLoadFailure(event) {
+    const source = htmxSourceElement(event)
+    if (
+      !source.matches?.("#diary-image-content[data-deario-initial-load]") ||
+      isHtmxSuccessful(event)
+    )
+      return
+
+    source.querySelector("p").textContent =
+      "이미지를 불러오지 못했습니다. 닫았다가 다시 열어 주세요."
+  }
+
+  function handleHtmxAfterOnLoad(event) {
+    if (!isHtmxSuccessful(event)) return
+
+    if (htmxSourceElement(event).closest?.('[data-deario-after="ai-feedback:show"]')) {
+      showAiFeedback()
+    }
+  }
+
+  function handleDiaryDaySettled(event) {
+    if (event.target.id !== "diary-main") return
+
+    const date = event.target.dataset.dearioDate
+    const dateChanged =
+      displayedDiaryDate && date && date !== displayedDiaryDate
+    displayedDiaryDate = date
+    if (
+      dateChanged &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      const chip = event.target.querySelector("[data-deario-date-chip]")
+      chip?.animate?.(
+        [
+          { backgroundColor: "var(--primary-container)" },
+          { backgroundColor: getComputedStyle(chip).backgroundColor },
+        ],
+        { duration: 320, easing: "ease-out" },
+      )
+    }
+
+    // HTMX가 교체된 요소의 속성을 반영한 뒤 Hammer의 터치 스타일을 설정합니다.
+    initSwipeNavigation()
+    initDialogLoading()
+    for (const id of [
+      "calendar-dialog",
+      "diary-list-dialog",
+      "search-dialog",
+    ]) {
+      if (document.getElementById(id)?.open) window.ui?.(`#${id}`)
+    }
+  }
+
+  function handleHtmxAfterSwap(event) {
+    const target = event.detail.target
+    if (target?.id === "diary-main") return
+    if (
+      target?.id === "diary-image-content" ||
+      target?.querySelector?.("#diary-image-content")
+    ) {
+      syncDiaryImageState()
+      const content = document.getElementById("diary-image-content")
+      if (!content || content.hasAttribute("data-deario-initial-load")) return
+      const dialog = content.closest("dialog")
+      for (const control of dialog.querySelectorAll(
+        "[data-deario-image-preview], [data-deario-image-upload]",
+      )) {
+        control.disabled = false
+      }
+    }
+  }
+
+  function isHtmxSuccessful(event) {
+    const { xhr, successful } = event.detail
+    return (
+      successful &&
+      !xhr.getResponseHeader("HX-Redirect") &&
+      xhr.getResponseHeader("HX-Reswap") !== "none"
+    )
+  }
+
+  function htmxSourceElement(event) {
+    return event.detail.elt || event.detail.requestConfig?.elt || event.target
+  }
+
+  function showAiFeedback() {
+    const mdEl = document.getElementById("ai-feedback-markdown")
+    if (mdEl?.textContent && window.marked) {
+      mdEl.replaceChildren(renderFeedback(marked.lexer(mdEl.textContent)))
+    }
+    showModal(AI_FEEDBACK_DIALOG)
+  }
+
+  // AI 응답은 서식만 허용하고 HTML, 외부 링크와 이미지는 실행 가능한 DOM으로 만들지 않는다.
+  function renderFeedback(tokens) {
+    const tags = new Map([
+      ["paragraph", "p"], ["strong", "strong"], ["em", "em"], ["del", "del"],
+      ["br", "br"], ["heading", "h5"], ["blockquote", "blockquote"],
+      ["codespan", "code"], ["code", "pre"], ["list_item", "li"],
+    ])
+    const result = document.createDocumentFragment()
+    for (const token of tokens) {
+      if (token.type === "space") continue
+      const tag = token.type === "list" ? (token.ordered ? "ol" : "ul") : tags.get(token.type)
+      const children = token.items || token.tokens
+      const content = children ? renderFeedback(children) : token.text || token.raw
+      if (!tag) {
+        result.append(content)
+        continue
+      }
+      const el = document.createElement(tag)
+      if (tag !== "br") el.append(content)
+      result.append(el)
+    }
+    return result
+  }
+
+  async function handleAiFeedbackSubmit(event) {
+    const form = event.target
+    if (form.id !== "ai-feedback-form") return
+    event.preventDefault()
+
+    const data = new FormData(form)
+    const image = form.querySelector("#ai-image-result img")
+    await runAiFeedbackAction(form, event.submitter, async () => {
+      if (image) {
+        const blob = await (await fetch(image.src)).blob()
+        data.append("ai-image", blob, `diary.${blob.type.split("/")[1]}`)
+      }
+      return { url: form.action, data, hasData: true, message: "저장 되었습니다." }
+    })
+  }
+
+  async function handleAiFeedbackDelete(event) {
+    const button = event.target.closest?.("[data-deario-ai-delete]")
+    if (!button || !confirm("저장된 일기요정을 삭제할까요?")) return
+
+    const data = new FormData()
+    data.append("date", button.form.elements.date.value)
+    await runAiFeedbackAction(button.form, button, async () => ({
+      url: "/api/diary/ai-delete", data, hasData: false, message: "삭제되었습니다.",
+    }))
+  }
+
+  async function runAiFeedbackAction(form, button, prepare) {
+    if (form.hasAttribute("aria-busy")) return
+    form.setAttribute("aria-busy", "true")
+    button.disabled = true
+    try {
+      // 방금 쓴 일기에 결과를 저장할 수 있도록 본문을 먼저 저장합니다.
+      if (!(await window.dearioEditor.flush())) return
+      const { url, data, hasData, message } = await prepare()
+      await postForm(url, data)
+      if (!form.isConnected) return
+      setAiFeedbackDataState(hasData)
+      if (!hasData) document.getElementById("ai-feedback-content").replaceChildren()
+      closeModal(AI_FEEDBACK_DIALOG)
+      showInfo(message)
+    } catch (err) {
+      showError(err.userMessage || "요청을 처리하지 못했습니다.")
+    } finally {
+      button.disabled = false
+      form.removeAttribute("aria-busy")
+    }
+  }
+
+  function setAiFeedbackDataState(hasData) {
+    setDiaryDataDot("#ai-feedback-action", hasData)
+
+    const deleteAction = document.getElementById("ai-feedback-delete-action")
+    if (deleteAction) {
+      deleteAction.hidden = !hasData
+    }
+  }
+
+  function syncDiaryImageState() {
+    const content = document.getElementById("diary-image-content")
+    if (!content) return
+
+    setDiaryDataDot(
+      "#diary-image-action",
+      Boolean(content.querySelector("img")),
+    )
+  }
+
+  function setDiaryDataDot(selector, hasData) {
+    const action = document.querySelector(selector)
+    if (!action) return
+
+    action.classList.toggle(DATA_DOT_CLASS, hasData)
+  }
+
+  // JSON API에 폼을 보내고, 로그인이나 잠금이 필요하면 해당 화면으로 옮깁니다.
+  async function postForm(url, body, options) {
+    const response = await fetch(url, { method: "POST", body, ...options })
+    const result = await response.json().catch(() => null)
+    if (response.status === 401) location.assign("/sign-in")
+    if (response.status === 423) location.assign("/app-lock")
+    if (!response.ok || !result?.ok) {
+      throw Object.assign(new Error(`요청 실패: ${response.status}`), { userMessage: result?.message })
+    }
+    return result
+  }
+  window.dearioPost = postForm
+
+  function initSwipeNavigation() {
+    const mainEl = document.getElementById("diary-editor")
+    if (!mainEl || !window.Hammer) return
+
+    const prev = document.getElementById("prev-day")
+    const next = document.getElementById("next-day")
+
+    swipeNavigation?.destroy()
+    swipeNavigation = new Hammer(mainEl)
+    swipeNavigation
+      .get("swipe")
+      .set({ direction: Hammer.DIRECTION_HORIZONTAL, threshold: 60 })
+
+    swipeNavigation.on("swipeleft", () => {
+      next?.click()
+    })
+
+    swipeNavigation.on("swiperight", () => {
+      prev?.click()
+    })
+  }
+})()
