@@ -97,10 +97,10 @@
 
     dbg('xapi/books/save-review:redirect', {
       status: 303,
-      redirectTo: bookDetailPath,
+      redirectTo: bookDetailPath + '#book-review',
       message: '감상평을 저장했습니다.',
     })
-    redirect(bookDetailPath, {
+    redirect(bookDetailPath + '#book-review', {
       status: 303,
       message: '감상평을 저장했습니다.',
     })

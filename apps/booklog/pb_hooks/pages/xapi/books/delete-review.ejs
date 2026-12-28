@@ -49,10 +49,10 @@
 
     dbg('xapi/books/delete-review:redirect', {
       status: 303,
-      redirectTo: bookDetailPath,
+      redirectTo: bookDetailPath + '#book-review',
       message: '감상평을 삭제했습니다.',
     })
-    redirect(bookDetailPath, {
+    redirect(bookDetailPath + '#book-review', {
       status: 303,
       message: '감상평을 삭제했습니다.',
     })

@@ -127,7 +127,7 @@
   function revealBookSection() {
     var id = window.location.hash.slice(1)
 
-    if (id !== 'book-review' && !/^highlight-[a-z0-9]+$/.test(id)) return
+    if (['book-review', 'book-highlights', 'book-audio'].indexOf(id) < 0 && !/^highlight-[a-z0-9]+$/.test(id)) return
 
     var target = document.getElementById(id)
     if (!target) return

@@ -77,6 +77,8 @@ body {
 }
 
 #book-review,
+#book-highlights,
+#book-audio,
 [id^='highlight-'] {
   scroll-margin-top: 7rem;
 }

@@ -57,11 +57,11 @@
 
     dbg('xapi/books/delete-highlight:redirect', {
       status: 303,
-      redirectTo: bookDetailPath,
+      redirectTo: bookDetailPath + '#book-highlights',
       message: '인상 깊은 문구를 삭제했습니다.',
       highlightId: highlightId,
     })
-    redirect(bookDetailPath, {
+    redirect(bookDetailPath + '#book-highlights', {
       status: 303,
       message: '인상 깊은 문구를 삭제했습니다.',
     })

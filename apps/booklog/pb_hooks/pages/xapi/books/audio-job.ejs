@@ -87,5 +87,8 @@
     error('xapi/books/audio-job:failed', { userId, fileId, action, error: String(exception.message || exception) })
     message = 'AI 오디오북 작업을 처리하지 못했습니다.'
   }
-  redirectWithMessage(bookDetailPath, message)
+  redirectWithMessage(
+    resolve('flash-view').isSuccessFlash(message) ? bookDetailPath + '#book-audio' : bookDetailPath,
+    message
+  )
 </script>
