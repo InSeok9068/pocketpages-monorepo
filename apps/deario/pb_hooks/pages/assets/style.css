@@ -174,3 +174,27 @@ body.deario-privacy-mask::before {
 .auth-panel {
   inline-size: min(100%, 24rem);
 }
+
+/* 날짜 글자 수가 달라도 옆의 저장 버튼이 움직이지 않도록 가장 긴 날짜만큼 자리를 잡습니다. */
+.deario-date-label {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.deario-date-label::after {
+  display: block;
+  block-size: 0;
+  overflow: hidden;
+  content: '00월 00일';
+  visibility: hidden;
+}
+
+/* 좁은 화면에서는 간격을 줄여 저장 버튼을 오른쪽 끝에 맞춥니다. */
+@media (max-width: 26rem) {
+  #diary-editor > nav:first-child {
+    justify-content: space-between;
+    gap: 0.25rem;
+  }
+}

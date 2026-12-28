@@ -30,7 +30,7 @@
       </a>
       <button type="button" class="chip" data-ui="#calendar-dialog" data-deario-date-chip>
         <i aria-hidden="true">calendar_month</i>
-        <span class="bold"><%= currentDay.dateLabel %></span>
+        <span class="bold deario-date-label"><%= currentDay.dateLabel %></span>
       </button>
       <button type="button" class="transparent circle" data-deario-save x-data="" :aria-label="$store.save.label" :title="$store.save.label" :class="{ 'error-text': $store.save.status === 'error' }">
         <i aria-hidden="true" x-text="$store.save.icon">check</i>
