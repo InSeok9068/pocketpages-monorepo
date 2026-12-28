@@ -161,3 +161,97 @@ summary.list-none::-webkit-details-marker {
 :where(button:not(:disabled), [role='button'], summary) {
   cursor: pointer;
 }
+
+.booklog-toast {
+  position: fixed;
+  inset: auto 1rem calc(1.25rem + env(safe-area-inset-bottom)) 1rem;
+  z-index: 60;
+  display: none;
+  align-items: center;
+  gap: 0.625rem;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(26rem, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: 0.625rem 0.5rem 0.625rem 1rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: #1c1917;
+  color: #fafaf9;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  box-shadow: 0 14px 32px rgba(24, 19, 16, 0.22);
+}
+
+.booklog-toast:is(:popover-open, [data-fallback-open]) {
+  display: flex;
+}
+
+.booklog-toast-icon {
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: #86efac;
+}
+
+.booklog-toast-message {
+  min-width: 0;
+  margin: 0;
+  font-weight: 500;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.booklog-toast-close {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #a8a29e;
+}
+
+.booklog-toast-close:hover {
+  color: #fafaf9;
+}
+
+.booklog-toast-close:focus-visible {
+  outline: 2px solid #fafaf9;
+  outline-offset: 1px;
+}
+
+.booklog-toast-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .booklog-toast {
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 200ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  .booklog-toast:not(:popover-open) {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  @starting-style {
+    .booklog-toast:popover-open {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+}

@@ -1,0 +1,76 @@
+<div
+  role="region"
+  aria-label="알림">
+  <div
+    id="booklog-flash-toast"
+    popover="manual"
+    class="booklog-toast">
+    <span
+      class="booklog-toast-icon i-lucide-circle-check"
+      aria-hidden="true"></span>
+    <p class="booklog-toast-message"><%= message %></p>
+    <button
+      type="button"
+      class="booklog-toast-close"
+      data-toast-close
+      aria-label="알림 닫기">
+      <span
+        class="i-lucide-x h-4 w-4"
+        aria-hidden="true"></span>
+    </button>
+  </div>
+  <p
+    class="booklog-toast-live"
+    aria-live="polite"
+    data-toast-live></p>
+</div>
+<script>
+  ;(function () {
+    const toast = document.getElementById('booklog-flash-toast')
+    const live = toast.parentElement.querySelector('[data-toast-live]')
+    const message = toast.querySelector('.booklog-toast-message').textContent.trim()
+    const supportsPopover = Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'popover')
+    let hideTimerId = null
+
+    function isOpen() {
+      return supportsPopover ? toast.matches(':popover-open') : toast.hasAttribute('data-fallback-open')
+    }
+
+    function hide() {
+      window.clearTimeout(hideTimerId)
+      if (!isOpen()) return
+      if (toast.contains(document.activeElement)) document.activeElement.blur()
+      if (supportsPopover) toast.hidePopover()
+      else toast.removeAttribute('data-fallback-open')
+    }
+
+    function scheduleHide() {
+      window.clearTimeout(hideTimerId)
+      hideTimerId = window.setTimeout(function () {
+        if (toast.matches(':hover') || toast.contains(document.activeElement)) {
+          scheduleHide()
+          return
+        }
+        hide()
+      }, 4500)
+    }
+
+    toast.querySelector('[data-toast-close]').addEventListener('click', hide)
+
+    if (supportsPopover) toast.showPopover()
+    else toast.setAttribute('data-fallback-open', '')
+    scheduleHide()
+
+    if (typeof document.ariaNotify === 'function') document.ariaNotify(message)
+    else
+      window.setTimeout(function () {
+        live.textContent = message
+      }, 150)
+
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('__flash')) {
+      url.searchParams.delete('__flash')
+      window.history.replaceState(window.history.state, '', url)
+    }
+  })()
+</script>
