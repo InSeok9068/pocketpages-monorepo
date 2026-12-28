@@ -13,7 +13,7 @@
     "@eslint/js": "^10.0.1",
     "@iconify-json/lucide": "1.2.155",
     "@inquirer/prompts": "^8.5.2",
-    "@playwright/test": "^1.63.0",
+    "@playwright/test": "^1.66.1",
     "@pocketpages/test-support": "file:packages/test-support",
     "@types/node": "^26.6.6",
     "@unocss/cli": "66.13.0",
