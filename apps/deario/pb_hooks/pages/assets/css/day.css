@@ -242,6 +242,29 @@
   box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 10%);
 }
 
+@supports not selector(:popover-open) {
+  .diary-day #ai-feedback:not([data-open]) {
+    display: none;
+  }
+}
+
+.diary-day #ai-feedback:popover-open {
+  position: fixed;
+  inset: auto var(--menu-right) var(--menu-bottom) auto;
+  margin-bottom: 0.5rem;
+  max-height: calc(100dvh - var(--menu-bottom) - 1.5rem);
+  overflow: auto;
+}
+
+@supports (position-area: top span-left) {
+  .diary-day #ai-feedback:popover-open {
+    position-area: top span-left;
+    inset: auto;
+    place-self: end;
+    max-height: calc(100% - 1.5rem);
+  }
+}
+
 .diary-day #ai-feedback li:last-child {
   border-top: 1px solid var(--line);
 }

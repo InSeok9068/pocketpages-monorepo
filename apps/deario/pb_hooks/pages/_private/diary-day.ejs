@@ -210,19 +210,12 @@
         class="htmx-indicator"
         src="<%= asset('/assets/spinner.svg') %>"
         alt="로딩" />
-      <div
-        class="day-ai"
-        x-data="{ expanded: false }"
-        @click.outside="expanded = false"
-        @keydown.escape="expanded = false; $refs.trigger.focus()">
+      <div class="day-ai">
         <button
           type="button"
           id="ai-feedback-action"
           class="<%= currentDay.hasAi ? 'diary-data-dot' : '' %>"
-          x-ref="trigger"
-          aria-controls="ai-feedback"
-          :aria-expanded="expanded"
-          @click="expanded = !expanded">
+          popovertarget="ai-feedback">
           <svg
             class="icon"
             viewBox="0 0 24 24"
@@ -233,9 +226,8 @@
         </button>
         <menu
           id="ai-feedback"
-          style="display: none"
-          x-show="expanded"
-          @click="expanded = false">
+          popover="auto"
+          aria-label="일기요정">
           <% feedbackTypes.forEach(function (feedbackType) { %>
           <li
             hx-post="/xapi/diary/ai-generate"
@@ -248,7 +240,7 @@
             hx-disabled-elt="#ai-feedback-action"
             data-deario-after="ai-feedback:show"
             data-deario-ai-wait="<%= feedbackType.value === '4' ? '그림일기를 그리고 있습니다. 최대 2분 정도 걸립니다.' : '일기요정이 글을 쓰고 있습니다.' %>">
-            <button type="button">
+            <button type="button" popovertarget="ai-feedback" popovertargetaction="hide">
               <span><%= feedbackType.label %></span>
             </button>
           </li>
@@ -259,7 +251,7 @@
             hx-swap="outerHTML"
             hx-sync="#ai-feedback:drop"
             data-deario-after="ai-feedback:show">
-            <button type="button">
+            <button type="button" popovertarget="ai-feedback" popovertargetaction="hide">
               <span>다시보기</span>
             </button>
           </li>
@@ -270,6 +262,7 @@
 
   <dialog
     id="ai-feedback-dialog"
+    closedby="any"
     aria-labelledby="ai-feedback-title">
     <h5 id="ai-feedback-title">일기 요정</h5>
     <form
@@ -318,6 +311,7 @@
 
   <dialog
     id="diary-image-dialog"
+    closedby="any"
     data-deario-load-on-open
     aria-labelledby="diary-image-title">
     <h5 id="diary-image-title">이미지</h5>

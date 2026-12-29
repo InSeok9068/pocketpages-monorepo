@@ -186,11 +186,19 @@ document.addEventListener('click', (event) => {
   if (!(dialog instanceof HTMLDialogElement)) return
   event.preventDefault()
   if (dialog.open) dialog.close()
-  else {
-    dialog.setAttribute('closedby', 'any')
-    dialog.showModal()
-  }
+  else dialog.showModal()
 })
+
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  document.addEventListener('click', (event) => {
+    const dialog = event.target
+    if (!dialog.matches?.('dialog[open][closedby="any"]') || !event.detail) return
+    const { left, right, top, bottom } = dialog.getBoundingClientRect()
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+      dialog.close()
+    }
+  })
+}
 
 function showModal(selector) {
   document.querySelector(selector)?.showModal()

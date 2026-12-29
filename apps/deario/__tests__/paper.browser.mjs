@@ -35,6 +35,7 @@ try {
   }
   async function visit(path) {
     await page.goto(service.baseUrl + path)
+    assert.equal(await page.locator('dialog:not([closedby="any"])').count(), 0, path)
     const fits = await page.locator('html').evaluate((root) => root.scrollWidth <= root.clientWidth)
     assert.equal(fits, true, path)
     await checkIcons()
@@ -157,9 +158,25 @@ try {
   const saved = await user.post('/api/diary/ai-save', { 'date': '20260105', 'ai-feedback': '**오늘의 기록**' })
   assert.equal(saved.status, 200)
   await page.route('**/vendor/marked-*.js', (route) => route.abort(), { times: 1 })
+  const aiButton = page.locator('#ai-feedback-action')
+  await aiButton.tap()
+  const menu = page.locator('#ai-feedback:popover-open')
+  await menu.waitFor()
+  const box = await menu.boundingBox()
+  const trigger = await aiButton.boundingBox()
+  assert.ok(box.y >= 0 && box.y + box.height <= trigger.y)
+  assert.ok(Math.abs(box.x + box.width - trigger.x - trigger.width) < 1)
+  await input.focus()
+  await page.keyboard.press('Escape')
+  await page.locator('#ai-feedback').waitFor({ state: 'hidden' })
+  await aiButton.tap()
+  await page.locator('#ai-feedback').waitFor()
+  await page.touchscreen.tap(5, 5)
+  await page.locator('#ai-feedback').waitFor({ state: 'hidden' })
   for (const attempt of [1, 2]) {
     await page.locator('#ai-feedback-action').tap()
     await page.getByRole('button', { name: '다시보기' }).tap()
+    assert.equal(await menu.count(), 0)
     const dialog = page.locator('#ai-feedback-dialog[open]')
     if (attempt === 1) {
       await dialog.locator('#ai-feedback-markdown[style]').waitFor()
@@ -167,7 +184,11 @@ try {
     } else {
       await dialog.locator('#ai-feedback-markdown strong').waitFor()
     }
-    await page.keyboard.press('Escape')
+    await dialog.locator('#ai-feedback-title').tap()
+    assert.ok(await dialog.isVisible())
+    if (attempt === 1) await page.keyboard.press('Escape')
+    else await page.touchscreen.tap(5, 5)
+    await dialog.waitFor({ state: 'hidden', timeout: 1500 })
   }
   await page.locator('#prev-day').tap()
   await page.locator('[data-deario-date="20260104"] [data-deario-diary-input]:read-write').waitFor()

@@ -163,6 +163,35 @@
     return event.detail.elt || event.detail.requestConfig?.elt || event.target
   }
 
+  // 날짜 이동으로 메뉴가 교체되므로 미지원 브라우저에서만 문서에 위임한다.
+  if (!('showPopover' in HTMLElement.prototype)) {
+    function setMenuOpen(open) {
+      document.getElementById('ai-feedback')?.toggleAttribute('data-open', open)
+      document.getElementById('ai-feedback-action')?.setAttribute('aria-expanded', String(open))
+    }
+    document.addEventListener('click', (event) => {
+      const trigger = event.target.closest('#ai-feedback-action')
+      if (trigger) setMenuOpen(trigger.getAttribute('aria-expanded') !== 'true')
+      else if (document.querySelector('#ai-feedback[data-open]')) setMenuOpen(false)
+    })
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !document.querySelector('#ai-feedback[data-open]')) return
+      setMenuOpen(false)
+      document.getElementById('ai-feedback-action').focus()
+    })
+  } else if (!CSS.supports('position-area: top span-left')) {
+    function positionMenu() {
+      const menu = document.querySelector('#ai-feedback:popover-open')
+      if (!menu) return
+      const rect = document.getElementById('ai-feedback-action').getBoundingClientRect()
+      menu.style.setProperty('--menu-right', document.documentElement.clientWidth - rect.right + 'px')
+      menu.style.setProperty('--menu-bottom', window.innerHeight - rect.top + 'px')
+    }
+    document.addEventListener('toggle', positionMenu, true)
+    window.addEventListener('resize', positionMenu)
+    window.addEventListener('scroll', positionMenu)
+  }
+
   async function showAiFeedback() {
     const mdEl = document.getElementById('ai-feedback-markdown')
     showModal(AI_FEEDBACK_DIALOG)
