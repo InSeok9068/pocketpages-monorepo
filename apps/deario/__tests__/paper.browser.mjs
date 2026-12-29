@@ -179,7 +179,18 @@ try {
   await page.locator('#pin-dialog[open]').waitFor()
   await page.keyboard.press('Escape')
   await page.locator('input[type=checkbox][x-bind\\:checked]').check()
+  for (const date of ['20250801', '20250901', '20251001', '20251101', '20251201', '20260104', '20260105']) {
+    const response = await user.post('/api/diary/mood', { date, mood: '1' })
+    assert.equal(response.status, 200)
+  }
   await visit('/statistic')
+  const map = page.locator('.mood-map')
+  assert.equal(await map.locator('tbody td').count(), 30)
+  assert.ok(await map.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  const colors = await map
+    .locator('tbody tr:first-child td')
+    .evaluateAll((cells) => cells.map((cell) => globalThis.getComputedStyle(cell).backgroundColor))
+  assert.notEqual(colors[0], colors[5])
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
   await page.setViewportSize({ width: 1280, height: 820 })
   await visit('/')

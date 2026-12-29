@@ -240,6 +240,76 @@
   margin-top: 1.4rem;
 }
 
+.mood-map {
+  container-type: inline-size;
+  overflow-x: auto;
+  margin-top: 1rem;
+}
+
+.mood-map table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: clamp(3px, 1cqi, 8px);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.mood-map th {
+  padding: 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.mood-map small {
+  display: block;
+}
+
+.mood-map th:first-child {
+  position: sticky;
+  left: 0;
+  width: 2rem;
+  background: var(--paper);
+}
+
+.mood-map .icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  vertical-align: middle;
+}
+
+.mood-map td {
+  min-width: 2em;
+  height: 2.5rem;
+  padding: 0;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  background: var(--surface);
+  background: color-mix(in srgb, var(--mood) var(--intensity, 0%), var(--surface));
+}
+
+.mood-map td[aria-label] {
+  color: var(--muted);
+}
+
+@container (width < 28rem) {
+  .mood-map span {
+    display: none;
+  }
+}
+
+@container (width >= 28rem) {
+  .mood-map th:first-child {
+    width: 7rem;
+    text-align: left;
+  }
+
+  .mood-map span {
+    margin-left: 0.3rem;
+  }
+}
+
 .paper-screen summary {
   cursor: pointer;
   color: var(--primary);

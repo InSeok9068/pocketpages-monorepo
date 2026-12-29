@@ -7,6 +7,21 @@
   const statistics = loadStatistics($app, userId)
   const total = statistics.diaryCount.reduce((sum, count) => sum + count, 0)
 
+  const moods = [
+    { label: '매우 좋음', icon: 'sentiment_very_satisfied', color: '#d6aa58', counts: statistics.mood1 },
+    { label: '좋음', icon: 'sentiment_satisfied', color: '#839b77', counts: statistics.mood2 },
+    { label: '보통', icon: 'sentiment_neutral', color: '#7895a8', counts: statistics.mood3 },
+    { label: '나쁨', icon: 'sentiment_frustrated', color: '#cf8060', counts: statistics.mood4 },
+    { label: '매우 나쁨', icon: 'sentiment_extremely_dissatisfied', color: '#9c7894', counts: statistics.mood5 },
+  ]
+  const peak = moods.reduce((max, mood) => Math.max(max, ...mood.counts), 0)
+  const moodRows = moods.map((mood) => ({
+    label: mood.label,
+    icon: mood.icon,
+    color: mood.color,
+    cells: mood.counts.map((count) => ({ count, intensity: count ? Math.round(16 + (34 * count) / peak) : 0 })),
+  }))
+
   dbg('deario/statistic:loaded', { userId, monthCount: statistics.months.length })
 </script>
 
@@ -59,12 +74,56 @@
       </svg>
       월별 기분 분포
     </h2>
-    <div class="paper-chart">
-      <canvas
-        id="moodStackChart"
-        role="img"
-        aria-label="최근 월별 기분 분포"></canvas>
+    <% if (peak) { %>
+    <p class="paper-note">숫자는 기록한 날 수예요. 같은 기분을 자주 기록할수록 색이 진해져요.</p>
+    <div
+      class="mood-map"
+      tabindex="0"
+      role="region"
+      aria-label="월별 기분 분포">
+      <table aria-label="기분별 기록 일수">
+        <thead>
+          <tr>
+            <th scope="col">기분</th>
+            <% statistics.months.forEach((month) => { %>
+            <th
+              scope="col"
+              aria-label="<%= month.slice(0, 4) %>년 <%= Number(month.slice(4)) %>월">
+              <small><%= month.slice(2, 4) %>년</small>
+              <%= Number(month.slice(4)) %>월
+            </th>
+            <% }) %>
+          </tr>
+        </thead>
+        <tbody>
+          <% moodRows.forEach((mood) => { %>
+          <tr style="--mood: <%= mood.color %>">
+            <th
+              scope="row"
+              aria-label="<%= mood.label %>">
+              <svg
+                class="icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true">
+                <use href="#icon-<%= mood.icon %>" />
+              </svg>
+              <span><%= mood.label %></span>
+            </th>
+            <% mood.cells.forEach((cell) => { %>
+            <% if (cell.count) { %>
+            <td style="--intensity: <%= cell.intensity %>%"><%= cell.count %></td>
+            <% } else { %>
+            <td aria-label="0일">·</td>
+            <% } %>
+            <% }) %>
+          </tr>
+          <% }) %>
+        </tbody>
+      </table>
     </div>
+    <% } else { %>
+    <p class="paper-note">일기를 쓸 때 기분을 선택하면 여기에 월별 분포가 표시돼요.</p>
+    <% } %>
   </section>
   <details class="paper-sheet">
     <summary>월별 기록을 표로 보기</summary>
