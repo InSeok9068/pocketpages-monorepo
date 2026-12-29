@@ -240,7 +240,10 @@
             hx-disabled-elt="#ai-feedback-action"
             data-deario-after="ai-feedback:show"
             data-deario-ai-wait="<%= feedbackType.value === '4' ? '그림일기를 그리고 있습니다. 최대 2분 정도 걸립니다.' : '일기요정이 글을 쓰고 있습니다.' %>">
-            <button type="button" popovertarget="ai-feedback" popovertargetaction="hide">
+            <button
+              type="button"
+              popovertarget="ai-feedback"
+              popovertargetaction="hide">
               <span><%= feedbackType.label %></span>
             </button>
           </li>
@@ -251,7 +254,10 @@
             hx-swap="outerHTML"
             hx-sync="#ai-feedback:drop"
             data-deario-after="ai-feedback:show">
-            <button type="button" popovertarget="ai-feedback" popovertargetaction="hide">
+            <button
+              type="button"
+              popovertarget="ai-feedback"
+              popovertargetaction="hide">
               <span>다시보기</span>
             </button>
           </li>
