@@ -6,7 +6,7 @@
   "theme_color": "#FFFFFF",
   "background_color": "#FFFFFF",
   "id": "/",
-  "start_url": "/",
+  "start_url": "/app-lock?launch=1",
   "scope": "/",
   "display": "standalone",
   "icons": [

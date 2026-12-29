@@ -1,7 +1,17 @@
 <script server>
-  const { isLocked } = resolve('app-lock-service')
+  const { isLocked, lock } = resolve('app-lock-service')
+  const launching = String(request.url.query.launch) === '1'
+  let needsPin
+  if (launching) {
+    // Chrome은 PWA 창을 종료해도 잠금 해제 쿠키를 유지할 수 있다.
+    const { loadSettings } = resolve('settings-data')
+    needsPin = !!loadSettings($app, String(request.auth.get('id'))).get('app_lock_enabled')
+    lock(response)
+  } else {
+    needsPin = isLocked($app, request)
+  }
 
-  if (!isLocked($app, request)) {
+  if (!needsPin) {
     dbg('deario/app-lock:redirect', { status: 303, redirectTo: '/' })
     redirect('/', { status: 303 })
     return
@@ -189,6 +199,7 @@
       // 잠금 확인 후에만 이전 페이지의 재시도 표시를 지운다.
       sessionStorage.removeItem('deario_app_hidden_at')
       sessionStorage.removeItem('deario_app_lock_requested')
+      sessionStorage.setItem('deario_app_started', '1')
       try {
         const mode = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'
         const root = document.documentElement

@@ -15,6 +15,22 @@ const flash = (response) => new URL(response.headers.get('location'), service.ba
 const setPin = (user, pin, current_pin = '') => user.post('/xapi/app-lock/pin', { pin, pin_confirm: pin, current_pin })
 const unlock = (user, pin) => user.post('/xapi/app-lock/unlock', { pin })
 
+test('PWA 시작 주소는 PIN이 없으면 일기로, 해제 쿠키가 남아도 PIN이 있으면 잠금 화면으로 간다', async () => {
+  const user = await service.signUp('launch@example.com')
+  const $ = load(await (await user.get('/')).text())
+  const manifest = await (await user.get($('link[rel=manifest]').attr('href'))).json()
+  assert.equal((await user.get(manifest.start_url)).headers.get('location'), '/')
+  await setPin(user, '0012')
+  const home = load(await (await user.get('/')).text())
+  assert.equal(home('script[data-unlocked]').attr('data-unlocked'), '1')
+  const launch = load(await (await user.get(manifest.start_url)).text())
+  assert.equal(launch('#app-lock-form').length, 1)
+  assert.equal(launch('#diary-main').length, 0)
+  assert.equal((await user.get('/api/diary/month?month=202601')).status, 423)
+  await unlock(user, '0012')
+  assert.equal((await user.get('/')).status, 200)
+})
+
 test('PIN을 켜면 잠근 뒤 모든 일기 주소를 막고, 맞는 PIN으로만 푼다', async () => {
   const user = await service.signUp('lock@example.com')
   assert.deepEqual(await (await user.post('/api/app-lock/lock', {})).json(), { ok: true, locked: false })

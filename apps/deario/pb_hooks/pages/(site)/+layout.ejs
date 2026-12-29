@@ -26,7 +26,9 @@
       href="<%= asset('/assets/manifest.webmanifest') %>" />
     <%# 잠금 확인과 테마 적용은 본문이 보이기 전에 실행한다. %>
     <% if (canUseDeario) { %>
-    <script src="<%= asset('/assets/js/app-lock.js') %>"></script>
+    <script
+      src="<%= asset('/assets/js/app-lock.js') %>"
+      data-unlocked="<%= request.cookies('deario_unlock') ? '1' : '0' %>"></script>
     <% } %>
     <script src="<%= asset('/assets/js/app.js') %>"></script>
 

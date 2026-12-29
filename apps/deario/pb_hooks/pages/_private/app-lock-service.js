@@ -37,7 +37,7 @@ function isLocked(app, request) {
 }
 
 /**
- * 이 브라우저의 잠금을 풉니다. 브라우저를 닫으면 다시 잠깁니다.
+ * 이 브라우저의 잠금을 풉니다. 세션 쿠키는 PWA 종료 후에도 남을 수 있습니다.
  * @param {any} app PocketBase 앱
  * @param {any} user 로그인한 사용자 Record
  * @param {{ cookie: (name: string, value: string, options: any) => any }} response 응답 객체

@@ -10,6 +10,13 @@
     return
   }
 
+  // 이전 설치본의 시작 주소(/)나 새 창에서는 다른 창의 잠금 해제를 이어받지 않는다.
+  const started = sessionStorage.getItem('deario_app_started') === '1'
+  if (!started && document.currentScript.dataset.unlocked === '1') {
+    sessionStorage.setItem(LOCK_REQUESTED_KEY, '1')
+  }
+  sessionStorage.setItem('deario_app_started', '1')
+
   let hiddenAt = Number(sessionStorage.getItem(HIDDEN_AT_KEY))
   let lockInFlight = false
   let retryTimer
