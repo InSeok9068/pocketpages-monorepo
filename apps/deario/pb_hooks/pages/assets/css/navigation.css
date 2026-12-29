@@ -208,6 +208,7 @@ dialog.diary-panel,
 #calendar-picker {
   margin-top: 1rem;
   isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #calendar-picker :is(.flatpickr-calendar, .flatpickr-rContainer, .flatpickr-days, .dayContainer) {
@@ -232,6 +233,11 @@ dialog.diary-panel,
   color: var(--on-surface);
   fill: currentColor;
   background: transparent;
+}
+
+#calendar-picker :is(.flatpickr-prev-month, .flatpickr-next-month):active {
+  background: var(--primary-container);
+  border-radius: 50%;
 }
 
 #calendar-picker .flatpickr-weekday {
