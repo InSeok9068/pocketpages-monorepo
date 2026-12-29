@@ -4,7 +4,7 @@ import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import vm from 'node:vm'
 
-function setup(post) {
+function setup(post, useClock = false) {
   const events = {}
   const listen = (name, fn) => {
     events[name] = fn
@@ -31,7 +31,8 @@ function setup(post) {
     document,
     location: { assign: (url) => destinations.push(url) },
     showInfo() {},
-    setTimeout: (fn) => setTimeout(fn, 0),
+    performance: useClock ? { now: Date.now } : globalThis.performance,
+    setTimeout: useClock ? setTimeout : (fn) => setTimeout(fn, 0),
     FormData: class {
       constructor(form) {
         this.content = form.content
@@ -45,6 +46,42 @@ function setup(post) {
   const target = { form, matches: () => true }
   return { document, events, store, posts, form, target, editor: window.dearioEditor, main, destinations }
 }
+
+test('연속 입력은 5초에 저장하고 다음 입력은 멈춘 뒤 500ms에 저장한다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const { events, target, form, posts, editor } = setup(undefined, true)
+  events.input({ target })
+  for (let i = 1; i <= 12; i++) {
+    t.mock.timers.tick(400)
+    form.content = `입력 ${i}`
+    events.input({ target })
+  }
+  t.mock.timers.tick(199)
+  assert.deepEqual(posts, [])
+  t.mock.timers.tick(1)
+  assert.deepEqual(posts, ['입력 12'])
+  await editor.flush()
+  form.content = '마지막 입력'
+  events.input({ target })
+  t.mock.timers.tick(499)
+  assert.equal(posts.length, 1)
+  t.mock.timers.tick(1)
+  assert.deepEqual(posts, ['입력 12', '마지막 입력'])
+})
+
+test('5초가 지나도 조합 중에는 기다리고 조합 종료 직후 저장한다', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const { events, target, form, posts } = setup(undefined, true)
+  events.compositionstart({ target })
+  form.content = 'ㅎ'
+  events.input({ target })
+  t.mock.timers.tick(5100)
+  assert.deepEqual(posts, [])
+  form.content = '한'
+  events.compositionend({ target })
+  t.mock.timers.tick(1)
+  assert.deepEqual(posts, ['한'])
+})
 
 test('저장 버전이 빠진 응답은 저장 완료로 처리하지 않는다', async () => {
   const { events, store, form, target, editor } = setup(() => ({ ok: true }))

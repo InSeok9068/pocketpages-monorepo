@@ -22,6 +22,7 @@
   let composing
   let saving
   let timer
+  let saveDeadline
 
   function hasChanges() {
     return pending.size > 0 || Boolean(saving || composing)
@@ -55,6 +56,10 @@
         return false
       }
       pending.delete(form)
+      if (form.id === 'diary') {
+        clearTimeout(timer)
+        saveDeadline = undefined
+      }
       state.status = 'saving'
       if (!(await save(form))) {
         pending.add(form)
@@ -87,7 +92,10 @@
     Alpine.store('save').status = 'dirty'
     clearTimeout(timer)
     if (document.hidden) return flush()
-    if (target !== composing) timer = setTimeout(flush, 500)
+    // 조합 중에도 첫 입력 기준 5초를 유지하고, 조합이 끝나야 저장한다.
+    const now = performance.now()
+    saveDeadline ??= now + 5000
+    if (target !== composing) timer = setTimeout(flush, Math.max(0, Math.min(500, saveDeadline - now)))
   }
 
   document.addEventListener('input', queueInput)
