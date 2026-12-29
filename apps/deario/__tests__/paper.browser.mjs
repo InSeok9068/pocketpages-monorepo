@@ -82,6 +82,10 @@ try {
     [360, 740],
   ]) {
     await page.setViewportSize({ width, height })
+    // 화면 크기가 바뀐 뒤 VisualViewport의 resize 처리가 끝나야 위치를 비교할 수 있다.
+    await page.evaluate(
+      () => new Promise((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve)))
+    )
     const before = await checkDiaryLayout(width, height)
     await page.reload()
     assert.deepEqual(await checkDiaryLayout(width, height), before, '새로고침 후 입력창 위치와 높이 유지')

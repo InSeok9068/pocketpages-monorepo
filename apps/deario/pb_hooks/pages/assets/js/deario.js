@@ -1,4 +1,4 @@
-/* global closeModal, htmx, marked, showError, showInfo, showModal */
+/* global htmx, marked, showError, showInfo */
 ;(function () {
   let displayedDiaryDate
   let swipeStart
@@ -194,7 +194,7 @@
 
   async function showAiFeedback() {
     const mdEl = document.getElementById('ai-feedback-markdown')
-    showModal(AI_FEEDBACK_DIALOG)
+    document.querySelector(AI_FEEDBACK_DIALOG)?.showModal()
     if (!mdEl?.textContent) return
     try {
       await window.dearioLoadAsset(entry.dataset.marked)
@@ -278,7 +278,7 @@
       if (!form.isConnected) return
       setAiFeedbackDataState(hasData)
       if (!hasData) document.getElementById('ai-feedback-content').replaceChildren()
-      closeModal(AI_FEEDBACK_DIALOG)
+      document.querySelector(AI_FEEDBACK_DIALOG)?.close()
       showInfo(message)
     } catch (err) {
       showError(err.userMessage || '요청을 처리하지 못했습니다.')

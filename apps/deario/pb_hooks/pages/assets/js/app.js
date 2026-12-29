@@ -1,5 +1,5 @@
 /* global Alpine */
-/* exported closeModal, showError, showInfo, showModal */
+/* exported showError, showInfo */
 const appFontFamilies = {
   pretendard: '"Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif',
   noto_sans_kr: '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif',
@@ -198,12 +198,4 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
       dialog.close()
     }
   })
-}
-
-function showModal(selector) {
-  document.querySelector(selector)?.showModal()
-}
-
-function closeModal(selector) {
-  document.querySelector(selector)?.close()
 }
