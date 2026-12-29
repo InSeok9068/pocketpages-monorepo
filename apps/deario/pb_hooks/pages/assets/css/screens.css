@@ -179,8 +179,7 @@
   min-height: 3rem;
 }
 
-.paper-fields .pin-mask-input {
-  -webkit-text-security: disc;
+.paper-fields .pin-input {
   letter-spacing: 0.16em;
 }
 

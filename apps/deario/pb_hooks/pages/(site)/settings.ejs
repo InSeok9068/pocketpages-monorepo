@@ -13,7 +13,7 @@
 </script>
 
 <!-- slot:head -->
-<script src="<%= asset('/assets/js/deario.js') %>"></script>
+<script defer src="<%= asset('/assets/js/deario.js') %>"></script>
 
 <!-- slot:body -->
 <main class="paper-screen">
@@ -159,10 +159,10 @@
       <h2 id="pin-title"><%= isAppLockEnabled ? 'PIN 변경' : '잠금 켜기' %></h2>
       <p class="paper-note">PIN은 숫자 4~20자리로 입력해 주세요.</p>
       <% if (isAppLockEnabled) { %>
-      <%- include('pin-field.ejs', { id: 'pin-current', name: 'current_pin', label: '현재 PIN', formId: 'app-lock-pin-form' }) %>
+      <%- include('pin-field.ejs', { id: 'pin-current', name: 'current_pin', autocomplete: 'current-password', label: '현재 PIN', formId: 'app-lock-pin-form' }) %>
       <% } %>
-      <%- include('pin-field.ejs', { id: 'pin-new', name: 'pin', label: '새 PIN', formId: 'app-lock-pin-form' }) %>
-      <%- include('pin-field.ejs', { id: 'pin-confirm', name: 'pin_confirm', label: 'PIN 확인', formId: 'app-lock-pin-form' }) %>
+      <%- include('pin-field.ejs', { id: 'pin-new', name: 'pin', autocomplete: 'new-password', label: '새 PIN', formId: 'app-lock-pin-form' }) %>
+      <%- include('pin-field.ejs', { id: 'pin-confirm', name: 'pin_confirm', autocomplete: 'new-password', label: 'PIN 확인', formId: 'app-lock-pin-form' }) %>
       <div class="paper-actions">
         <button
           type="button"
@@ -184,7 +184,7 @@
       method="post"
       action="/xapi/app-lock/disable">
       <h2 id="disable-title">잠금 끄기</h2>
-      <%- include('pin-field.ejs', { id: 'pin-disable', name: 'current_pin', label: '현재 PIN', formId: 'app-lock-disable-form' }) %>
+      <%- include('pin-field.ejs', { id: 'pin-disable', name: 'current_pin', autocomplete: 'current-password', label: '현재 PIN', formId: 'app-lock-disable-form' }) %>
       <div class="paper-actions">
         <button
           type="button"

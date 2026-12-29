@@ -66,20 +66,6 @@ function applyMode(mode) {
   document.documentElement.dataset.theme = mode
 }
 
-function applyFlatpickrTheme(mode) {
-  if (!document.getElementById('calendar-picker')) return
-  const link = document.getElementById('flatpickr-dark')
-  if (mode !== 'dark') {
-    link?.remove()
-  } else if (!link) {
-    const stylesheet = document.createElement('link')
-    stylesheet.id = 'flatpickr-dark'
-    stylesheet.rel = 'stylesheet'
-    stylesheet.href = '/assets/vendor/flatpickr-4.6.13-dark.css'
-    document.head.append(stylesheet)
-  }
-}
-
 applyFont(appearance.font)
 applyMode(appearance.mode)
 applyColor(appearance.color)
@@ -133,13 +119,11 @@ document.addEventListener('alpine:init', () => {
   Alpine.store('theme', {
     value: appearance.mode,
     color: appearance.color,
-    init() {
-      applyFlatpickrTheme(this.value)
-    },
+
     set(mode) {
       this.value = mode
       applyMode(mode)
-      applyFlatpickrTheme(mode)
+
       saveAppearance('theme', mode)
     },
     setColor(color) {

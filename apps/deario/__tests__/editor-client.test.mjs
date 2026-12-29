@@ -46,6 +46,15 @@ function setup(post) {
   return { document, events, store, posts, form, target, editor: window.dearioEditor, main, destinations }
 }
 
+test('저장 버전이 빠진 응답은 저장 완료로 처리하지 않는다', async () => {
+  const { events, store, form, target, editor } = setup(() => ({ ok: true }))
+  events.input({ target })
+  assert.equal(await editor.flush(), false)
+  assert.equal(editor.hasChanges(), true)
+  assert.equal(store.status, 'error')
+  assert.equal(form.elements.version.value, 'old')
+})
+
 test('연결이 끊겨 저장하지 못한 글은 다시 연결되면 저장한다', async () => {
   let online = false
   const { events, store, posts, form, target } = setup(() => {

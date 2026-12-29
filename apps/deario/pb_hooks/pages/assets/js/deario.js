@@ -3,6 +3,34 @@
   let displayedDiaryDate
   let swipeStart
 
+  const entry = document.currentScript
+  const assets = new Map()
+
+  // 같은 기능을 연속으로 열면 요청을 공유하고, 실패한 파일만 다음에 재시도한다.
+  window.dearioLoadAsset = function (url) {
+    if (assets.has(url)) return assets.get(url)
+    const loading = new Promise((resolve, reject) => {
+      const css = url.endsWith('.css')
+      const node = document.createElement(css ? 'link' : 'script')
+      if (css) {
+        node.rel = 'stylesheet'
+        node.href = url
+      } else {
+        node.src = url
+      }
+      node.onload = () => resolve()
+      node.onerror = () => {
+        assets.delete(url)
+        node.remove()
+        reject(new Error('기능을 불러오지 못했습니다.'))
+      }
+      // 달력 기본 스타일보다 Deario의 화면별 스타일이 뒤에 오도록 한다.
+      entry.before(node)
+    })
+    assets.set(url, loading)
+    return loading
+  }
+
   const DATA_DOT_CLASS = 'diary-data-dot'
   const AI_FEEDBACK_DIALOG = '#ai-feedback-dialog'
 
@@ -135,12 +163,17 @@
     return event.detail.elt || event.detail.requestConfig?.elt || event.target
   }
 
-  function showAiFeedback() {
+  async function showAiFeedback() {
     const mdEl = document.getElementById('ai-feedback-markdown')
-    if (mdEl?.textContent && window.marked) {
-      mdEl.replaceChildren(renderFeedback(marked.lexer(mdEl.textContent)))
-    }
     showModal(AI_FEEDBACK_DIALOG)
+    if (!mdEl?.textContent) return
+    try {
+      await window.dearioLoadAsset(entry.dataset.marked)
+      if (mdEl.isConnected) mdEl.replaceChildren(renderFeedback(marked.lexer(mdEl.textContent)))
+    } catch {
+      // 서식 처리가 실패해도 서버가 이스케이프한 원문은 읽을 수 있다.
+      if (mdEl.isConnected) mdEl.style.whiteSpace = 'pre-wrap'
+    }
   }
 
   // AI 응답은 서식만 허용하고 HTML, 외부 링크와 이미지는 실행 가능한 DOM으로 만들지 않는다.

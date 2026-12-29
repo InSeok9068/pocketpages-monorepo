@@ -248,9 +248,7 @@ button:disabled {
   color: var(--muted);
   font-size: 0.9rem;
 }
-.pin-mask-input {
-  -webkit-text-security: disc;
-}
+
 html:has(dialog[open]) {
   overflow: hidden;
 }

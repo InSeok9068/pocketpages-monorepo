@@ -9,6 +9,11 @@ try {
   const page = await browser.newPage({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })
   page.setDefaultTimeout(5000)
   const errors = []
+  const optionalAssets = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (/\/vendor\/(flatpickr|marked)-/.test(path)) optionalAssets.push(path)
+  })
   page.on('pageerror', (err) => errors.push(err.message))
   await page.route('**/*', (route) =>
     route
@@ -40,6 +45,16 @@ try {
   await page.context().addCookies([...user.cookies].map(([name, value]) => ({ name, value, url: service.baseUrl })))
   await visit('/?date=20260105')
   const input = page.locator('[data-deario-diary-input]')
+  const outline = () => input.evaluate((field) => globalThis.getComputedStyle(field).outlineStyle)
+  await input.tap()
+  assert.equal(await outline(), 'none')
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await outline(), 'none')
+  await page.keyboard.press('Tab')
+  assert.equal(await outline(), 'solid')
+  await input.click()
+  await page.keyboard.type('test')
+  assert.equal(await outline(), 'none')
   const shortEntry = '짧은 일기입니다.\n두 번째 줄입니다.'
   await input.fill(shortEntry)
   await page.locator('[data-deario-save]').click()
@@ -104,6 +119,11 @@ try {
   assert.equal(await input.inputValue(), '오늘의 일기')
   await checkIcons()
   await page.locator('[data-deario-save] use[href="#icon-check"]').waitFor({ state: 'attached' })
+  assert.deepEqual(optionalAssets, [], '달력과 마크다운은 처음 사용할 때까지 요청하지 않는다')
+  await page.route('**/vendor/flatpickr-*-ko.*.js', (route) => route.abort(), { times: 1 })
+  await page.locator('[data-deario-date-chip]').tap()
+  await page.locator('#calendar-picker').getByText('달력을 불러오지 못했습니다.', { exact: false }).waitFor()
+  await page.keyboard.press('Escape')
   for (const id of [
     'calendar-dialog',
     'diary-list-dialog',
@@ -128,6 +148,32 @@ try {
     await dialog.locator('[data-ui]').first().tap()
     await dialog.waitFor({ state: 'hidden' })
   }
+  assert.equal(
+    optionalAssets.filter((path) => path.includes('flatpickr-4.6.13.min.') && path.endsWith('.js')).length,
+    1
+  )
+  assert.equal(optionalAssets.filter((path) => path.includes('flatpickr-4.6.13-ko.')).length, 2)
+  assert.equal(optionalAssets.filter((path) => path.includes('marked-')).length, 0)
+  const saved = await user.post('/api/diary/ai-save', { 'date': '20260105', 'ai-feedback': '**오늘의 기록**' })
+  assert.equal(saved.status, 200)
+  await page.route('**/vendor/marked-*.js', (route) => route.abort(), { times: 1 })
+  for (const attempt of [1, 2]) {
+    await page.locator('#ai-feedback-action').tap()
+    await page.getByRole('button', { name: '다시보기' }).tap()
+    const dialog = page.locator('#ai-feedback-dialog[open]')
+    if (attempt === 1) {
+      await dialog.locator('#ai-feedback-markdown[style]').waitFor()
+      assert.equal(await dialog.locator('#ai-feedback-markdown').textContent(), '**오늘의 기록**')
+    } else {
+      await dialog.locator('#ai-feedback-markdown strong').waitFor()
+    }
+    await page.keyboard.press('Escape')
+  }
+  await page.locator('#prev-day').tap()
+  await page.locator('[data-deario-date="20260104"] [data-deario-diary-input]:read-write').waitFor()
+  await input.fill('전날 일기')
+  await page.locator('[data-deario-save]').click()
+  await page.locator('[data-deario-save][aria-label="저장됨"]').waitFor()
   await visit('/settings')
   await page.locator('[data-ui="#pin-dialog"]:visible').click()
   await page.locator('#pin-dialog[open]').waitFor()
@@ -137,6 +183,9 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
   await page.setViewportSize({ width: 1280, height: 820 })
   await visit('/')
+  await page.locator('[data-deario-date-chip]').click()
+  await page.locator('.flatpickr-day.selected').first().waitFor()
+  assert.ok(optionalAssets.some((path) => path.includes('flatpickr-4.6.13-dark.')))
   assert.deepEqual(errors, [])
   console.log('Deario browser smoke passed')
 } finally {

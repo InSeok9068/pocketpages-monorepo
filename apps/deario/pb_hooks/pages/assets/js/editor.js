@@ -32,10 +32,14 @@
       const result = await window.dearioPost(form.action, new FormData(form), {
         signal: AbortSignal.timeout(15000),
       })
-      if (form.id === 'diary') form.elements.version.value = result.version
+      if (form.id === 'diary') {
+        if (!result?.version) throw new Error('저장 버전 누락')
+        form.elements.version.value = result.version
+      }
       return true
     } catch (err) {
-      showError(err.userMessage || '저장하지 못했습니다. 저장 아이콘을 눌러 다시 시도해 주세요.')
+      const message = err.userMessage || '저장하지 못했습니다. 저장 아이콘을 눌러 다시 시도해 주세요.'
+      showError(message + ' 저장 전 페이지를 닫으면 변경 내용이 사라질 수 있습니다.')
       return false
     }
   }

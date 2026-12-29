@@ -111,6 +111,13 @@
         <textarea
           name="content"
           data-deario-diary-input
+          readonly
+          x-data="{ pointerFocus: false }"
+          x-on:pointerdown="pointerFocus = true"
+          x-on:blur="pointerFocus = false"
+          x-on:keydown.tab.window="pointerFocus = false"
+          x-bind:class="{ 'pointer-focus': pointerFocus }"
+          x-bind:readonly="!$store.save || !window.dearioPost"
           aria-label="일기 내용"
           placeholder="오늘은 어떤 하루였나요?"
           rows="12"

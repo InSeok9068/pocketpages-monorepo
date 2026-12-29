@@ -1,11 +1,31 @@
 /* global flatpickr */
 ;(function () {
+  const sources = document.currentScript.dataset
   let calendar
-  document.addEventListener('deario:dialog-open', (event) => {
-    if (event.target.id !== 'calendar-picker') return
-    if (!calendar) return initCalendar()
-    calendar.setDate(selectedDate())
-    loadDiaryDates(calendar)
+  document.addEventListener('deario:dialog-open', async (event) => {
+    const picker = event.target
+    if (picker.id !== 'calendar-picker' || picker.getAttribute('aria-busy') === 'true') return
+    if (calendar) {
+      calendar.setDate(selectedDate())
+      loadDiaryDates(calendar)
+      return
+    }
+
+    picker.setAttribute('aria-busy', 'true')
+    picker.textContent = '달력을 불러오는 중입니다.'
+    const css = document.documentElement.dataset.theme === 'dark' ? sources.dark : sources.light
+    try {
+      await Promise.all([
+        window.dearioLoadAsset(css),
+        window.dearioLoadAsset(sources.calendar).then(() => window.dearioLoadAsset(sources.locale)),
+      ])
+      picker.textContent = ''
+      if (picker.closest('dialog').open) initCalendar()
+    } catch {
+      picker.textContent = '달력을 불러오지 못했습니다. 닫았다가 다시 열어 주세요.'
+    } finally {
+      picker.removeAttribute('aria-busy')
+    }
   })
 
   function initCalendar() {

@@ -1,8 +1,8 @@
 <div class="field label border">
   <input
     id="<%= id %>"
-    class="pin-mask-input"
-    type="text"
+    class="pin-input"
+    type="password"
     name="<%= name %>"
     inputmode="numeric"
     pattern="[0-9]{4,20}"
@@ -10,7 +10,7 @@
     maxlength="20"
     title="숫자 4자리 이상"
     required
-    autocomplete="off"
+    autocomplete="<%= autocomplete %>"
     autocorrect="off"
     spellcheck="false"
     enterkeyhint="done"

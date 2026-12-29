@@ -53,6 +53,31 @@ test('PIN을 켜면 잠근 뒤 모든 일기 주소를 막고, 맞는 PIN으로�
   assert.equal((await user.get('/')).status, 200)
 })
 
+test('설정의 PIN 입력란은 숫자 키패드와 용도별 비밀번호 자동완성을 사용한다', async () => {
+  const user = await service.signUp('pin-fields@example.com')
+  await setPin(user, '0012')
+  const $ = load(await (await user.get('/settings')).text())
+  assert.equal($('script[src^="/assets/js/deario."][defer]').length, 1)
+
+  for (const [id, name, form, autocomplete] of [
+    ['pin-current', 'current_pin', 'app-lock-pin-form', 'current-password'],
+    ['pin-new', 'pin', 'app-lock-pin-form', 'new-password'],
+    ['pin-confirm', 'pin_confirm', 'app-lock-pin-form', 'new-password'],
+    ['pin-disable', 'current_pin', 'app-lock-disable-form', 'current-password'],
+  ]) {
+    const input = $(`input#${id}`)
+    assert.equal(input.attr('name'), name, id)
+    assert.equal(input.attr('form'), form, id)
+    assert.equal(input.attr('type'), 'password', id)
+    assert.equal(input.attr('inputmode'), 'numeric', id)
+    assert.equal(input.attr('autocomplete'), autocomplete, id)
+    assert.equal(input.attr('pattern'), '[0-9]{4,20}', id)
+    assert.equal(input.attr('minlength'), '4', id)
+    assert.equal(input.attr('maxlength'), '20', id)
+    assert.ok(input.is('[required]'), id)
+  }
+})
+
 test('PIN을 바꾸면 다른 브라우저의 잠금 해제가 풀리고, 끄려면 현재 PIN이 필요하다', async () => {
   const first = await service.signUp('change@example.com')
   await setPin(first, '1234')

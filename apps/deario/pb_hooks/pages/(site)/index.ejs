@@ -15,24 +15,20 @@
 
 <!-- slot:head -->
 <% if (canUseDeario) { %>
-<link
-  rel="stylesheet"
-  href="<%= asset('/assets/vendor/flatpickr-4.6.13.min.css') %>" />
 <script
   defer
-  src="<%= asset('/assets/vendor/flatpickr-4.6.13.min.js') %>"></script>
+  src="<%= asset('/assets/js/deario.js') %>"
+  data-marked="<%= asset('/assets/vendor/marked-18.4.1.umd.js') %>"></script>
+<script defer src="<%= asset('/assets/js/editor.js') %>"></script>
 <script
   defer
-  src="<%= asset('/assets/vendor/flatpickr-4.6.13-ko.js') %>"></script>
-<script
-  defer
-  src="<%= asset('/assets/vendor/marked-18.4.1.umd.js') %>"></script>
-
-<script src="<%= asset('/assets/js/deario.js') %>"></script>
-<script src="<%= asset('/assets/js/editor.js') %>"></script>
-<script src="<%= asset('/assets/js/calendar.js') %>"></script>
-<script src="<%= asset('/assets/js/voice.js') %>"></script>
-<script src="<%= asset('/assets/js/image-upload.js') %>"></script>
+  src="<%= asset('/assets/js/calendar.js') %>"
+  data-calendar="<%= asset('/assets/vendor/flatpickr-4.6.13.min.js') %>"
+  data-locale="<%= asset('/assets/vendor/flatpickr-4.6.13-ko.js') %>"
+  data-light="<%= asset('/assets/vendor/flatpickr-4.6.13.min.css') %>"
+  data-dark="<%= asset('/assets/vendor/flatpickr-4.6.13-dark.css') %>"></script>
+<script defer src="<%= asset('/assets/js/voice.js') %>"></script>
+<script defer src="<%= asset('/assets/js/image-upload.js') %>"></script>
 <% } %>
 
 <!-- slot:body -->

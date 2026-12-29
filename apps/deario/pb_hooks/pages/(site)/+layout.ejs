@@ -24,6 +24,10 @@
     <link
       rel="manifest"
       href="<%= asset('/assets/manifest.webmanifest') %>" />
+    <%# 잠금 확인과 테마 적용은 본문이 보이기 전에 실행한다. %>
+    <% if (canUseDeario) { %>
+    <script src="<%= asset('/assets/js/app-lock.js') %>"></script>
+    <% } %>
     <script src="<%= asset('/assets/js/app.js') %>"></script>
 
     <link
@@ -48,22 +52,20 @@
       rel="stylesheet"
       href="<%= asset('/assets/css/screens.css') %>" />
     <% } %>
-    <% if (canUseDeario) { %>
-    <script src="<%= asset('/assets/js/app-lock.js') %>"></script>
-    <% } %>
+    <script
+      src="<%= asset('/assets/vendor/alpine-3.17.4-cdn.min.js') %>"
+      defer></script>
     <% if (oneSignalAppId) { %>
     <script
       src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js"
-      defer></script>
+      async
+      fetchpriority="low"></script>
     <script
       src="<%= asset('/assets/js/push.js') %>"
       defer
       data-app-id="<%= oneSignalAppId %>"
       data-user-id="<%= String(request.auth.get('id')) %>"></script>
     <% } %>
-    <script
-      src="<%= asset('/assets/vendor/alpine-3.17.4-cdn.min.js') %>"
-      defer></script>
   </head>
 
   <body>
