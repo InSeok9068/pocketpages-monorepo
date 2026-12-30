@@ -285,6 +285,18 @@
   background: var(--surface);
 }
 
+#ai-feedback-action:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
+#feedback-writing:not(.htmx-request),
+#feedback-drawing:not(.htmx-request),
+#feedback-loading.htmx-request ~ .icon,
+#feedback-loading.htmx-request ~ span:last-child {
+  display: none;
+}
+
 .diary-day .htmx-indicator {
   width: 1.25rem;
   height: 1.25rem;

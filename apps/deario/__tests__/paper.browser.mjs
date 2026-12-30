@@ -194,6 +194,33 @@ try {
     else await page.touchscreen.tap(5, 5)
     await dialog.waitFor({ state: 'hidden', timeout: 1500 })
   }
+  for (const [action, label] of [
+    ['칭찬받기', '작성 중'],
+    ['그림일기', '그리는 중'],
+  ]) {
+    const pending = Promise.withResolvers()
+    await page.route('**/xapi/diary/ai-generate', pending.resolve, { times: 1 })
+    const tools = page.locator('.day-tools')
+    const height = (await tools.boundingBox()).height
+    await aiButton.tap()
+    await menu.getByRole('button', { name: action }).tap()
+    const route = await pending.promise
+    if (action === '칭찬받기') await page.waitForTimeout(5100)
+    assert.ok(await aiButton.isDisabled())
+    assert.ok(await aiButton.locator('#feedback-loading').isVisible())
+    assert.equal((await aiButton.innerText()).trim(), label)
+    assert.equal((await tools.boundingBox()).height, height)
+    if (action === '칭찬받기') {
+      const body = await page.locator('#ai-feedback-content').evaluate((el) => el.outerHTML)
+      await route.fulfill({ contentType: 'text/html', body })
+      await page.locator('#ai-feedback-dialog[open]').waitFor()
+      await page.keyboard.press('Escape')
+    } else {
+      await route.abort()
+    }
+    await page.locator('#ai-feedback-action:enabled').waitFor()
+    assert.equal((await aiButton.innerText()).trim(), '일기요정')
+  }
   await page.locator('#prev-day').tap()
   await page.locator('[data-deario-date="20260104"] [data-deario-diary-input]:read-write').waitFor()
   await input.fill('전날 일기')
