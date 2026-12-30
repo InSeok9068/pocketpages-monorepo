@@ -18,6 +18,7 @@
   sessionStorage.setItem('deario_app_started', '1')
 
   let hiddenAt = Number(sessionStorage.getItem(HIDDEN_AT_KEY))
+  let blurred = false
   let lockInFlight = false
   let retryTimer
 
@@ -42,7 +43,7 @@
       requestLock()
       return
     }
-    document.body?.classList.remove('deario-privacy-mask')
+    if (!blurred) document.body?.classList.remove('deario-privacy-mask')
   }
 
   async function requestLock() {
@@ -81,6 +82,15 @@
     retryTimer = setTimeout(lockIfNeededOnReturn, RETRY_MS)
   }
 
+  // 최근 앱 미리보기에 대비해 먼저 가리되, 포커스 이탈만으로는 잠금 시간을 재지 않는다.
+  window.addEventListener('blur', () => {
+    blurred = true
+    document.body?.classList.add('deario-privacy-mask')
+  })
+  window.addEventListener('focus', () => {
+    blurred = false
+    lockIfNeededOnReturn()
+  })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       scheduleLock()

@@ -116,6 +116,34 @@ test('해제 쿠키가 남아도 새 창은 가린 채 잠그고 같은 창의 �
   assert.deepEqual(fresh.redirects, ['/app-lock'])
 })
 
+test('창이 포커스를 잃으면 즉시 가리지만 잠금 시간은 화면이 숨겨진 뒤부터 잰다', () => {
+  const app = tab()
+  app.page('blur')
+  assert.equal(app.masked(), true)
+  app.advance(6000)
+  assert.equal(app.sessionStorage.getItem('deario_app_hidden_at'), null)
+  app.away(4999)
+  assert.equal(app.masked(), true)
+  app.page('focus')
+  assert.equal(app.masked(), false)
+  assert.equal(app.requests.length, 0)
+})
+
+test('포커스가 먼저 돌아와도 숨겨진 화면이나 잠금 확인 중인 화면은 가린다', async () => {
+  const app = tab()
+  app.page('blur')
+  app.visibility('hidden')
+  app.advance(5000)
+  app.page('focus')
+  assert.equal(app.masked(), true)
+  app.visibility('visible')
+  app.page('focus')
+  assert.equal(app.masked(), true)
+  await settle()
+  assert.equal(app.requests.length, 1)
+  assert.deepEqual(app.redirects, ['/app-lock'])
+})
+
 test('5초 미만은 즉시 복귀하고 5초부터 잠금 화면으로 이동한다', async () => {
   const app = tab()
   app.away(4999)
