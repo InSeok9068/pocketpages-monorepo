@@ -2197,14 +2197,15 @@ window.booklogReaderLogic = (function () {
    * @returns {boolean} 마지막 지점 여부
    */
   function isAtBookEnd() {
-    var start = currentLocation && currentLocation.start ? currentLocation.start : null
-    var progressPercent = Number(getProgressPercentFromLocator(start && start.cfi ? String(start.cfi) : ''))
+    var spineItems = bookInstance && bookInstance.spine && bookInstance.spine.spineItems
+    var end = currentLocation && (currentLocation.end || currentLocation.start)
 
-    if (isAutoPagingBoundary('next')) {
-      return true
+    if (!spineItems || !spineItems.length || !end || end.index !== spineItems.length - 1) {
+      return false
     }
 
-    return progressPercent === 100
+    var target = autoPagingTarget || resolveAutoPagingTarget()
+    return !!target && target.clientHeight > 0 && getDistanceToEdge(target, 'next') <= target.clientHeight / 2
   }
 
   /**
@@ -2214,11 +2215,15 @@ window.booklogReaderLogic = (function () {
    */
   function scheduleFinishPromptIfNeeded(component) {
     if (!canShowFinishPrompt(component) || !isAtBookEnd()) {
+      if (finishPromptTimerId) {
+        window.clearTimeout(finishPromptTimerId)
+        finishPromptTimerId = 0
+      }
       return
     }
 
     if (finishPromptTimerId) {
-      window.clearTimeout(finishPromptTimerId)
+      return
     }
 
     finishPromptTimerId = window.setTimeout(function () {
@@ -2231,7 +2236,7 @@ window.booklogReaderLogic = (function () {
       finishPromptShown = true
       component.finishPromptMessage = ''
       component.finishPromptOpen = true
-    }, 1400)
+    }, 2000)
   }
 
   function buildProgressKey(progress) {
@@ -7228,12 +7233,11 @@ window.booklogReaderLogic = (function () {
       .then(function () {
         bookMarkedFinished = true
         component.finishPromptDismissed = true
-        component.finishPromptMessage = '완독으로 표시했습니다.'
+        component.finishPromptSucceeded = true
 
         window.setTimeout(function () {
           component.finishPromptOpen = false
-          component.finishPromptMessage = ''
-        }, 900)
+        }, 2000)
       })
       .catch(function (exception) {
         component.finishPromptMessage = String(

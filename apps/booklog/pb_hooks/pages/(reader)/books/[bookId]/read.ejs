@@ -223,6 +223,7 @@
     finishPromptOpen: false,
     finishPromptDismissed: false,
     finishingBook: false,
+    finishPromptSucceeded: false,
     finishPromptMessage: '',
     positionConflictOpen: false,
     positionConflictLabel: '',
@@ -1383,12 +1384,17 @@
 
   <div
     x-show="finishPromptOpen"
+    x-transition:leave="transition duration-200 ease-in pointer-events-none"
+    x-transition:leave-start="opacity-100"
+    x-transition:leave-end="opacity-0 motion-safe:translate-y-4"
     x-cloak
     class="fixed inset-x-0 bottom-0 z-50 px-3"
     style="padding-bottom: calc(env(safe-area-inset-bottom) + 0.75rem)">
     <div
-      class="mx-auto max-w-3xl rounded-[1.4rem] border border-stone-200/90 bg-[rgba(255,255,255,0.96)] px-4 py-4 shadow-[0_18px_44px_rgba(24,19,16,0.2)] backdrop-blur-md dark:border-white/10 dark:bg-[rgba(34,30,26,0.96)]">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      class="mx-auto grid max-w-3xl rounded-[1.4rem] border border-stone-200/90 bg-[rgba(255,255,255,0.96)] px-4 py-4 shadow-[0_18px_44px_rgba(24,19,16,0.2)] backdrop-blur-md dark:border-white/10 dark:bg-[rgba(34,30,26,0.96)]">
+      <div
+        x-bind:class="{ invisible: finishPromptSucceeded }"
+        class="col-start-1 row-start-1 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
           <p class="text-sm font-semibold text-stone-950 dark:text-stone-100">마지막까지 읽은 것 같아요.</p>
           <p
@@ -1397,6 +1403,7 @@
             이 책을 완독으로 표시할까요?
           </p>
           <p
+            role="alert"
             x-show="finishPromptMessage"
             x-text="finishPromptMessage"
             class="mt-1 text-[13px] leading-5 text-stone-500 dark:text-stone-400"></p>
@@ -1405,26 +1412,39 @@
           <button
             type="button"
             x-on:click="closeFinishPrompt()"
-            x-bind:disabled="finishingBook"
+            x-bind:disabled="finishingBook || finishPromptSucceeded"
             class="inline-flex items-center justify-center rounded-full border-none bg-stone-100 px-4 py-2.5 text-sm font-semibold text-stone-700 ring-0 outline-none disabled:opacity-60 dark:bg-white/10 dark:text-stone-300">
             나중에
           </button>
           <button
             type="button"
             x-on:click="markBookFinished()"
-            x-bind:disabled="finishingBook"
+            x-bind:disabled="finishingBook || finishPromptSucceeded"
             class="inline-flex items-center justify-center rounded-full border-none bg-stone-950 px-4 py-2.5 text-sm font-semibold text-white ring-0 outline-none disabled:opacity-60 dark:bg-stone-100 dark:text-stone-950">
-            <span
-              x-show="!finishingBook"
-              x-cloak>
-              완독 처리
-            </span>
-            <span
-              x-show="finishingBook"
-              x-cloak>
-              처리 중
+            <span class="grid">
+              <span
+                x-bind:class="{ invisible: finishingBook }"
+                class="col-start-1 row-start-1">
+                완독 처리
+              </span>
+              <span
+                x-bind:class="{ invisible: !finishingBook }"
+                class="col-start-1 row-start-1">
+                처리 중…
+              </span>
             </span>
           </button>
+        </div>
+      </div>
+      <div
+        role="status"
+        class="col-start-1 row-start-1 self-center text-center">
+        <div x-show="finishPromptSucceeded">
+          <p class="text-sm font-semibold text-stone-950 dark:text-stone-100">
+            <span aria-hidden="true">✓</span>
+            완독을 축하합니다!
+          </p>
+          <p class="mt-1 text-[13px] leading-5 text-stone-500 dark:text-stone-400">한 권의 책을 다 읽었어요.</p>
         </div>
       </div>
     </div>

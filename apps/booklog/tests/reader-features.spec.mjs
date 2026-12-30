@@ -633,27 +633,49 @@ test('Reaching the end of the book asks once to mark it finished', async ({ page
   await goToChapter(page, CHAPTER_COUNT)
   const prompt = page.getByText('마지막까지 읽은 것 같아요.')
 
-  await page.evaluate(() => {
-    const container = document.querySelector('#epub-reader .epub-container')
-    container.scrollTop = container.scrollHeight
-  })
-  await expect(prompt).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: '완독 처리' }).click()
-  await expect(page.getByText('완독으로 표시했습니다.')).toBeVisible()
-  expect(lastRequest(state, '/xapi/books/update-status').form).toMatchObject({ bookId: 'book', status: 'finished' })
-  await expect(prompt).toBeHidden()
+  const scrollNearEnd = (remainingScreens) =>
+    page.locator('#epub-reader .epub-container').evaluate((container, remaining) => {
+      container.scrollTop = container.scrollHeight - container.clientHeight * (1 + remaining)
+    }, remainingScreens)
 
-  await page.evaluate(() => {
-    const container = document.querySelector('#epub-reader .epub-container')
-    container.scrollTop -= 400
-  })
-  await page.waitForTimeout(500)
-  await page.evaluate(() => {
-    const container = document.querySelector('#epub-reader .epub-container')
-    container.scrollTop = container.scrollHeight
-  })
-  await page.waitForTimeout(2500)
+  await scrollNearEnd(0.25)
+  await page.waitForTimeout(800)
+  await scrollNearEnd(0.75)
+  await page.waitForTimeout(2300)
   await expect(prompt).toBeHidden()
+  await scrollNearEnd(0.4)
+  await expect(prompt).toBeVisible({ timeout: 15_000 })
+
+  const finish = page.getByRole('button', { name: '완독 처리' })
+  const later = page.getByRole('button', { name: '나중에' })
+  const success = page.getByText('완독을 축하합니다!')
+  const panel = page.locator('[x-show="finishPromptOpen"]')
+  const height = await panel.evaluate((element) => element.offsetHeight)
+  state.failures.add('/xapi/books/update-status')
+  await finish.click()
+  await expect(page.getByText('완독 처리에 실패했습니다.')).toBeVisible()
+  await expect(finish).toBeEnabled()
+  await expect(later).toBeEnabled()
+  await expect(success).toBeHidden()
+
+  state.failures.delete('/xapi/books/update-status')
+  await finish.click()
+  await expect(success).toBeVisible()
+  await expect(page.getByText('한 권의 책을 다 읽었어요.')).toBeVisible()
+  await expect(prompt).toBeHidden()
+  await expect(finish).toBeHidden()
+  await expect(later).toBeHidden()
+  expect(await panel.evaluate((element) => element.offsetHeight)).toBe(height)
+  expect(lastRequest(state, '/xapi/books/update-status').form).toMatchObject({ bookId: 'book', status: 'finished' })
+  await page.waitForTimeout(1100)
+  await expect(success).toBeVisible()
+  await expect(panel).toBeHidden()
+
+  await scrollNearEnd(1)
+  await page.waitForTimeout(500)
+  await scrollNearEnd(0)
+  await page.waitForTimeout(2500)
+  await expect(panel).toBeHidden()
 })
 
 test('Center panels close when the dimmed area outside them is tapped, but not after dragging out from inside', async ({
