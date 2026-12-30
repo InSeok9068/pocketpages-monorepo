@@ -133,11 +133,18 @@
           <tr>
             <th>월</th>
             <th>일기</th>
-            <th>😁</th>
-            <th>🙂</th>
-            <th>😐</th>
-            <th>😣</th>
-            <th>😭</th>
+            <% moods.forEach((mood) => { %>
+            <th
+              scope="col"
+              aria-label="<%= mood.label %>">
+              <svg
+                class="icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true">
+                <use href="#icon-<%= mood.icon %>" />
+              </svg>
+            </th>
+            <% }) %>
           </tr>
         </thead>
         <tbody>
@@ -145,11 +152,9 @@
           <tr>
             <th scope="row"><%= month.slice(0, 4) %>.<%= month.slice(4) %></th>
             <td><%= statistics.diaryCount[index] %></td>
-            <td><%= statistics.mood1[index] %></td>
-            <td><%= statistics.mood2[index] %></td>
-            <td><%= statistics.mood3[index] %></td>
-            <td><%= statistics.mood4[index] %></td>
-            <td><%= statistics.mood5[index] %></td>
+            <% moods.forEach((mood) => { %>
+            <td><%= mood.counts[index] %></td>
+            <% }) %>
           </tr>
           <% }) %>
         </tbody>

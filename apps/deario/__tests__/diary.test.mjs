@@ -379,4 +379,11 @@ test('통계는 월별 작성 수와 기분을 오름차순으로 준다', async
   assert.equal(rows.first().find('td').text(), '11·')
   assert.equal(rows.last().find('td').text(), '·1·')
   assert.equal($('.mood-map thead th').last().attr('aria-label'), '2025년 7월')
+  const headers = $('.paper-table thead th').slice(2)
+  assert.equal(headers.length, 5)
+  headers.each((index, header) => {
+    const mood = rows.eq(index).find('th')
+    assert.equal($(header).attr('aria-label'), mood.attr('aria-label'))
+    assert.equal($(header).find('use').attr('href'), mood.find('use').attr('href'))
+  })
 })

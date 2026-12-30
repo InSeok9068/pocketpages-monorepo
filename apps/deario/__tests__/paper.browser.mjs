@@ -164,6 +164,16 @@ try {
       .tap()
     const dialog = page.locator('#' + id + '[open]')
     await dialog.waitFor()
+    if (id === 'cbt-dialog') {
+      assert.equal(await dialog.locator('ol li').count(), 6)
+      assert.equal(await dialog.locator('ul li').count(), 4)
+      await dialog.evaluate((el) => (el.scrollTop = el.scrollHeight))
+      const lastExample = await dialog.locator('ul p').last().boundingBox()
+      const title = await dialog.locator('.diary-panel-title').boundingBox()
+      assert.ok(lastExample.y >= title.y + title.height)
+      const panel = await dialog.boundingBox()
+      assert.ok(lastExample.y + lastExample.height <= panel.y + panel.height, '대화 자기 점검 마지막 예시가 보인다')
+    }
     if (id === 'calendar-dialog') await dialog.locator('.flatpickr-day.selected').first().waitFor()
     if (id === 'diary-list-dialog') await dialog.locator('a').first().waitFor()
     if (id === 'search-dialog') {
