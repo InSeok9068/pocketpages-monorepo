@@ -123,6 +123,27 @@ try {
   await page.waitForSelector('[data-deario-date="20260105"]')
   assert.equal(await input.inputValue(), '오늘의 일기')
   await checkIcons()
+  const touch = await page.context().newCDPSession(page)
+  async function swipeDiary(dx, dy = 0) {
+    const box = await input.boundingBox()
+    const x = box.x + (box.width - dx) / 2
+    const y = box.y + (box.height - dy) / 2
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx, y: y + dy }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  await swipeDiary(-65)
+  await swipeDiary(-140, 65)
+  await input.tap()
+  await swipeDiary(-140)
+  assert.ok(await input.evaluate((el) => el.matches(':focus')))
+  await input.blur()
+  assert.equal(await input.inputValue(), '오늘의 일기')
+  await swipeDiary(-140)
+  await page.waitForSelector('[data-deario-date="20260106"]')
+  await swipeDiary(140)
+  await page.waitForSelector('[data-deario-date="20260105"]')
+  await touch.detach()
   await page.locator('[data-deario-save] use[href="#icon-check"]').waitFor({ state: 'attached' })
   assert.deepEqual(optionalAssets, [], '달력과 마크다운은 처음 사용할 때까지 요청하지 않는다')
   await page.route('**/vendor/flatpickr-*-ko.*.js', (route) => route.abort(), { times: 1 })

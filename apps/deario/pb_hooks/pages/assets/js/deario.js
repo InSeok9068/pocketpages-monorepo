@@ -330,12 +330,24 @@
     (event) => {
       swipeStart = null
       if (event.touches.length !== 1 || !event.target.closest('#diary-editor')) return
-      if (event.target.closest('textarea, input, button, a') || document.activeElement?.matches('textarea')) return
+      if (event.target.closest('input, button, a') || document.activeElement?.matches('textarea')) return
+      const inDiary = event.target.matches('[data-deario-diary-input]')
+      if (event.target.matches('textarea') && !inDiary) return
       const touch = event.touches[0]
-      swipeStart = { x: touch.clientX, y: touch.clientY, time: event.timeStamp }
+      swipeStart = { x: touch.clientX, y: touch.clientY, time: event.timeStamp, inDiary }
     },
     { passive: true }
   )
+  document.addEventListener(
+    'touchmove',
+    (event) => {
+      if (swipeStart?.inDiary && Math.abs(event.touches[0].clientY - swipeStart.y) > 24) swipeStart = null
+    },
+    { passive: true }
+  )
+  document.addEventListener('touchcancel', () => {
+    swipeStart = null
+  })
   document.addEventListener(
     'touchend',
     (event) => {
@@ -344,7 +356,10 @@
       if (!start || event.timeStamp - start.time > 450) return
       const touch = event.changedTouches[0]
       const dx = touch.clientX - start.x
-      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(touch.clientY - start.y) * 2) return
+      const dy = Math.abs(touch.clientY - start.y)
+      if (start.inDiary) {
+        if (Math.abs(dx) < 90 || dy > 24 || document.activeElement?.matches('textarea')) return
+      } else if (Math.abs(dx) < 60 || Math.abs(dx) < dy * 2) return
       document.getElementById(dx < 0 ? 'next-day' : 'prev-day')?.click()
     },
     { passive: true }
