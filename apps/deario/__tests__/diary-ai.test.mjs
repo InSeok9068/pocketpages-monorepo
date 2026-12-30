@@ -34,6 +34,17 @@ test('일기 본문과 요청한 방식으로 피드백을 만든다', () => {
   assert.match(prompt, /부드럽게 위로해줘/)
 })
 
+test('칭찬과 위로에는 조언을 넣지 않고 조언을 선택한 경우에만 한 가지를 제안한다', () => {
+  reply(200, [{ text: '답장' }])
+  for (const type of ['1', '2', '3']) generateFeedback(type, '오늘은 친구에게 먼저 사과했다.')
+  const [praise, comfort, advice] = requests.map((request) => request.body.contents[0].parts[0].text)
+  assert.match(praise, /왜 칭찬할 만한지/)
+  assert.match(praise, /조언이나 개선점은 덧붙이지 마/)
+  assert.match(comfort, /조언이나 해결책은 제시하지 마/)
+  assert.doesNotMatch(praise + comfort, /조언을 하나만/)
+  assert.match(advice, /조언을 하나만/)
+})
+
 test('그림일기는 최종 이미지만 받는다', () => {
   const image = (data, extra) => ({ inlineData: { mimeType: 'image/png', data }, ...extra })
   reply(200, [{ text: '설명' }, image('ZHJhZnQ=', { thought: true }), image('ZmluYWw=')])
