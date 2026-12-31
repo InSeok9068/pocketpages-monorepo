@@ -307,6 +307,7 @@ test('check-only routines record a completion without opening a session', async 
 
     const nav = page.getByRole('navigation', { name: '주 메뉴' })
     await nav.getByRole('link', { name: '운동' }).click()
+    await expect(page.locator('#open-manual-record')).toBeHidden()
     const quick = page.getByRole('article', { name: '계단 오르기' })
     await quick.getByRole('button', { name: '완료 기록' }).click()
     await expect(page.locator('#toast')).toHaveText('계단 오르기 완료를 기록했어요.')
@@ -317,6 +318,64 @@ test('check-only routines record a completion without opening a session', async 
     await nav.getByRole('link', { name: '기록' }).click()
     await page.reload()
     await expect(page.locator('#record-list li')).toHaveText([/계단 오르기/])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('manual completion keeps routine details without inventing elapsed time, including after restore', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true })
+    await page.goto(`${service.baseUrl}/#library`)
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    for (const name of ['걷기', '홈트']) {
+      await button('새 루틴 만들기').click()
+      await page.getByLabel('루틴 이름').fill(name)
+      if (name === '걷기') await page.getByLabel('체크만 하기').check()
+      else await page.locator('select[name="exercise"]').selectOption('squat')
+      await button('루틴 등록').click()
+      await expect(page.locator('#library')).toBeVisible()
+    }
+    await nav.getByRole('link', { name: '운동' }).click()
+    const open = button('직접 기록')
+    const dialog = page.getByRole('dialog', { name: '이미 운동하셨나요?' })
+    const save = dialog.getByRole('button', { name: '완료 기록' })
+    await open.click()
+    await expect(dialog.getByRole('radio')).toHaveCount(1)
+    await expect(save).toBeDisabled()
+    await dialog.getByRole('radio', { name: '홈트' }).check()
+    await button('취소').click()
+    assert.deepEqual(await readRecords(page), [])
+    for (const count of [1, 2]) {
+      await open.click()
+      await expect(save).toBeDisabled()
+      if (count === 2) await expect(dialog).toContainText('✓ 오늘 완료')
+      await dialog.getByRole('radio').check()
+      await save.click()
+      await expect(dialog).toBeHidden()
+      await expect(page.locator('#session')).toBeHidden()
+      await expect(page.locator('#toast')).toHaveText('홈트 완료를 기록했어요.')
+      await expect(page.locator('#week-count')).toHaveText(`1일 · ${count}회 완료`)
+    }
+    const records = await readRecords(page)
+    assert.equal(records.length, 2)
+    assert.equal(records[0].elapsedSeconds, null)
+    assert.equal(records[0].rows[0].exercise, 'squat')
+    await nav.getByRole('link', { name: '기록' }).click()
+    await button('백업').click()
+    await page.locator('#import-file').setInputFiles({
+      name: 'manual.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ app: 'workout', version: 1, routines: [], records: records.slice(0, 1) })),
+    })
+    await button('교체하기').click()
+    await expect(page.locator('#backup-toast')).toContainText('기록 1개')
+    await button('닫기').click()
+    await page.locator('#calendar-days button').click()
+    await expect(page.locator('#record-list dl')).toContainText('스쿼트')
+    await expect(page.locator('#record-list')).not.toContainText('실제 소요 시간')
   } finally {
     await browser.close()
   }
@@ -860,6 +919,13 @@ test('a failed completion write is reported without adding a phantom record', as
     await page.getByLabel('세트', { exact: true }).fill('1')
     await button('루틴 등록').click()
     await nav.getByRole('link', { name: '운동' }).click()
+    await button('직접 기록').click()
+    const manual = page.locator('#manual-record-dialog')
+    await manual.getByRole('radio').check()
+    await manual.getByRole('button', { name: '완료 기록' }).click()
+    await expect(manual.getByRole('alert')).toContainText('기록하지 못했어요')
+    await expect(manual.getByRole('radio')).toBeChecked()
+    await page.keyboard.press('Escape')
     const finish = async () => {
       await button('루틴 시작').click()
       await button('운동 시작').click()

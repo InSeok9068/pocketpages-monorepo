@@ -7,7 +7,7 @@ const weekSummary = document.querySelector('#week-summary')
 const weekCount = document.querySelector('#week-count')
 const weekStreak = document.querySelector('#week-streak')
 const weekDays = document.querySelector('#week-days')
-const trainingList = document.querySelector('#training-list')
+
 const records = document.querySelector('#records')
 const calendar = document.querySelector('#calendar')
 const calendarTitle = document.querySelector('#calendar-title')
@@ -229,7 +229,7 @@ function renderWeek(entries) {
 
 /** 오늘 완료한 루틴을 표시합니다. */
 export function updateTodayMarks() {
-  for (const mark of trainingList.querySelectorAll('.today-mark')) {
+  for (const mark of document.querySelectorAll('.today-mark')) {
     mark.hidden = !completedToday.has(Number(mark.dataset.routineId))
   }
 }

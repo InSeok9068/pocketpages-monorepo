@@ -30,6 +30,14 @@
       tabindex="-1">
       운동 시작
     </h1>
+    <button
+      id="open-manual-record"
+      class="quiet"
+      type="button"
+      aria-haspopup="dialog"
+      hidden>
+      <span aria-hidden="true">＋</span> 직접 기록
+    </button>
     <div
       id="week-summary"
       class="week-summary"
@@ -102,6 +110,26 @@
       id="routine-list"
       class="routine-list"></div>
   </section>
+
+  <dialog
+    id="manual-record-dialog"
+    class="delete-dialog"
+    aria-labelledby="manual-record-title">
+    <h1 id="manual-record-title">이미 운동하셨나요?</h1>
+    <p id="manual-record-guide">오늘 완료한 루틴을 선택하세요.</p>
+    <form method="dialog">
+      <div
+        id="manual-routines"
+        class="choice-list"
+        role="radiogroup"
+        aria-labelledby="manual-record-guide"></div>
+      <p id="manual-record-error" role="alert"></p>
+      <div class="actions">
+        <button type="button" id="cancel-manual-record">취소</button>
+        <button type="submit" class="primary" disabled>완료 기록</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog
     id="preset-dialog"

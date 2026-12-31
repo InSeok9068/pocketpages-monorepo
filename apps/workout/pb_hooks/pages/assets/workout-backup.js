@@ -86,7 +86,8 @@ export function readBackup(text) {
       parsed.rows = record.rows.map((row) => parseRow(row))
     }
     requireValid(
-      parsed.rows?.length ? isWithin(record.elapsedSeconds, 0, Number.MAX_SAFE_INTEGER) : record.elapsedSeconds === null
+      record.elapsedSeconds === null
+        || (parsed.rows?.length && isWithin(record.elapsedSeconds, 0, Number.MAX_SAFE_INTEGER))
     )
     parsed.elapsedSeconds = record.elapsedSeconds
     return parsed

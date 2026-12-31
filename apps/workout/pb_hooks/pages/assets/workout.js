@@ -17,6 +17,13 @@ import { showToast } from './workout-toast.js'
 
 const training = document.querySelector('#training')
 const trainingList = document.querySelector('#training-list')
+const manualButton = document.querySelector('#open-manual-record')
+const manualDialog = document.querySelector('#manual-record-dialog')
+const manualForm = manualDialog.querySelector('form')
+const manualChoices = document.querySelector('#manual-routines')
+const manualError = document.querySelector('#manual-record-error')
+const manualSave = manualForm.querySelector('[type="submit"]')
+const manualCancel = document.querySelector('#cancel-manual-record')
 const trainingStatus = document.querySelector('#training-status')
 const trainingEmptyLink = document.querySelector('#training-empty-link')
 const library = document.querySelector('#library')
@@ -86,17 +93,69 @@ async function saveEntry(entry) {
   showToast('이 브라우저에 루틴을 저장했어요.')
 }
 
+function todayMark(id) {
+  const mark = document.createElement('strong')
+  mark.className = 'today-mark'
+  mark.dataset.routineId = id
+  mark.textContent = '✓ 오늘 완료'
+  mark.hidden = true
+  return mark
+}
+
+manualButton.addEventListener('click', () => {
+  manualChoices.replaceChildren()
+  manualError.textContent = ''
+  manualSave.disabled = true
+  for (const entry of savedRoutines) {
+    if (entry.checkOnly) continue
+    const label = document.createElement('label')
+    const name = document.createElement('span')
+    name.textContent = entry.name
+    name.append(todayMark(entry.id))
+    const radio = document.createElement('input')
+    radio.type = 'radio'
+    radio.name = 'routine'
+    radio.value = entry.id
+    radio.autofocus = !manualChoices.childElementCount
+    label.append(name, radio)
+    manualChoices.append(label)
+  }
+  updateTodayMarks()
+  manualDialog.showModal()
+})
+manualChoices.addEventListener('change', () => {
+  manualSave.disabled = false
+  manualError.textContent = ''
+})
+manualCancel.addEventListener('click', () => manualDialog.close())
+manualDialog.addEventListener('cancel', (event) => {
+  if (manualCancel.disabled) event.preventDefault()
+})
+manualForm.addEventListener('submit', async (event) => {
+  event.preventDefault()
+  const id = Number(new FormData(manualForm).get('routine'))
+  const entry = savedRoutines.find((item) => item.id === id && !item.checkOnly)
+  if (!entry || manualCancel.disabled) return
+  manualCancel.disabled = true
+  manualChoices.inert = true
+  await recordQuickWorkout(entry, manualSave)
+  manualChoices.inert = false
+  manualCancel.disabled = false
+})
+
 async function recordQuickWorkout(entry, button) {
   if (button.hasAttribute('aria-disabled')) return
   button.setAttribute('aria-disabled', 'true')
   try {
     await addRecord(entry, null)
+    if (button === manualSave) manualDialog.close()
     trainingStatus.textContent = ''
     showToast(`${entry.name} 완료를 기록했어요.`)
     backupIfNeeded(true)
     refreshRecords()
   } catch {
-    trainingStatus.textContent = `${entry.name} 완료를 기록하지 못했어요.`
+    const status = button === manualSave ? manualError : trainingStatus
+    status.textContent = `${entry.name} 완료를 기록하지 못했어요.`
   } finally {
     button.removeAttribute('aria-disabled')
   }
@@ -155,12 +214,7 @@ function renderRoutines(container, editing) {
       ? '체크만 하는 루틴'
       : `운동 ${entry.rows.length}개 · 총 ${entry.rows.reduce((total, row) => total + row.sets, 0)}세트 · ${describeRoutineDuration(entry.rows)}`
     if (!editing) {
-      const mark = document.createElement('strong')
-      mark.className = 'today-mark'
-      mark.dataset.routineId = entry.id
-      mark.textContent = '✓ 오늘 완료'
-      mark.hidden = true
-      summary.append(' ', mark)
+      summary.append(' ', todayMark(entry.id))
     }
     const actions = document.createElement('footer')
     actions.className = 'actions'
@@ -215,6 +269,7 @@ function renderRoutines(container, editing) {
 }
 
 function refreshRoutines() {
+  manualButton.hidden = !savedRoutines.some((entry) => !entry.checkOnly)
   renderRoutines(routineList, true)
   updateMoveButtons()
   reorderButton.hidden = savedRoutines.length < 2
