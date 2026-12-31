@@ -98,13 +98,12 @@ try {
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width)
   assert.ok(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth))
   await page.keyboard.press('Escape')
+  // 입력창은 테두리 대신 아래쪽 선 색으로 포커스를 표시한다.
+  const lineColor = () => page.locator('.day-page').evaluate((el) => globalThis.getComputedStyle(el).borderBottomColor)
+  await input.blur()
+  const blurred = await lineColor()
   await input.focus()
-  assert.ok(
-    await input.evaluate((el) => {
-      const style = globalThis.getComputedStyle(el)
-      return style.outlineStyle !== 'none' && style.outlineColor !== 'rgba(0, 0, 0, 0)'
-    })
-  )
+  assert.notEqual(await lineColor(), blurred)
 } finally {
   await browser?.close()
   await service.stop()

@@ -53,6 +53,8 @@
     if (!viewport) return
     function fitDiary() {
       if (viewport.scale !== 1 || isEditingText()) return
+      // 키보드가 올라온 동안에는 입력창이 눌리지 않게 기존 높이를 유지한다.
+      if (document.documentElement.clientHeight - viewport.height > 150) return
       const height = Math.min(viewport.height, window.innerHeight)
       if (height > 0) document.body.style.setProperty('--diary-visible-height', `${height}px`)
     }
@@ -68,6 +70,7 @@
     // 첫 포커스만으로는 편집으로 보지 않아, 바로 날짜를 넘길 수 있다.
     input.focus({ preventScroll: true })
     if (document.activeElement !== input) return
+    input.setSelectionRange(input.value.length, input.value.length)
     input.dataset.initialFocus = ''
     for (const event of ['click', 'keydown', 'input', 'blur']) {
       input.addEventListener(event, () => delete input.dataset.initialFocus, { once: true })

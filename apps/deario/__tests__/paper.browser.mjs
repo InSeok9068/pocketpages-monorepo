@@ -48,6 +48,18 @@ try {
   const input = page.locator('[data-deario-diary-input]')
   const touch = await page.context().newCDPSession(page)
   assert.ok(await input.evaluate((field) => field.matches(':focus:read-write')))
+  // 첫 포커스에서 키보드가 올라오면 보이는 영역만 줄어든다.
+  const beforeKeyboard = await input.boundingBox()
+  await page.evaluate(() => {
+    const viewport = globalThis.visualViewport
+    Object.defineProperty(viewport, 'height', { configurable: true, value: viewport.height - 300 })
+    viewport.dispatchEvent(new globalThis.Event('resize'))
+  })
+  assert.deepEqual(await input.boundingBox(), beforeKeyboard, '키보드가 올라와도 입력창 높이 유지')
+  await page.evaluate(() => {
+    delete globalThis.visualViewport.height
+    globalThis.visualViewport.dispatchEvent(new globalThis.Event('resize'))
+  })
   await swipeDiary(-140)
   await page.waitForSelector('[data-deario-date="20260106"]')
   assert.ok(!(await input.evaluate((field) => field.matches(':focus'))))
@@ -58,7 +70,7 @@ try {
   await page.keyboard.press('Shift+Tab')
   assert.equal(await outline(), 'none')
   await page.keyboard.press('Tab')
-  assert.equal(await outline(), 'solid')
+  assert.equal(await outline(), 'none')
   await input.click()
   await page.keyboard.type('test')
   assert.equal(await outline(), 'none')
@@ -96,6 +108,11 @@ try {
     await page.reload()
     assert.deepEqual(await checkDiaryLayout(width, height), before, '새로고침 후 입력창 위치와 높이 유지')
   }
+  assert.deepEqual(
+    await input.evaluate((field) => [field.matches(':focus'), field.selectionStart, field.selectionEnd]),
+    [true, shortEntry.length, shortEntry.length],
+    '첫 포커스는 마지막 글자 뒤에 커서를 둔다'
+  )
   const nav = page.locator('.diary-nav')
   const initial = await input.boundingBox()
   // Android 새로고침 직후 보이는 영역만 레이아웃보다 작은 상황을 모사한다.

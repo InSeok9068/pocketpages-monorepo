@@ -140,12 +140,8 @@
   }
 }
 
+/* 입력 위치는 커서와 아래쪽 선 색으로 표시한다. */
 .day-page textarea:focus-visible {
-  outline: 2px solid var(--outline);
-  outline-offset: 3px;
-}
-
-.day-page textarea.pointer-focus:focus {
   outline: none;
 }
 
