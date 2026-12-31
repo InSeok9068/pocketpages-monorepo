@@ -62,10 +62,12 @@
       }
       body {
         margin: 0;
-        min-height: 100vh;
-        min-height: 100svh;
-        display: grid;
-        place-items: center;
+        --key-height: clamp(3rem, 9svh, 4rem);
+        --key-gap: 0.65rem;
+        height: 100vh;
+        height: 100svh;
+        display: flex;
+        flex-direction: column;
         background: var(--surface);
         color: var(--on-surface);
         font:
@@ -73,9 +75,16 @@
           sans-serif;
         text-align: center;
       }
+      /* 남은 공간의 중앙이 한 행 내려가도록 두 행을 확보하고, 화면이 짧으면 이 여백부터 줄인다. */
+      body::before {
+        content: '';
+        flex: 0 1 calc(2 * (var(--key-height) + var(--key-gap)));
+      }
       main {
+        flex: none;
         width: min(20rem, 88%);
-        margin: 1.5rem auto;
+        margin: auto;
+        padding-block: 1.5rem;
       }
       main > svg {
         display: block;
@@ -123,7 +132,7 @@
       .keypad {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
-        gap: 0.65rem;
+        gap: var(--key-gap);
         margin: 0.25rem 0 0.6rem;
       }
       button {
@@ -142,7 +151,7 @@
       .keypad button {
         margin: 0;
         padding: 0;
-        height: clamp(3rem, 9svh, 4rem);
+        height: var(--key-height);
         font:
           500 1.5rem system-ui,
           sans-serif;
@@ -181,15 +190,14 @@
         transform: scale(0.94);
       }
       @media (max-height: 540px) {
+        body {
+          --key-gap: 0.35rem;
+        }
         main {
-          margin: 0.5rem auto;
+          padding-block: 0.5rem;
         }
         main > svg {
           display: none;
-        }
-
-        .keypad {
-          gap: 0.35rem;
         }
       }
     </style>
