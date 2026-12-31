@@ -69,6 +69,7 @@ function showSummary() {
   const last = config?.savedAt ? `마지막 ${formatDate(new Date(config.savedAt))}` : ''
   if (!config) summary.textContent = '꺼짐'
   else if (config.failed) summary.textContent = ['켜짐 · 최근 백업을 올리지 못했어요', last].filter(Boolean).join(' · ')
+  else if (config.pending) summary.textContent = ['켜짐 · 백업 대기 중', last].filter(Boolean).join(' · ')
   else summary.textContent = `켜짐 · ${last}`
   settingsButton.textContent = config ? '설정' : '켜기'
 }
@@ -81,9 +82,12 @@ function describeError(error) {
   return '지금은 서버 백업을 쓸 수 없어요.'
 }
 
-async function upload(key) {
+async function readSnapshot() {
   const data = await readAll()
-  const digest = await getDigest(JSON.stringify(data))
+  return { data, digest: await getDigest(JSON.stringify(data)) }
+}
+
+async function upload(key, { data, digest }) {
   const exportedAt = new Date().toISOString()
   await saveVault(key, JSON.stringify({ app: 'workout', version: backupVersion, exportedAt, ...data }))
   return { key, savedAt: exportedAt, digest, failed: false }
@@ -97,16 +101,17 @@ async function runBackup(force) {
   let result
   let rateLimited = false
   try {
-    const data = await readAll()
-    if ((await getDigest(JSON.stringify(data))) === config.digest) {
+    const snapshot = await readSnapshot()
+    if (readConfig()?.key !== config.key) return
+    if (snapshot.digest === config.digest) {
       if (!config.pending && !config.failed) return
       result = { key: config.key, savedAt: config.savedAt, digest: config.digest, failed: false }
     } else {
-      result = await upload(config.key)
+      result = await upload(config.key, snapshot)
     }
   } catch (error) {
     rateLimited = error instanceof VaultError && error.status === 429
-    result = rateLimited ? { ...config, pending: true } : { ...config, failed: true }
+    result = rateLimited ? { ...config, pending: true, failed: false } : { ...config, failed: true }
   }
   if (readConfig()?.key !== config.key) return
   writeConfig(result)
@@ -190,20 +195,49 @@ async function enable() {
     return
   }
   await withButton(enableButton, async () => {
-    writeConfig(await upload(newKey))
+    writeConfig(await upload(newKey, await readSnapshot()))
     showBackupView('backup-menu')
     showToast('자동 백업을 켰어요. 첫 백업도 올렸어요.')
     settingsButton.focus()
   })
 }
 
-function turnOff(message) {
-  cancelRetry()
+function removeConfig() {
   localStorage.removeItem(storageKey)
+  cancelRetry()
   showSummary()
+}
+
+function turnOff(message) {
+  removeConfig()
   showBackupView('backup-menu')
   showToast(message)
   settingsButton.focus()
+}
+
+async function restoreVersion(key, savedAt, replace) {
+  const config = readConfig()
+  if (config && config.key !== key) {
+    // 교체 중 재시도나 다른 탭이 새 데이터를 기존 키로 올리지 않도록 먼저 끕니다.
+    removeConfig()
+    try {
+      await replace()
+    } catch (error) {
+      writeConfig(config)
+      if (config.pending) backupIfNeeded()
+      throw error
+    }
+    return { message: '다른 복구 키로 가져와 자동 백업을 껐어요. 기존 서버 백업은 그대로예요.' }
+  }
+  await replace()
+  if (config) return {}
+  try {
+    const { digest } = await readSnapshot()
+    writeConfig({ key, savedAt: savedAt.toISOString(), digest, failed: false })
+  } catch {
+    return { error: storageUnavailable }
+  }
+  return { message: '이 휴대폰에서도 자동 백업을 이어서 켰어요.' }
 }
 
 function showVersions(key, versions) {
@@ -217,18 +251,12 @@ function showVersions(key, versions) {
     const detail = document.createElement('span')
     detail.textContent = describeBackup(backup)
     button.append(date, detail)
-    button.addEventListener('click', () =>
-      offerBackup(backup, '서버 백업', async () => {
-        if (readConfig()) return {}
-        const digest = await getDigest(JSON.stringify(await readAll()))
-        try {
-          writeConfig({ key, savedAt: savedAt.toISOString(), digest, failed: false })
-        } catch {
-          return { error: storageUnavailable }
-        }
-        return { message: '이 휴대폰에서도 자동 백업을 이어서 켰어요.' }
-      })
-    )
+    button.addEventListener('click', () => {
+      const config = readConfig()
+      const notice =
+        config && config.key !== key ? '다른 복구 키로 교체하면 자동 백업이 꺼져요. 기존 서버 백업은 그대로예요.' : ''
+      return offerBackup(backup, '서버 백업', (replace) => restoreVersion(key, savedAt, replace), notice)
+    })
     item.append(button)
     versionList.append(item)
   }
@@ -280,7 +308,12 @@ export function setupAutoBackup() {
   enableButton.addEventListener('click', enable)
   saveNowButton.addEventListener('click', () =>
     withButton(saveNowButton, async () => {
-      writeConfig(await upload(readConfig().key))
+      const { key } = readConfig()
+      const snapshot = await readSnapshot()
+      if (readConfig()?.key !== key) return
+      const result = await upload(key, snapshot)
+      if (readConfig()?.key !== key) return
+      writeConfig(result)
       status.textContent = ''
       showToast('서버에 백업했어요.')
     })

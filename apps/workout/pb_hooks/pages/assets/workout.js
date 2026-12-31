@@ -5,6 +5,7 @@ import { describeRoutineDuration } from './workout-exercises.js'
 import { setupPresets } from './workout-presets.js'
 import { openRecords, refreshRecords, updateTodayMarks } from './workout-records.js'
 import {
+  clearPendingCompletions,
   discardSession,
   readSession,
   requestSessionClose,
@@ -421,6 +422,7 @@ setupSession(
 )
 setupPresets(openEditor)
 setupBackup(async () => {
+  clearPendingCompletions()
   discardSession()
   savedRoutines = await listRoutines()
   refreshRoutines()

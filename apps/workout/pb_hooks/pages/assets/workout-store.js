@@ -189,13 +189,14 @@ export function deleteRecord(id) {
 }
 
 /**
- * 완료 기록을 추가하고 id를 반환합니다.
+ * 완료 기록을 추가합니다.
  * @param {object} routine 완료한 루틴
  * @param {number | null} elapsedSeconds 실제 소요 시간(초), 측정하지 않으면 null
  * @param {number} [completedAt] 완료 시각(ms)
- * @returns {Promise<number>}
+ * @param {boolean} [retry] 저장 도중 중단된 기록인지 여부
+ * @returns {Promise<void>}
  */
-export function addRecord(routine, elapsedSeconds, completedAt = Date.now()) {
+export async function addRecord(routine, elapsedSeconds, completedAt = Date.now(), retry = false) {
   const record = {
     routineId: routine.id,
     name: routine.name,
@@ -203,5 +204,18 @@ export function addRecord(routine, elapsedSeconds, completedAt = Date.now()) {
     elapsedSeconds,
     date: new Date(completedAt).toISOString(),
   }
-  return accessStore('completed-workouts', 'readwrite', (store) => store.add(record))
+  await accessStore('completed-workouts', 'readwrite', (store) => {
+    if (!retry) return store.add(record)
+    // 저장 직후 탭이 닫혀 임시본만 남아도 같은 트랜잭션에서 중복을 걸러냅니다.
+    const request = store.getAll()
+    request.onsuccess = () => {
+      if (request.result.some((item) => item.date === record.date && item.routineId === record.routineId)) return
+      try {
+        store.add(record)
+      } catch {
+        store.transaction.abort()
+      }
+    }
+    return request
+  })
 }

@@ -21,6 +21,12 @@ const recordsStatus = document.querySelector('#records-status')
 const deleteRecordDialog = document.querySelector('#delete-record-dialog')
 const deleteRecordName = document.querySelector('#delete-record-name')
 
+const trainingLoadError = createLoadError()
+const recordsLoadError = createLoadError()
+training.querySelector('.training-message').after(trainingLoadError)
+recordsStatus.before(recordsLoadError)
+const deleteError = '기록을 삭제하지 못했어요.'
+
 let pendingDeleteRecordId
 let completedToday = new Set()
 let recordEntries = []
@@ -29,6 +35,14 @@ let monthOffset = 0
 let selectedDay = null
 
 let loaded = false
+let emptyMessage = ''
+
+function createLoadError() {
+  const status = document.createElement('p')
+  status.className = 'muted'
+  status.setAttribute('role', 'status')
+  return status
+}
 
 function describeDay(date) {
   const now = new Date()
@@ -149,11 +163,14 @@ function moveMonth(button, offset) {
 }
 
 function renderRecords(entries) {
-  recordsStatus.textContent = entries.length
-    ? ''
-    : recordEntries.length
-      ? '이 달에는 완료한 운동이 없어요.'
-      : '아직 완료한 운동이 없어요.'
+  if (!recordsStatus.textContent || recordsStatus.textContent === emptyMessage) {
+    emptyMessage = entries.length
+      ? ''
+      : recordEntries.length
+        ? '이 달에는 완료한 운동이 없어요.'
+        : '아직 완료한 운동이 없어요.'
+    recordsStatus.textContent = emptyMessage
+  }
   recordList.replaceChildren()
   const days = new Map()
   for (const entry of entries.toReversed()) {
@@ -292,8 +309,12 @@ export async function refreshRecords(reload = true) {
       renderWeek(recordEntries)
       updateTodayMarks()
     }
+    trainingLoadError.textContent = ''
+    recordsLoadError.textContent = ''
   } catch {
-    recordsStatus.textContent = '운동 기록을 불러오지 못했어요.'
+    const message = '운동 기록을 불러오지 못했어요.'
+    trainingLoadError.textContent = training.hidden ? '' : message
+    recordsLoadError.textContent = records.hidden ? '' : message
   }
 }
 
@@ -306,11 +327,12 @@ deleteRecordDialog.addEventListener('close', async () => {
 
   try {
     await deleteRecord(id)
+    if (recordsStatus.textContent === deleteError) recordsStatus.textContent = ''
     await refreshRecords()
     if (!records.hidden) document.querySelector('#records-title').focus()
     showToast('기록을 삭제했어요.')
   } catch {
-    recordsStatus.textContent = '기록을 삭제하지 못했어요.'
+    recordsStatus.textContent = deleteError
   }
 })
 

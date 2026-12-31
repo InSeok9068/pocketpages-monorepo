@@ -17,7 +17,7 @@ const cancelImport = document.querySelector('#cancel-import')
 const confirmImport = document.querySelector('#confirm-import')
 
 let pendingBackup = null
-let afterImport = null
+let applyBackup = null
 
 function requireValid(condition) {
   if (!condition) throw new Error('Invalid backup')
@@ -31,7 +31,12 @@ function isRest(value) {
   return isWithin(value, 0, 600)
 }
 
-function parseRow(row) {
+/**
+ * 저장된 운동 설정을 검증합니다.
+ * @param {object} row 운동 설정
+ * @returns {object} 검증한 설정
+ */
+export function parseRow(row) {
   requireValid(typeof row?.exercise === 'string' && Object.hasOwn(exercises, row.exercise))
   const exercise = exercises[row.exercise]
   requireValid(isWithin(row.sets, 1, 20) && isWithin(row.target, 1, targetMax(exercise)) && isRest(row.rest))
@@ -135,7 +140,7 @@ function rememberBackup() {
  */
 export function showBackupView(id, message = '') {
   pendingBackup = null
-  afterImport = null
+  applyBackup = null
   for (const view of views) view.hidden = view.id !== id
   status.textContent = message
   dialog.scrollTop = 0
@@ -217,10 +222,11 @@ async function readFile() {
  * 현재 데이터와 비교해 보여 주고 교체할지 묻습니다.
  * @param {{ routines: object[], records: object[] }} backup 검사한 백업
  * @param {string} source 백업의 출처
- * @param {() => Promise<{ message?: string, error?: string }>} [onApplied] 교체 후 추가 안내나 오류를 반환하는 함수
+ * @param {(replace: () => Promise<void>) => Promise<{ message?: string, error?: string }>} [apply] 데이터와 자동 백업 설정을 함께 교체하는 함수
+ * @param {string} [notice] 교체 전 안내
  * @returns {Promise<void>}
  */
-export async function offerBackup(backup, source, onApplied) {
+export async function offerBackup(backup, source, apply, notice = '') {
   try {
     summary.textContent = `현재 ${describeBackup(await readAll())} → ${source} ${describeBackup(backup)}`
   } catch {
@@ -228,26 +234,27 @@ export async function offerBackup(backup, source, onApplied) {
     return
   }
   if (!dialog.open) return
-  showBackupView('import-confirm')
+  showBackupView('import-confirm', notice)
   pendingBackup = backup
-  afterImport = onApplied
+  applyBackup = apply
   cancelImport.focus()
 }
 
 async function applyImport(onImported) {
   if (!pendingBackup) return
   const backup = pendingBackup
-  const onApplied = afterImport
+  const replace = () => replaceAll(backup)
   pendingBackup = null
+  let result
   try {
-    await replaceAll(backup)
+    result = applyBackup ? await applyBackup(replace) : await replace()
   } catch {
     showMenu('가져오지 못했어요. 기존 데이터는 그대로예요.')
     importButton.focus()
     return
   }
   await onImported()
-  const result = await onApplied?.()
+
   const message = `${describeBackup(backup)}를 가져왔어요.`
   if (result?.error) showMenu(`${message} ${result.error}`)
   else {

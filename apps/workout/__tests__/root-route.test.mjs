@@ -996,16 +996,44 @@ test('a failed completion write is reported without adding a phantom record', as
     await expect(page.locator('#phase-instruction')).toHaveText('운동을 마쳤지만 기록을 저장하지 못했어요.')
     await expect(page.locator('#training-status')).toHaveText('완료 기록을 저장하지 못했어요.')
     assert.deepEqual(await readRecords(page), [])
-    await button('운동 목록으로').click()
-    await expect(page.locator('#week-count')).toHaveText('0일 · 0회 완료')
-
+    const snapshot = () =>
+      page.evaluate(() => {
+        const storage = globalThis.localStorage
+        const key = Object.keys(storage).find((name) => name.startsWith('workout-completion:'))
+        return key && { key, value: JSON.parse(storage.getItem(key)) }
+      })
+    const first = await snapshot()
+    await button('다시 저장').click()
+    await expect(button('다시 저장')).toBeEnabled()
     await page.evaluate(() => {
       globalThis.failWorkoutWrite = false
     })
-    await finish()
+    await button('다시 저장').click()
+    await expect(button('다시 저장')).toHaveCount(0)
     await button('운동 목록으로').click()
     await expect(page.locator('#week-count')).toHaveText('1일 · 1회 완료')
-    assert.equal((await readRecords(page)).length, 1)
+    assert.equal(await snapshot(), undefined)
+
+    await page.reload()
+    await finish()
+    const second = await snapshot()
+    await button('운동 목록으로').click()
+    await expect(button('다시 저장')).toBeVisible()
+    // 저장 직후 임시본을 지우기 전에 종료된 경우도 함께 복구합니다.
+    await page.evaluate(({ key, value }) => globalThis.localStorage.setItem(key, JSON.stringify(value)), first)
+    await page.reload()
+    await expect(page.locator('#pending-completions')).toContainText('2개')
+    await page.evaluate(() => {
+      globalThis.failWorkoutWrite = false
+    })
+    await button('다시 저장').click()
+    await expect(page.locator('#week-count')).toHaveText('1일 · 2회 완료')
+    const records = await readRecords(page)
+    assert.equal(records.length, 2)
+    assert.equal(records[1].date, new Date(second.value.completedAt).toISOString())
+    assert.equal(records[1].elapsedSeconds, second.value.elapsedSeconds)
+    assert.deepEqual(records[1].rows, second.value.rows)
+    assert.equal(await snapshot(), undefined)
   } finally {
     await browser.close()
   }
@@ -2902,6 +2930,47 @@ test('existing single routine is migrated once into the saved list', async () =>
     const [record] = await readRecords(page)
     assert.equal(record.routineId, 1)
     assert.deepEqual(record.rows, [])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('record read errors follow the visible tab and recovery preserves other messages', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.addInitScript(() => {
+      const getAll = globalThis.IDBObjectStore.prototype.getAll
+      globalThis.IDBObjectStore.prototype.getAll = function (...args) {
+        if (this.name === 'completed-workouts' && !globalThis.document.documentElement.hasAttribute('data-retry')) {
+          throw new Error('Record read failed')
+        }
+        return getAll.apply(this, args)
+      }
+    })
+    await page.goto(`${service.baseUrl}/`)
+    const error = '운동 기록을 불러오지 못했어요.'
+    const training = page.locator('#training')
+    const records = page.locator('#records')
+    const empty = '저장된 루틴이 없어요. 먼저 루틴을 만들어 보세요.'
+    await expect(page.locator('#training-status')).toHaveText(empty)
+    await expect(training.getByText(error, { exact: true })).toBeVisible()
+    await expect(records).not.toContainText(error)
+
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '기록' }).click()
+    await expect(records.getByText(error, { exact: true })).toBeVisible()
+    await expect(training).not.toContainText(error)
+    const other = '기록을 삭제하지 못했어요.'
+    await page.evaluate(async (message) => {
+      globalThis.document.querySelector('#records-status').textContent = message
+      globalThis.document.documentElement.setAttribute('data-retry', '')
+      const { imports } = JSON.parse(globalThis.document.querySelector('script[type="importmap"]').textContent)
+      const { refreshRecords } = await import(imports['/assets/workout-records.js'])
+      await refreshRecords()
+    }, other)
+    await expect(records).not.toContainText(error)
+    await expect(page.locator('#records-status')).toHaveText(other)
+    await expect(page.locator('#training-status')).toHaveText(empty)
   } finally {
     await browser.close()
   }

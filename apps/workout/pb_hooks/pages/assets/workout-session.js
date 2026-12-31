@@ -15,6 +15,7 @@ import {
   getSetSideSeconds,
   prepSeconds,
 } from './workout-exercises.js'
+import { parseRow } from './workout-backup.js'
 import { activeDaysAtCompletion } from './workout-records.js'
 import { setSpeechControlVisible, setupSpeech } from './workout-speech.js'
 import { addRecord } from './workout-store.js'
@@ -355,6 +356,99 @@ function finishSet() {
   advanceExercise(row.sets)
 }
 
+const pendingPrefix = 'workout-completion:'
+const pending = new Map()
+const pendingPanel = document.querySelector('#pending-completions')
+const retryAll = document.querySelector('#retry-completions')
+const retryCurrent = document.querySelector('#retry-completion')
+let currentCompletion = null
+
+function showPending() {
+  const count = pending.size
+  pendingPanel.hidden = !count
+  pendingPanel.querySelector('p').textContent = count ? `아직 저장하지 못한 운동 기록이 ${count}개 있어요.` : ''
+  retryAll.disabled = Array.from(pending.values()).some((item) => item.saving)
+}
+
+function loadPending() {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(pendingPrefix)) continue
+      try {
+        const { id, name, rows, elapsedSeconds, completedAt } = JSON.parse(localStorage.getItem(key))
+        if (
+          key !== pendingPrefix + completedAt
+          || !Number.isSafeInteger(completedAt)
+          || !Number.isFinite(new Date(completedAt).getTime())
+          || !Number.isSafeInteger(id)
+          || id < 1
+          || typeof name !== 'string'
+          || !name.trim()
+          || !Number.isSafeInteger(elapsedSeconds)
+          || elapsedSeconds < 0
+          || !Array.isArray(rows)
+          || !rows.length
+        )
+          continue
+        pending.set(completedAt, { id, name, rows: rows.map(parseRow), elapsedSeconds, completedAt })
+      } catch {
+        // 손상된 항목이 다른 완료 기록의 복구를 막지 않도록 합니다.
+      }
+    }
+  } catch {
+    // 임시 저장소가 차단되면 현재 화면에서만 재시도할 수 있습니다.
+  }
+  showPending()
+}
+
+function forgetCompletion(completedAt) {
+  pending.delete(completedAt)
+  try {
+    localStorage.removeItem(pendingPrefix + completedAt)
+  } catch {
+    // 임시본이 남아도 재시도 시 저장된 기록을 중복 추가하지 않습니다.
+  }
+}
+
+/** 백업 교체 전 데이터에 속하는 미저장 기록을 정리합니다. */
+export function clearPendingCompletions() {
+  for (const completedAt of pending.keys()) forgetCompletion(completedAt)
+  showPending()
+}
+
+async function saveCompletion(item, retry) {
+  if (!item || item.saving || !pending.has(item.completedAt)) return
+  item.saving = true
+  retryAll.disabled = true
+  if (item === currentCompletion) retryCurrent.disabled = true
+  const { completedAt, elapsedSeconds } = item
+  try {
+    await addRecord(item, elapsedSeconds, completedAt, retry)
+  } catch {
+    item.saving = false
+    showPending()
+    if (item === currentCompletion) {
+      instruction.textContent = '운동을 마쳤지만 기록을 저장하지 못했어요.'
+      retryCurrent.hidden = false
+      retryCurrent.disabled = false
+    }
+    onSaveError()
+    return
+  }
+  forgetCompletion(completedAt)
+  showPending()
+  if (item === currentCompletion) {
+    discardSession()
+    retryCurrent.hidden = true
+    instruction.textContent = item.name
+    weekLabel.textContent = `이번 주 ${activeDaysAtCompletion(completedAt)}일째 운동했어요.`
+    weekLabel.hidden = false
+    if (retry) action.focus()
+  }
+  onSaved()
+  if (retry && !pending.size) showToast('운동 기록을 저장했어요.')
+}
+
 function advanceExercise(count) {
   const skipped = count < routine[exerciseIndex].sets
   completedSets.push(count)
@@ -372,26 +466,20 @@ function advanceExercise(count) {
     elapsedLabel.textContent = `실제 소요 시간 ${formatElapsedDuration(elapsedSeconds)}`
     endButton.hidden = true
     setSpeechControlVisible(false)
-    discardSession()
+    currentCompletion = { id: activeRoutine.id, name: activeRoutine.name, rows, elapsedSeconds, completedAt }
+    pending.set(completedAt, currentCompletion)
+    try {
+      localStorage.setItem(pendingPrefix + completedAt, JSON.stringify(currentCompletion))
+      discardSession()
+    } catch {
+      // 임시본을 쓸 수 없으면 기존 이어하기 지점을 저장 완료까지 유지합니다.
+    }
     const partial = routine.some((row, index) => row.sets !== completedSets[index])
     showPhase('complete', partial ? '운동 완료' : '루틴 완료', activeRoutine.name, '운동 목록으로', closeSession)
     summary.textContent = `운동 ${rows.length}개 · 총 ${totalSets}세트`
     playCue('complete')
     allowScreenSleep()
-    addRecord({ ...activeRoutine, rows }, elapsedSeconds, completedAt).then(
-      () => {
-        if (nextAction === closeSession && !session.hidden) {
-          weekLabel.textContent = `이번 주 ${activeDaysAtCompletion(completedAt)}일째 운동했어요.`
-          weekLabel.hidden = false
-        }
-        onSaved()
-      },
-      () => {
-        if (nextAction === closeSession && !session.hidden)
-          instruction.textContent = '운동을 마쳤지만 기록을 저장하지 못했어요.'
-        onSaveError()
-      }
-    )
+    saveCompletion(currentCompletion, false)
     return
   }
 
@@ -422,6 +510,8 @@ function showRest() {
 }
 
 function closeSession() {
+  currentCompletion = null
+  retryCurrent.hidden = true
   activeRoutine = null
   discardSession()
   onClose()
@@ -519,6 +609,11 @@ export function setupSession(handleClose, handleSaved, handleSaveError) {
   onClose = handleClose
   onSaved = handleSaved
   onSaveError = handleSaveError
+  loadPending()
+  retryCurrent.addEventListener('click', () => saveCompletion(currentCompletion, true))
+  retryAll.addEventListener('click', async () => {
+    for (const item of [...pending.values()]) await saveCompletion(item, true)
+  })
   playbackButton.addEventListener('click', () => {
     if (!demo.dataset.playback) {
       resetTimer()
