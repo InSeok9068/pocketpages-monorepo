@@ -1,3 +1,5 @@
+/* global process, console, URL */
+/* global window, document, localStorage, PerformanceObserver, Event */
 // 수동 측정 전용. 로컬 EPUB의 본문, 경로, 위치 문자열은 출력하지 않는다.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -48,43 +50,49 @@ async function run(id, font) {
     await page.goto('/books/book/read')
     await waitUntilReady(page)
     await page.waitForFunction(
-      () => Alpine.$data(document.querySelector('section[x-data]')).progressLocationsStatus === 'ready',
+      () => window.Alpine.$data(document.querySelector('section[x-data]')).progressLocationsStatus === 'ready',
       null,
       { timeout: 90000 }
     )
     await page.evaluate((i) => {
-      window.c = Alpine.$data(document.querySelector('section[x-data]'))
-      c.goToTocItem({ href: __book.spine.spineItems[i].href, label: 'test' })
+      window.c = window.Alpine.$data(document.querySelector('section[x-data]'))
+      window.c.goToTocItem({ href: window.__book.spine.spineItems[i].href, label: 'test' })
     }, chapter)
     await page.waitForFunction(
-      (i) => __book.rendition.manager.views.all().some((v) => v.section.index === i && v.contents?.document?.body),
+      (i) =>
+        window.__book.rendition.manager.views.all().some((v) => v.section.index === i && v.contents?.document?.body),
       chapter
     )
     await wait(1800)
     const setup = await page.evaluate((i) => {
-      const manager = __book.rendition.manager
+      const manager = window.__book.rendition.manager
       const frame = manager.views
         .all()
         .find((v) => v.section.index === i)
         .iframe.getBoundingClientRect()
-      window.box = manager.container
+      const box = manager.container
+      window.box = box
       box.scrollTop += frame.top - box.getBoundingClientRect().top + (frame.height - box.clientHeight) * 0.4
       window.long = []
-      new PerformanceObserver((list) => long.push(...list.getEntries().map((e) => e.duration))).observe({
+      new PerformanceObserver((list) => window.long.push(...list.getEntries().map((e) => e.duration))).observe({
         type: 'longtask',
       })
       window.scrolls = 0
-      box.addEventListener('scroll', () => scrolls++, { passive: true })
-      return { actual: Number(c.readerFontSizePercent), height: Math.round(frame.height), theme: c.readerTheme }
+      box.addEventListener('scroll', () => window.scrolls++, { passive: true })
+      return {
+        actual: Number(window.c.readerFontSizePercent),
+        height: Math.round(frame.height),
+        theme: window.c.readerTheme,
+      }
     }, chapter)
     assert.equal(setup.actual, font)
     assert.equal(setup.theme, 'night')
     await wait(6500)
     async function sample(label, action) {
       const top = await page.evaluate(() => {
-        long.length = 0
+        window.long.length = 0
         window.scrolls = 0
-        return box.scrollTop
+        return window.box.scrollTop
       })
       const start = requests.length
       const a = await metrics()
@@ -92,11 +100,11 @@ async function run(id, font) {
       const b = await metrics()
       const details = await page.evaluate(
         (top) => ({
-          long,
-          scrolls,
-          delta: Math.round(box.scrollTop - top),
-          conflict: c.positionConflictOpen,
-          finish: c.finishPromptOpen,
+          long: window.long,
+          scrolls: window.scrolls,
+          delta: Math.round(window.box.scrollTop - top),
+          conflict: window.c.positionConflictOpen,
+          finish: window.c.finishPromptOpen,
           visible: document.visibilityState,
         }),
         top
@@ -126,7 +134,7 @@ async function run(id, font) {
       for (let i = 1; i <= 3; i++) {
         await sample('scroll-' + rate + 'x-' + i, async () => {
           for (const d of [1, 1, -1, -1]) {
-            await page.evaluate((d) => box.scrollBy({ top: d * 540, behavior: 'smooth' }), d)
+            await page.evaluate((d) => window.box.scrollBy({ top: d * 540, behavior: 'smooth' }), d)
             await wait(1100)
           }
         })
