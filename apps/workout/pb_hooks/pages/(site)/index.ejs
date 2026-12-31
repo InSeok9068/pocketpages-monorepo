@@ -114,6 +114,13 @@
       내 루틴
     </h1>
     <button
+      id="open-tips"
+      class="quiet"
+      type="button"
+      aria-haspopup="dialog">
+      팁
+    </button>
+    <button
       id="open-presets"
       class="quiet"
       type="button"
@@ -235,6 +242,34 @@
         </button>
       </div>
     </div>
+  </dialog>
+
+  <dialog
+    id="tips-dialog"
+    class="delete-dialog"
+    aria-labelledby="tips-title">
+    <h1 id="tips-title">루틴 조절 팁</h1>
+    <p>운동이 편해지면 한 번에 하나씩만 바꿔 보세요.</p>
+    <dl class="tips-list">
+      <dt>횟수 늘리기</dt>
+      <dd>12회가 편하면 15회, 20회로 늘려요. 버티는 운동은 60초까지 늘려요.</dd>
+      <dt>천천히 하기</dt>
+      <dd>1회 시간을 3초에서 4~5초로 늘리고, 천천히 내려가요.</dd>
+      <dt>휴식 줄이기</dt>
+      <dd>세트 사이 휴식을 60초에서 45초로 줄여요.</dd>
+      <dt>무게 올리기</dt>
+      <dd>20회도 편하면 무게를 올리고, 10~12회부터 다시 시작해요.</dd>
+    </dl>
+    <p>자세가 무너지면 이전 설정으로 돌아가고, 아프면 멈추세요.</p>
+    <form
+      class="actions"
+      method="dialog">
+      <button
+        type="submit"
+        autofocus>
+        닫기
+      </button>
+    </form>
   </dialog>
 
   <dialog

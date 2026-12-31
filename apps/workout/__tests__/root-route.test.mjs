@@ -1888,6 +1888,30 @@ test('ready-made routines show their contents before filling the editor', async 
   }
 })
 
+test('routine tips open from the library and fit a Galaxy S25 PWA', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    await page.goto(`${service.baseUrl}/#library`)
+    const open = page.getByRole('button', { name: '팁', exact: true })
+    const tips = page.getByRole('dialog', { name: '루틴 조절 팁' })
+    await open.click()
+    await expect(tips.locator('dt')).toHaveText(['횟수 늘리기', '천천히 하기', '휴식 줄이기', '무게 올리기'])
+    assert.deepEqual(
+      await tips.evaluate((dialog) => [
+        dialog.scrollWidth - dialog.clientWidth,
+        dialog.scrollHeight - dialog.clientHeight,
+      ]),
+      [0, 0]
+    )
+    await tips.getByRole('button', { name: '닫기' }).click()
+    await expect(tips).toBeHidden()
+    await expect(open).toBeFocused()
+  } finally {
+    await browser.close()
+  }
+})
+
 test('exercises inside a routine can be reordered and saved', async () => {
   const browser = await chromium.launch()
   try {

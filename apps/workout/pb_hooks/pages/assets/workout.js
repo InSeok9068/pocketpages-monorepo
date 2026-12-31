@@ -388,6 +388,7 @@ window.addEventListener('hashchange', (event) => {
   if (!viewUrl && event.newURL === location.href) openSection()
 })
 newButton.addEventListener('click', () => openEditor())
+document.querySelector('#open-tips').addEventListener('click', () => document.querySelector('#tips-dialog').showModal())
 reorderButton.addEventListener('click', () => {
   setReordering(reorderButton.getAttribute('aria-pressed') !== 'true')
   libraryStatus.textContent = ''
