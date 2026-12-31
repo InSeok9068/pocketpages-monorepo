@@ -52,7 +52,7 @@
     const viewport = window.visualViewport
     if (!viewport) return
     function fitDiary() {
-      if (viewport.scale !== 1 || document.activeElement?.matches('textarea, input, [contenteditable]')) return
+      if (viewport.scale !== 1 || isEditingText()) return
       const height = Math.min(viewport.height, window.innerHeight)
       if (height > 0) document.body.style.setProperty('--diary-visible-height', `${height}px`)
     }
@@ -61,7 +61,23 @@
     window.addEventListener('resize', fitDiary)
     viewport.addEventListener('resize', fitDiary)
   })
+  document.addEventListener('DOMContentLoaded', () => {
+    const input = document.querySelector('[data-deario-diary-input]:enabled:not([readonly])')
+    if (!input || document.activeElement !== document.body || location.hash) return
+
+    // 첫 포커스만으로는 편집으로 보지 않아, 바로 날짜를 넘길 수 있다.
+    input.focus({ preventScroll: true })
+    if (document.activeElement !== input) return
+    input.dataset.initialFocus = ''
+    for (const event of ['click', 'keydown', 'input', 'blur']) {
+      input.addEventListener(event, () => delete input.dataset.initialFocus, { once: true })
+    }
+  })
   document.addEventListener('DOMContentLoaded', initDialogLoading)
+
+  function isEditingText() {
+    return document.activeElement?.matches('textarea:not([data-initial-focus]), input, [contenteditable]')
+  }
 
   // 저장이 끝난 뒤에만 로그아웃합니다.
   async function handleLogoutSubmit(event) {
@@ -330,7 +346,7 @@
     (event) => {
       swipeStart = null
       if (event.touches.length !== 1 || !event.target.closest('#diary-editor')) return
-      if (event.target.closest('input, button, a') || document.activeElement?.matches('textarea')) return
+      if (event.target.closest('input, button, a') || isEditingText()) return
       const inDiary = event.target.matches('[data-deario-diary-input]')
       if (event.target.matches('textarea') && !inDiary) return
       const touch = event.touches[0]
@@ -358,7 +374,7 @@
       const dx = touch.clientX - start.x
       const dy = Math.abs(touch.clientY - start.y)
       if (start.inDiary) {
-        if (Math.abs(dx) < 90 || dy > 24 || document.activeElement?.matches('textarea')) return
+        if (Math.abs(dx) < 90 || dy > 24 || isEditingText()) return
       } else if (Math.abs(dx) < 60 || Math.abs(dx) < dy * 2) return
       document.getElementById(dx < 0 ? 'next-day' : 'prev-day')?.click()
     },

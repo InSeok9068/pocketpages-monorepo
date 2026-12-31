@@ -46,6 +46,12 @@ try {
   await page.context().addCookies([...user.cookies].map(([name, value]) => ({ name, value, url: service.baseUrl })))
   await visit('/?date=20260105')
   const input = page.locator('[data-deario-diary-input]')
+  const touch = await page.context().newCDPSession(page)
+  assert.ok(await input.evaluate((field) => field.matches(':focus:read-write')))
+  await swipeDiary(-140)
+  await page.waitForSelector('[data-deario-date="20260106"]')
+  assert.ok(!(await input.evaluate((field) => field.matches(':focus'))))
+  await visit('/?date=20260105')
   const outline = () => input.evaluate((field) => globalThis.getComputedStyle(field).outlineStyle)
   await input.tap()
   assert.equal(await outline(), 'none')
@@ -123,7 +129,6 @@ try {
   await page.waitForSelector('[data-deario-date="20260105"]')
   assert.equal(await input.inputValue(), '오늘의 일기')
   await checkIcons()
-  const touch = await page.context().newCDPSession(page)
   async function swipeDiary(dx, dy = 0) {
     const box = await input.boundingBox()
     const x = box.x + (box.width - dx) / 2
