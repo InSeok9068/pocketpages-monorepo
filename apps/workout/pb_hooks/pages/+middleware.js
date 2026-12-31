@@ -8,24 +8,6 @@ function isApiPath(pathname) {
 }
 
 /**
- * xapi 경로 여부를 판단합니다.
- * @param {string} pathname 확인할 경로
- * @returns {boolean}
- */
-function isXapiPath(pathname) {
-  return pathname.startsWith('/xapi/')
-}
-
-/**
- * HTMX 요청 여부를 판단합니다.
- * @param {Pick<import('pocketpages').PagesRequest, 'header'>} request 요청 객체
- * @returns {boolean}
- */
-function isHtmxRequest(request) {
-  return String(request.header('HX-Request') || '').toLowerCase() === 'true'
-}
-
-/**
  * HTML 표시 문자열을 이스케이프합니다.
  * @param {string} value 표시할 문자열
  * @returns {string}
@@ -80,18 +62,9 @@ function renderErrorPage(title, message, detail) {
   )
 }
 
-/**
- * HTMX 오류 조각을 반환합니다.
- * @param {string} message 안내 문구
- * @returns {string}
- */
-function renderHtmxErrorAlert(message) {
-  return '<div><strong>오류</strong><span>' + escapeHtml(message) + '</span></div>'
-}
-
 /** @type {PocketPagesNextMiddlewareFunc} */
 module.exports = function (api, next) {
-  const { dbg, env, error, request, redirect, response } = api
+  const { env, error, request, response } = api
   const pathname = String(request.url.pathname || '')
   const appEnv = String(env('APP_ENV') || 'development').trim()
   const isDevelopment = appEnv === 'development'
@@ -112,22 +85,6 @@ module.exports = function (api, next) {
       return response.json(500, {
         ok: false,
         message: isDevelopment ? errorMessage : fallbackMessage,
-      })
-    }
-
-    if (isXapiPath(pathname)) {
-      if (isHtmxRequest(request)) {
-        return response.html(200, renderHtmxErrorAlert(fallbackMessage))
-      }
-
-      dbg('workout/global-error-boundary:redirect', {
-        status: 303,
-        redirectTo: '/',
-        message: fallbackMessage,
-      })
-      return redirect('/', {
-        status: 303,
-        message: fallbackMessage,
       })
     }
 

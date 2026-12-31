@@ -1,5 +1,6 @@
 import { backupVersion, describeBackup, offerBackup, readBackup, showBackupView } from './workout-backup.js'
 import { readAll } from './workout-store.js'
+import { showToast } from './workout-toast.js'
 import {
   clearVault,
   createRecoveryKey,
@@ -167,7 +168,8 @@ async function openSettings() {
 async function copyKey() {
   try {
     await navigator.clipboard.writeText(keyText.textContent)
-    status.textContent = '복구 키를 복사했어요. 다른 곳에 붙여 넣어 보관해 주세요.'
+    status.textContent = ''
+    showToast('복구 키를 복사했어요. 다른 곳에 붙여 넣어 보관해 주세요.')
   } catch {
     status.textContent = '복사하지 못했어요. 키를 길게 눌러 직접 복사해 주세요.'
   }
@@ -189,7 +191,8 @@ async function enable() {
   }
   await withButton(enableButton, async () => {
     writeConfig(await upload(newKey))
-    showBackupView('backup-menu', '자동 백업을 켰어요. 첫 백업도 올렸어요.')
+    showBackupView('backup-menu')
+    showToast('자동 백업을 켰어요. 첫 백업도 올렸어요.')
     settingsButton.focus()
   })
 }
@@ -198,7 +201,8 @@ function turnOff(message) {
   cancelRetry()
   localStorage.removeItem(storageKey)
   showSummary()
-  showBackupView('backup-menu', message)
+  showBackupView('backup-menu')
+  showToast(message)
   settingsButton.focus()
 }
 
@@ -215,14 +219,14 @@ function showVersions(key, versions) {
     button.append(date, detail)
     button.addEventListener('click', () =>
       offerBackup(backup, '서버 백업', async () => {
-        if (readConfig()) return ''
+        if (readConfig()) return {}
         const digest = await getDigest(JSON.stringify(await readAll()))
         try {
           writeConfig({ key, savedAt: savedAt.toISOString(), digest, failed: false })
         } catch {
-          return ` ${storageUnavailable}`
+          return { error: storageUnavailable }
         }
-        return ' 이 휴대폰에서도 자동 백업을 이어서 켰어요.'
+        return { message: '이 휴대폰에서도 자동 백업을 이어서 켰어요.' }
       })
     )
     item.append(button)
@@ -277,7 +281,8 @@ export function setupAutoBackup() {
   saveNowButton.addEventListener('click', () =>
     withButton(saveNowButton, async () => {
       writeConfig(await upload(readConfig().key))
-      status.textContent = '서버에 백업했어요.'
+      status.textContent = ''
+      showToast('서버에 백업했어요.')
     })
   )
   disableButton.addEventListener('click', () => {

@@ -281,6 +281,15 @@ export const exercises = {
   },
 }
 
+/**
+ * 운동 단위에 따른 최대 목표를 반환합니다.
+ * @param {{ unit: string }} exercise 운동 정보
+ * @returns {number} 최대 횟수 또는 시간(초)
+ */
+export function targetMax(exercise) {
+  return exercise.unit === '초' ? 600 : 100
+}
+
 const durationFormatter =
   typeof Intl.DurationFormat === 'function' ? new Intl.DurationFormat('ko-KR', { style: 'narrow' }) : null
 

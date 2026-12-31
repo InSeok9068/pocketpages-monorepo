@@ -75,6 +75,9 @@ test('the workout manifest and install icons are served from the home page', asy
 test('concurrent module requests are all served', async () => {
   const paths = [
     'workout',
+    'workout-editor',
+    'workout-records',
+    'workout-toast',
     'workout-store',
     'workout-device',
     'workout-backup',
@@ -162,7 +165,7 @@ test('mobile users create, save, edit and run separate routines', async () => {
     await second.getByLabel('유지 시간(초)', { exact: true }).fill('1')
     await expect(second.getByLabel('1회 시간(초)', { exact: true })).toBeHidden()
     await page.getByRole('button', { name: '루틴 등록' }).click()
-    await expect(page.getByRole('status')).toHaveText('이 브라우저에 루틴을 저장했어요.')
+    await expect(page.locator('#toast')).toHaveText('이 브라우저에 루틴을 저장했어요.')
     await page.getByRole('button', { name: '새 루틴 만들기' }).click()
     await page.getByLabel('루틴 이름').fill('아침 홈트')
     await page.locator('select[name="exercise"]').selectOption('squat')
@@ -270,7 +273,7 @@ test('mobile users create, save, edit and run separate routines', async () => {
     await expect(evening).toBeVisible()
     await remove.click()
     await dialog.getByRole('button', { name: '루틴 삭제' }).click()
-    await expect(page.getByRole('status')).toHaveText('루틴을 삭제했어요.')
+    await expect(page.locator('#toast')).toHaveText('루틴을 삭제했어요.')
     await page.reload()
     await expect(page.getByRole('article', { name: '아침 홈트' })).toBeVisible()
     await expect(evening).toHaveCount(0)
@@ -306,7 +309,10 @@ test('check-only routines record a completion without opening a session', async 
     await nav.getByRole('link', { name: '운동' }).click()
     const quick = page.getByRole('article', { name: '계단 오르기' })
     await quick.getByRole('button', { name: '완료 기록' }).click()
-    await expect(page.getByRole('status')).toHaveText('계단 오르기 완료를 기록했어요.')
+    await expect(page.locator('#toast')).toHaveText('계단 오르기 완료를 기록했어요.')
+    await expect(page.locator('#toast')).toHaveCSS('position', 'fixed')
+    await expect(page.locator('#training-status')).toBeEmpty()
+    await expect(page.locator('#toast')).toBeEmpty({ timeout: 6000 })
     await expect(page.locator('#session')).toBeHidden()
     await nav.getByRole('link', { name: '기록' }).click()
     await page.reload()
@@ -356,7 +362,7 @@ test('weekly progress follows records and mistaken records can be deleted', asyn
     await remove.click()
     await dialog.getByRole('button', { name: '기록 삭제' }).click()
     await expect(items).toHaveCount(1)
-    await expect(page.getByRole('status')).toHaveText('기록을 삭제했어요.')
+    await expect(page.locator('#toast')).toHaveText('기록을 삭제했어요.')
     await expect(page.locator('#records-title')).toBeFocused()
 
     await nav.getByRole('link', { name: '운동' }).click()
@@ -820,7 +826,7 @@ test('blocked preferences do not prevent workouts or file backups', async () => 
       data.records.map(({ name }) => name),
       ['걷기']
     )
-    await expect(page.locator('#backup-status')).toContainText('백업 파일을 내려받아요')
+    await expect(page.locator('#backup-toast')).toContainText('백업 파일을 내려받아요')
     await button('닫기').click()
     await page.reload()
     await expect(page.locator('#record-list li')).toContainText('걷기')
@@ -861,6 +867,7 @@ test('a failed completion write is reported without adding a phantom record', as
     }
     await finish()
     await expect(page.locator('#phase-instruction')).toHaveText('운동을 마쳤지만 기록을 저장하지 못했어요.')
+    await expect(page.locator('#training-status')).toHaveText('완료 기록을 저장하지 못했어요.')
     assert.deepEqual(await readRecords(page), [])
     await button('운동 목록으로').click()
     await expect(page.locator('#week-count')).toHaveText('0일 · 0회 완료')
@@ -1020,7 +1027,7 @@ test('routines keep the chosen order on the training screen', async () => {
     await expect(library).toHaveText(['셋', '하나', '둘'])
     await expect(up).toBeFocused()
     await expect(up).toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByRole('status')).toHaveText('셋: 1번째')
+    await expect(page.locator('#toast')).toHaveText('셋: 1번째')
     await page.getByRole('button', { name: '하나 아래로 이동' }).click()
     await expect(library).toHaveText(['셋', '둘', '하나'])
     await reorder.click()
@@ -1750,7 +1757,7 @@ test('exercises inside a routine can be reordered and saved', async () => {
     )
     await page.getByRole('button', { name: '운동 1 아래로 이동' }).click()
     await expect(page.getByRole('button', { name: '운동 2 아래로 이동' })).toBeFocused()
-    await expect(page.locator('#save-status')).toHaveText('사이드 레터럴 레이즈: 2번째')
+    await expect(page.locator('#toast')).toHaveText('사이드 레터럴 레이즈: 2번째')
     await page.getByRole('button', { name: '운동 4 위로 이동' }).click()
     await expect(names).toHaveText([
       '밴드 풀어파트',
@@ -1899,6 +1906,7 @@ test('backup files restore routines and records and reject invalid data', async 
       await page.getByRole('button', { name: '새 루틴 만들기' }).click()
       await page.getByLabel('루틴 이름').fill(name)
       await page.locator('select[name="exercise"]').selectOption('squat')
+      await page.locator('input[name="rest"]').fill('17')
       await page.getByRole('button', { name: '루틴 등록' }).click()
     }
     await page.goto(`${service.baseUrl}/#library`)
@@ -1937,6 +1945,8 @@ test('backup files restore routines and records and reject invalid data', async 
     const status = page.locator('#backup-status')
     const brokenRow = structuredClone(data)
     brokenRow.routines[0].rows[0].sets = 0
+    const excessiveReps = structuredClone(data)
+    excessiveReps.routines[0].rows[0].target = 101
     const duplicateId = structuredClone(data)
     duplicateId.routines[1].id = 1
     const missingDuration = structuredClone(data)
@@ -1947,7 +1957,9 @@ test('backup files restore routines and records and reject invalid data', async 
       'not json',
       'null',
       '{}',
-      ...[brokenRow, duplicateId, missingDuration, negativeDuration].map((value) => JSON.stringify(value)),
+      ...[brokenRow, excessiveReps, duplicateId, missingDuration, negativeDuration].map((value) =>
+        JSON.stringify(value)
+      ),
     ]) {
       await choose(Buffer.from(invalid))
       await expect(status).toContainText('바뀐 데이터는 없어요')
@@ -1967,7 +1979,7 @@ test('backup files restore routines and records and reject invalid data', async 
     await page.getByRole('button', { name: '취소' }).click()
     await choose(backup)
     await page.getByRole('button', { name: '교체하기' }).click()
-    await expect(status).toHaveText('루틴 2개·기록 1개를 가져왔어요.')
+    await expect(page.locator('#backup-toast')).toHaveText('루틴 2개·기록 1개를 가져왔어요.')
     await page.getByRole('button', { name: '닫기' }).click()
     await page.reload()
     await expect(page.locator('#record-list li')).toHaveText(/계단 오르기/)
@@ -1998,7 +2010,7 @@ test('mobile export shares a text file and reports cancellation', async () => {
     await page.getByRole('button', { name: '백업' }).click()
     await expect(lastBackup).toHaveText('아직 내보낸 적이 없어요.')
     await page.getByRole('button', { name: '내보내기' }).click()
-    await expect(page.locator('#backup-status')).toHaveText('백업 파일을 공유했어요.')
+    await expect(page.locator('#backup-toast')).toHaveText('백업 파일을 공유했어요.')
     await expect(lastBackup).toHaveText('마지막 내보내기: 11월 1일 (오늘)')
     for (const [date, text] of [
       [new Date(2026, 10, 2, 0, 10), '마지막 내보내기: 11월 1일 (1일 전)'],
@@ -2017,7 +2029,7 @@ test('mobile export shares a text file and reports cancellation', async () => {
       globalThis.cancelShare = true
     })
     await page.getByRole('button', { name: '내보내기' }).click()
-    await expect(page.locator('#backup-status')).toHaveText('내보내기를 취소했어요.')
+    await expect(page.locator('#backup-toast')).toHaveText('내보내기를 취소했어요.')
     await expect(lastBackup).toContainText('61일 전')
     await page
       .locator('#import-file')
@@ -2050,7 +2062,8 @@ test('records are grouped under date headings', async () => {
     ]) {
       await page.clock.setFixedTime(date)
       await complete.click()
-      await expect(page.locator('#record-list li')).toHaveCount(count)
+      await expect(page.locator('#week-count')).toContainText(`${count}회 완료`)
+      await expect(page.locator('#record-list li')).toHaveCount(0)
     }
     await expect(page.locator('#week-summary a[href="#records"]')).toHaveCount(0)
     await nav.getByRole('link', { name: '기록' }).click()
@@ -2458,6 +2471,9 @@ test('actual elapsed time includes preparation and pauses and stops at completio
     assert.equal(record.elapsedSeconds, 81)
     assert.equal(record.date, new Date(now + 141000).toISOString())
     await page.clock.resume()
+    await page.evaluate(() => {
+      globalThis.navigator.canShare = () => false
+    })
     await page.getByRole('button', { name: '백업' }).click()
     const downloading = page.waitForEvent('download')
     await page.getByRole('button', { name: '내보내기' }).click()
@@ -2578,7 +2594,7 @@ test('existing single routine is migrated once into the saved list', async () =>
     await page.getByRole('button', { name: '변경 저장' }).click()
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '운동' }).click()
     await saved.getByRole('button', { name: '완료 기록' }).click()
-    await expect(page.getByRole('status')).toHaveText('내 루틴 완료를 기록했어요.')
+    await expect(page.locator('#toast')).toHaveText('내 루틴 완료를 기록했어요.')
     const [record] = await readRecords(page)
     assert.equal(record.routineId, 1)
     assert.deepEqual(record.rows, [])

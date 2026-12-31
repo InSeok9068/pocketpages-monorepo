@@ -51,6 +51,7 @@ async function openPhone(initScript) {
 const go = (page, name) => page.locator('#bottom-nav').getByRole('link', { name }).click()
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const status = (page) => page.locator('#backup-status')
+const toast = (page) => page.locator('#backup-toast')
 
 async function createCheckRoutine(page, name) {
   await go(page, '루틴')
@@ -84,7 +85,8 @@ async function enable(page) {
   await expect(status(page)).toContainText('먼저 복구 키를 보관')
   await page.getByLabel('복구 키를 보관했어요').check()
   await page.locator('#enable-auto').click()
-  await expect(status(page)).toHaveText('자동 백업을 켰어요. 첫 백업도 올렸어요.')
+  await expect(toast(page)).toHaveText('자동 백업을 켰어요. 첫 백업도 올렸어요.')
+  await expect(status(page)).toBeEmpty()
   await expect(page.locator('#auto-summary')).toContainText('켜짐 · 마지막')
   return key
 }
@@ -124,10 +126,11 @@ test('a second phone restores an encrypted backup with the recovery key', async 
   await versions.last().click()
   await expect(second.locator('#import-summary')).toHaveText('현재 루틴 1개·기록 0개 → 서버 백업 루틴 1개·기록 1개')
   await button(second, '취소').click()
+  await expect(toast(second)).toHaveText('가져오기를 취소했어요.')
   await findWithKey(second, key)
   await versions.first().click()
   await button(second, '교체하기').click()
-  await expect(status(second)).toHaveText('루틴 1개·기록 2개를 가져왔어요. 이 휴대폰에서도 자동 백업을 이어서 켰어요.')
+  await expect(toast(second)).toHaveText('루틴 1개·기록 2개를 가져왔어요. 이 휴대폰에서도 자동 백업을 이어서 켰어요.')
   await expect(second.locator('#auto-summary')).toContainText('켜짐')
   await button(second, '닫기').click()
   await go(second, '운동')
@@ -205,7 +208,7 @@ test('the app keeps working and retries when the server is unavailable', async (
   assert.equal(await page.evaluate(() => localStorage.getItem('workout-auto-backup')), null)
   await page.unroute('**/api/vault/*')
   await page.locator('#enable-auto').click()
-  await expect(status(page)).toContainText('자동 백업을 켰어요')
+  await expect(toast(page)).toContainText('자동 백업을 켰어요')
   await button(page, '닫기').click()
 
   ageBackups(61000)
@@ -377,7 +380,7 @@ test('turning off can keep or delete the server backups', async () => {
   await findWithKey(page, key)
   await page.locator('#restore-versions button').click()
   await button(page, '교체하기').click()
-  await expect(status(page)).toContainText('자동 백업을 이어서 켰어요')
+  await expect(toast(page)).toContainText('자동 백업을 이어서 켰어요')
   await button(page, '설정').click()
   await button(page, '끄기').click()
   await page.route('**/api/vault/*', (route) => route.abort())
@@ -387,7 +390,7 @@ test('turning off can keep or delete the server backups', async () => {
   assert.notEqual(await page.evaluate(() => localStorage.getItem('workout-auto-backup')), null)
   await page.unroute('**/api/vault/*')
   await button(page, '끄고 서버 백업도 지우기').click()
-  await expect(status(page)).toContainText('모두 지웠어요')
+  await expect(toast(page)).toContainText('모두 지웠어요')
   assert.equal((await readRows()).length, before)
   assert.equal(await page.evaluate(() => localStorage.getItem('workout-auto-backup')), null)
 })

@@ -148,6 +148,29 @@ button.quiet {
   flex: 1;
 }
 
+.toast {
+  position: fixed;
+  z-index: 3;
+  inset-inline: 0;
+  inset-block-end: calc(var(--nav-space) + 0.75rem);
+  margin-inline: auto;
+  inline-size: fit-content;
+  max-inline-size: min(30rem, 90vw);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.toast:not(:empty) {
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  background: var(--accent);
+  color: white;
+  text-align: center;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 16%);
+}
+#backup-toast {
+  inset-block-end: max(1rem, env(safe-area-inset-bottom));
+}
+
 .bottom-nav {
   position: fixed;
   z-index: 1;

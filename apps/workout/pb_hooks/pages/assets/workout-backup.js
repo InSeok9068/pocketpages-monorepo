@@ -1,4 +1,6 @@
+import { exercises, targetMax } from './workout-exercises.js'
 import { readAll, replaceAll } from './workout-store.js'
+import { showToast } from './workout-toast.js'
 
 /** 백업 형식 버전 */
 export const backupVersion = 1
@@ -14,7 +16,6 @@ const fileInput = document.querySelector('#import-file')
 const cancelImport = document.querySelector('#cancel-import')
 const confirmImport = document.querySelector('#confirm-import')
 
-let knownExercises = { all: [], timed: [] }
 let pendingBackup = null
 let afterImport = null
 
@@ -26,17 +27,22 @@ function isWithin(value, min, max) {
   return Number.isInteger(value) && value >= min && value <= max
 }
 
+function isRest(value) {
+  return isWithin(value, 0, 600)
+}
+
 function parseRow(row) {
-  requireValid(knownExercises.all.includes(row?.exercise))
-  requireValid(isWithin(row.sets, 1, 20) && isWithin(row.target, 1, 600) && isWithin(row.rest, 0, 600))
+  requireValid(typeof row?.exercise === 'string' && Object.hasOwn(exercises, row.exercise))
+  const exercise = exercises[row.exercise]
+  requireValid(isWithin(row.sets, 1, 20) && isWithin(row.target, 1, targetMax(exercise)) && isRest(row.rest))
   const parsed = { exercise: row.exercise, sets: row.sets, target: row.target, rest: row.rest }
-  for (const [field, max] of [
-    ['transitionRest', 600],
-    ['repSeconds', 60],
-  ]) {
-    if (row[field] == null || (field === 'repSeconds' && knownExercises.timed.includes(row.exercise))) continue
-    requireValid(isWithin(row[field], 0, max))
-    parsed[field] = row[field]
+  if (row.transitionRest != null) {
+    requireValid(isRest(row.transitionRest))
+    parsed.transitionRest = row.transitionRest
+  }
+  if (row.repSeconds != null && exercise.unit !== '초') {
+    requireValid(isWithin(row.repSeconds, 0, 60))
+    parsed.repSeconds = row.repSeconds
   }
   return parsed
 }
@@ -155,10 +161,11 @@ function download(text, name) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60000)
   rememberBackup()
-  status.textContent = '백업 파일을 내려받아요. 휴대폰 밖에도 보관해 주세요.'
+  showToast('백업 파일을 내려받아요. 휴대폰 밖에도 보관해 주세요.')
 }
 
 async function exportData() {
+  status.textContent = ''
   let text
   const now = new Date()
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0'))
@@ -182,9 +189,9 @@ async function exportData() {
   try {
     await navigator.share({ files })
     rememberBackup()
-    status.textContent = '백업 파일을 공유했어요.'
+    showToast('백업 파일을 공유했어요.')
   } catch (error) {
-    if (error.name === 'AbortError') status.textContent = '내보내기를 취소했어요.'
+    if (error.name === 'AbortError') showToast('내보내기를 취소했어요.')
     else download(text, name)
   }
 }
@@ -209,7 +216,7 @@ async function readFile() {
  * 현재 데이터와 비교해 보여 주고 교체할지 묻습니다.
  * @param {{ routines: object[], records: object[] }} backup 검사한 백업
  * @param {string} source 백업의 출처
- * @param {() => Promise<string>} [onApplied] 교체한 뒤 실행하고 덧붙일 안내를 돌려주는 함수
+ * @param {() => Promise<{ message?: string, error?: string }>} [onApplied] 교체 후 추가 안내나 오류를 반환하는 함수
  * @returns {Promise<void>}
  */
 export async function offerBackup(backup, source, onApplied) {
@@ -239,20 +246,23 @@ async function applyImport(onImported) {
     return
   }
   await onImported()
-  const detail = (await onApplied?.()) ?? ''
-  showMenu(`${describeBackup(backup)}를 가져왔어요.${detail}`)
+  const result = await onApplied?.()
+  const message = `${describeBackup(backup)}를 가져왔어요.`
+  if (result?.error) showMenu(`${message} ${result.error}`)
+  else {
+    showMenu()
+    showToast(result?.message ? `${message} ${result.message}` : message)
+  }
   importButton.focus()
 }
 
 /**
  * 백업 창의 내보내기와 가져오기를 연결합니다.
- * @param {string[]} exerciseIds 가져올 수 있는 운동 id
- * @param {string[]} timedExerciseIds 유지 시간으로 하는 운동 id
+
  * @param {() => Promise<void>} onImported 데이터를 교체한 뒤 실행할 함수
  * @returns {void}
  */
-export function setupBackup(exerciseIds, timedExerciseIds, onImported) {
-  knownExercises = { all: exerciseIds, timed: timedExerciseIds }
+export function setupBackup(onImported) {
   document.querySelector('#open-backup').addEventListener('click', () => {
     showMenu()
     dialog.showModal()
@@ -262,7 +272,8 @@ export function setupBackup(exerciseIds, timedExerciseIds, onImported) {
   importButton.addEventListener('click', () => fileInput.click())
   fileInput.addEventListener('change', () => readFile())
   cancelImport.addEventListener('click', () => {
-    showMenu('가져오기를 취소했어요.')
+    showMenu()
+    showToast('가져오기를 취소했어요.')
     importButton.focus()
   })
   confirmImport.addEventListener('click', () => applyImport(onImported))
