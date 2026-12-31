@@ -4,6 +4,7 @@ import { showToast } from './workout-toast.js'
 const form = document.querySelector('#routine-form')
 const editor = document.querySelector('#editor')
 const editorTitle = document.querySelector('#editor-title')
+const duplicateButton = document.querySelector('#duplicate-routine')
 const nameInput = document.querySelector('#routine-name')
 const checkOnlyInput = document.querySelector('#check-only')
 const exerciseSettings = document.querySelector('#routine-exercises')
@@ -233,6 +234,7 @@ export function leaveEditor() {
 export function showEditor(entry) {
   editingEntry = entry
   const editing = entry?.id !== undefined
+  duplicateButton.hidden = !editing
   editorTitle.textContent = editing ? '루틴 수정' : '루틴 만들기'
   saveButton.textContent = editing ? '변경 저장' : '루틴 등록'
   nameInput.value = entry?.name ?? ''
@@ -252,6 +254,23 @@ export function showEditor(entry) {
   watchBack()
   editorTitle.focus()
 }
+
+duplicateButton.addEventListener('click', () => {
+  const changed = readForm() !== openedForm
+  const suffix = ' (복사본)'
+  const name = nameInput.value.trim() || editingEntry.name
+  // 현재 편집한 값은 유지하고 원본의 id와 정렬 순서만 넘기지 않습니다.
+  editingEntry = { rows: editingEntry.rows }
+  duplicateButton.hidden = true
+  editorTitle.textContent = '루틴 복제'
+  saveButton.textContent = '루틴 등록'
+  saveStatus.textContent = ''
+  nameInput.value = name.slice(0, nameInput.maxLength - suffix.length).trimEnd() + suffix
+  nameInput.setCustomValidity('')
+  if (!changed) openedForm = readForm()
+  nameInput.focus()
+  nameInput.select()
+})
 
 cancelButton.addEventListener('click', leaveEditor)
 leaveDialog.addEventListener('close', () => {
@@ -297,6 +316,7 @@ form.addEventListener('submit', async (event) => {
         repSeconds: elements.namedItem('repSeconds').valueAsNumber,
       }))
   saveButton.disabled = true
+  duplicateButton.disabled = true
   cancelButton.disabled = true
   try {
     await saveEntry({ ...editingEntry, name, rows, checkOnly })
@@ -305,6 +325,7 @@ form.addEventListener('submit', async (event) => {
     saveStatus.textContent = '이 브라우저에 루틴을 저장할 수 없어요.'
   } finally {
     saveButton.disabled = false
+    duplicateButton.disabled = false
     cancelButton.disabled = false
   }
 })

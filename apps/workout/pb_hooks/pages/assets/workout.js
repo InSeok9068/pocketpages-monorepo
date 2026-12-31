@@ -4,7 +4,14 @@ import { canLeaveEditor, hideEditor, leaveEditor, setupEditor, showEditor } from
 import { describeRoutineDuration } from './workout-exercises.js'
 import { setupPresets } from './workout-presets.js'
 import { openRecords, refreshRecords, updateTodayMarks } from './workout-records.js'
-import { requestSessionClose, setupSession, startSession, stopSession } from './workout-session.js'
+import {
+  discardSession,
+  readSession,
+  requestSessionClose,
+  setupSession,
+  startSession,
+  stopSession,
+} from './workout-session.js'
 import {
   addRecord,
   deleteRoutine,
@@ -17,9 +24,13 @@ import { showToast } from './workout-toast.js'
 
 const training = document.querySelector('#training')
 const trainingList = document.querySelector('#training-list')
+const unfinished = document.querySelector('#unfinished-session')
 const manualButton = document.querySelector('#open-manual-record')
 const manualDialog = document.querySelector('#manual-record-dialog')
 const manualForm = manualDialog.querySelector('form')
+const manualDate = document.querySelector('#manual-date')
+const manualToday = document.querySelector('#manual-today')
+const manualYesterday = document.querySelector('#manual-yesterday')
 const manualChoices = document.querySelector('#manual-routines')
 const manualError = document.querySelector('#manual-record-error')
 const manualSave = manualForm.querySelector('[type="submit"]')
@@ -93,6 +104,35 @@ async function saveEntry(entry) {
   showToast('이 브라우저에 루틴을 저장했어요.')
 }
 
+function showUnfinishedSession() {
+  const saved = readSession(savedRoutines)
+  unfinished.hidden = !saved
+  if (!saved) return
+  document.querySelector('#unfinished-name').textContent = saved.entry.name
+  const phase = { demo: '준비', set: '운동', rest: '휴식' }[saved.phase]
+  document.querySelector('#unfinished-step').textContent =
+    `운동 ${saved.exerciseIndex + 1}/${saved.entry.rows.length} · ${saved.set}세트 · ${phase} 중 중단`
+}
+
+function openSession(entry, saved) {
+  enterView()
+  training.hidden = true
+  navigation.hidden = true
+  unfinished.hidden = true
+  startSession(entry, saved)
+}
+
+document.querySelector('#resume-session').addEventListener('click', () => {
+  const saved = readSession(savedRoutines)
+  if (saved) openSession(saved.entry, saved)
+  else unfinished.hidden = true
+})
+document.querySelector('#discard-session').addEventListener('click', () => {
+  discardSession()
+  unfinished.hidden = true
+  showToast('중단된 운동을 종료했어요.')
+})
+
 function todayMark(id) {
   const mark = document.createElement('strong')
   mark.className = 'today-mark'
@@ -102,9 +142,31 @@ function todayMark(id) {
   return mark
 }
 
-manualButton.addEventListener('click', () => {
-  manualChoices.replaceChildren()
+function localDateValue(date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function updateManualDate(shortcut) {
+  const now = new Date()
+  const today = localDateValue(now)
+  const yesterday = localDateValue(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+  manualDate.max = today
+  if (shortcut === manualToday) manualDate.value = today
+  if (shortcut === manualYesterday) manualDate.value = yesterday
+  manualToday.setAttribute('aria-pressed', manualDate.value === today)
+  manualYesterday.setAttribute('aria-pressed', manualDate.value === yesterday)
+  manualChoices.toggleAttribute('data-not-today', manualDate.value !== today)
   manualError.textContent = ''
+}
+
+manualToday.addEventListener('click', () => updateManualDate(manualToday))
+manualYesterday.addEventListener('click', () => updateManualDate(manualYesterday))
+manualDate.addEventListener('input', () => updateManualDate())
+manualButton.addEventListener('click', () => {
+  updateManualDate(manualToday)
+  manualChoices.replaceChildren()
   manualSave.disabled = true
   for (const entry of savedRoutines) {
     if (entry.checkOnly) continue
@@ -136,18 +198,28 @@ manualForm.addEventListener('submit', async (event) => {
   const id = Number(new FormData(manualForm).get('routine'))
   const entry = savedRoutines.find((item) => item.id === id && !item.checkOnly)
   if (!entry || manualCancel.disabled) return
+  const now = new Date()
+  const today = localDateValue(now)
+  manualDate.max = today
+  if (!manualDate.reportValidity()) return
+  // 날짜만 지정한 기록은 현지 정오를 기준으로 저장합니다.
+  const completed = manualDate.value === today ? now : new Date(`${manualDate.value}T12:00:00`)
+  if (completed > now || localDateValue(completed) !== manualDate.value) {
+    manualError.textContent = '오늘 또는 이전 날짜를 선택하세요.'
+    return
+  }
   manualCancel.disabled = true
-  manualChoices.inert = true
-  await recordQuickWorkout(entry, manualSave)
-  manualChoices.inert = false
+  manualForm.inert = true
+  await recordQuickWorkout(entry, manualSave, completed.getTime())
+  manualForm.inert = false
   manualCancel.disabled = false
 })
 
-async function recordQuickWorkout(entry, button) {
+async function recordQuickWorkout(entry, button, completedAt) {
   if (button.hasAttribute('aria-disabled')) return
   button.setAttribute('aria-disabled', 'true')
   try {
-    await addRecord(entry, null)
+    await addRecord(entry, null, completedAt)
     if (button === manualSave) manualDialog.close()
     trainingStatus.textContent = ''
     showToast(`${entry.name} 완료를 기록했어요.`)
@@ -224,12 +296,8 @@ function renderRoutines(container, editing) {
     button.addEventListener('click', () => {
       if (editing) openEditor(entry)
       else if (entry.checkOnly) recordQuickWorkout(entry, button)
-      else {
-        enterView()
-        training.hidden = true
-        navigation.hidden = true
-        startSession(entry)
-      }
+      else if (unfinished.hidden || window.confirm('새로 시작하면 중단된 운동은 사라져요. 새로 시작할까요?'))
+        openSession(entry)
     })
     actions.append(button)
     if (editing) {
@@ -269,6 +337,7 @@ function renderRoutines(container, editing) {
 }
 
 function refreshRoutines() {
+  showUnfinishedSession()
   manualButton.hidden = !savedRoutines.some((entry) => !entry.checkOnly)
   renderRoutines(routineList, true)
   updateMoveButtons()
@@ -352,6 +421,7 @@ setupSession(
 )
 setupPresets(openEditor)
 setupBackup(async () => {
+  discardSession()
   savedRoutines = await listRoutines()
   refreshRoutines()
   await refreshRecords()

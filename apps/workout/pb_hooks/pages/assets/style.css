@@ -75,6 +75,16 @@ label {
 .workout:has(#editor:not([hidden])) {
   padding-block-end: 0;
 }
+.editor-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+}
+#duplicate-routine {
+  margin-block-start: -0.375rem;
+  margin-inline-end: -0.25rem;
+}
+.editor-heading h1,
 .workout > section > h1 {
   margin-block-end: 0.75rem;
   font-size: 1.625rem;
@@ -707,6 +717,27 @@ select:user-invalid,
   min-block-size: 48px;
   cursor: pointer;
 }
+.manual-date {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-start: 1rem;
+}
+.manual-date button {
+  padding-inline: 0.75rem;
+}
+.manual-date button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+#manual-date {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  border: 1px solid #868e96;
+}
+#manual-routines[data-not-today] .today-mark {
+  display: none;
+}
 #manual-routines label {
   display: flex;
   align-items: center;
@@ -932,7 +963,11 @@ html:has(:is(#session, #editor):not([hidden])) {
   margin-inline-end: auto;
   font-size: 0.875rem;
 }
-.session-top :is(#voice-toggle, #speech-toggle) {
+#end-session {
+  padding-inline: 0.5rem;
+  margin-inline-end: -0.25rem;
+}
+.session-top :is(#voice-toggle, #speech-toggle, #skip-exercise) {
   display: grid;
   place-items: center;
   margin-inline: 0;
@@ -1004,19 +1039,50 @@ html:has(:is(#session, #editor):not([hidden])) {
 #voice-toggle[aria-pressed='false'] .voice-on {
   display: none;
 }
+#unfinished-session {
+  padding: 1rem;
+  margin-block-end: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+#unfinished-session .actions {
+  margin-block-start: 0.75rem;
+}
+#unfinished-session button {
+  padding-inline: 0.625rem;
+}
 .session-bar {
-  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#session-bar {
+  flex: 1;
+  min-inline-size: 0;
   block-size: 0.375rem;
-  margin-block-start: 0.25rem;
+  appearance: none;
+  border: 0;
   border-radius: 1rem;
   background: var(--fill);
-  overflow: hidden;
+  overflow: clip;
 }
-.session-bar span {
-  display: block;
-  block-size: 100%;
-  border-radius: inherit;
+#session-bar::-webkit-progress-bar {
+  background: transparent;
+}
+#session-bar::-webkit-progress-value {
   background: var(--accent);
+  transition: var(--fill-transition, none);
+}
+#session-bar::-moz-progress-bar {
+  background: var(--accent);
+}
+#session-summary {
+  font-size: 1.125rem;
+  font-weight: 700;
 }
 .session-body {
   display: flex;
@@ -1260,8 +1326,8 @@ button.timer-toggle:not(:disabled):hover {
   .ring-value {
     transition: stroke-dashoffset 0.2s linear;
   }
-  .session-bar span {
-    transition: inline-size 0.3s ease-out;
+  #session-bar {
+    --fill-transition: inline-size 0.3s ease-out;
   }
 }
 .demo[data-playback] .joint {

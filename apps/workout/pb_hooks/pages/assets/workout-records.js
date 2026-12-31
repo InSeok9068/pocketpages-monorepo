@@ -12,6 +12,7 @@ const records = document.querySelector('#records')
 const calendar = document.querySelector('#calendar')
 const calendarTitle = document.querySelector('#calendar-title')
 const calendarCount = document.querySelector('#calendar-count')
+const calendarElapsed = document.querySelector('#calendar-elapsed')
 const calendarDays = document.querySelector('#calendar-days')
 const previousMonthButton = document.querySelector('#previous-month')
 const nextMonthButton = document.querySelector('#next-month')
@@ -45,14 +46,22 @@ function createRecordItem(entry) {
   const item = document.createElement('li')
   const name = document.createElement('strong')
   name.textContent = entry.name
-  const time = document.createElement('time')
-  time.dateTime = entry.date
-  time.textContent = date.toLocaleTimeString('ko-KR', { timeStyle: 'short' })
   const meta = document.createElement('div')
   meta.className = 'record-meta'
-  meta.append(time)
-  if (entry.elapsedSeconds !== null) meta.append(` · 실제 소요 시간 ${formatElapsedDuration(entry.elapsedSeconds)}`)
-  const fullTime = date.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+  const dateOnly =
+    entry.elapsedSeconds === null && entry.rows?.length && date.toDateString() !== new Date().toDateString()
+  if (dateOnly) {
+    meta.textContent = '직접 기록'
+  } else {
+    const time = document.createElement('time')
+    time.dateTime = entry.date
+    time.textContent = date.toLocaleTimeString('ko-KR', { timeStyle: 'short' })
+    meta.append(time)
+    if (entry.elapsedSeconds !== null) meta.append(` · 실제 소요 시간 ${formatElapsedDuration(entry.elapsedSeconds)}`)
+  }
+  const fullTime = dateOnly
+    ? date.toLocaleDateString('ko-KR', { dateStyle: 'medium' })
+    : date.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
   const remove = document.createElement('button')
   remove.type = 'button'
   remove.className = 'remove quiet'
@@ -109,6 +118,9 @@ function renderMonth() {
   const completedDays = new Set(monthEntries.map(({ date }) => new Date(date).getDate()))
   calendarTitle.textContent = first.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long' })
   calendarCount.textContent = `${completedDays.size}일 · ${monthEntries.length}회 완료`
+  const measured = monthEntries.filter((entry) => entry.elapsedSeconds !== null)
+  const total = measured.reduce((sum, entry) => sum + entry.elapsedSeconds, 0)
+  calendarElapsed.textContent = measured.length ? `측정 시간 합계 ${formatElapsedDuration(total)}` : ''
   previousMonthButton.setAttribute('aria-disabled', !recordEntries.some(({ date }) => new Date(date) < first))
   nextMonthButton.setAttribute('aria-disabled', monthOffset === 0)
   calendarDays.replaceChildren()
@@ -175,6 +187,22 @@ function renderRecords(entries) {
 
 function localMonday(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7))
+}
+
+/**
+ * 방금 저장한 운동을 포함한 이번 주 운동 일수를 계산합니다.
+ * @param {number} completedAt 완료 시각(ms)
+ * @returns {number} 운동 일수
+ */
+export function activeDaysAtCompletion(completedAt) {
+  const today = new Date(completedAt)
+  const monday = localMonday(today)
+  const days = new Set([today.toDateString()])
+  for (const entry of recordEntries) {
+    const date = new Date(entry.date)
+    if (date >= monday && date <= today) days.add(date.toDateString())
+  }
+  return days.size
 }
 
 function renderWeek(entries) {
@@ -252,6 +280,7 @@ export async function refreshRecords(reload = true) {
   try {
     if (!loaded) {
       recordEntries = await listRecords()
+      recordEntries.sort((a, b) => Date.parse(a.date) - Date.parse(b.date))
       loaded = true
     }
     if (!records.hidden) renderMonth()

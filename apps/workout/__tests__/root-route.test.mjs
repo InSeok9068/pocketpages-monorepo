@@ -381,6 +381,67 @@ test('manual completion keeps routine details without inventing elapsed time, in
   }
 })
 
+test('manual dates use local days, reject future dates and sort backdated records', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ timezoneId: 'Asia/Seoul', viewport: { width: 320, height: 640 } })
+    const now = new Date('2026-12-04T00:05:12+09:00')
+    await page.clock.setFixedTime(now)
+    await page.goto(`${service.baseUrl}/#library`)
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    await button('새 루틴 만들기').click()
+    await page.getByLabel('루틴 이름').fill('홈트')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await button('루틴 등록').click()
+    const nav = page.getByRole('navigation', { name: '주 메뉴' })
+    await nav.getByRole('link', { name: '운동' }).click()
+    const dialog = page.locator('#manual-record-dialog')
+    const date = dialog.getByLabel('운동 날짜')
+    const save = dialog.getByRole('button', { name: '완료 기록' })
+    const mark = dialog.locator('.today-mark')
+    for (const day of ['04', '02', '03']) {
+      await button('직접 기록').click()
+      await expect(date).toHaveValue('2026-12-04')
+      await expect(date).toHaveAttribute('max', '2026-12-04')
+      await dialog.getByRole('radio').check()
+      if (day === '02') {
+        await expect(mark).toBeVisible()
+        await date.fill('2026-12-05')
+        await save.click()
+        await expect(dialog).toBeVisible()
+        assert.equal((await readRecords(page)).length, 1)
+        await date.fill('2026-12-02')
+        await expect(mark).toBeHidden()
+      } else if (day === '03') {
+        await button('어제').click()
+        await expect(date).toHaveValue('2026-12-03')
+        await expect(mark).toBeHidden()
+        await button('오늘').click()
+        await expect(mark).toBeVisible()
+        await button('어제').click()
+      }
+      await save.click()
+      await expect(dialog).toBeHidden()
+    }
+    const records = await readRecords(page)
+    assert.equal(records[0].date, now.toISOString())
+    assert.deepEqual(
+      records.map((entry) => entry.elapsedSeconds),
+      [null, null, null]
+    )
+    await nav.getByRole('link', { name: '기록' }).click()
+    await expect(page.locator('#record-list h2')).toHaveText([
+      '오늘 · 12월 4일 금요일',
+      '어제 · 12월 3일 목요일',
+      '12월 2일 수요일',
+    ])
+    await expect(page.locator('#record-list time')).toHaveCount(1)
+    await expect(page.locator('#calendar-elapsed')).toBeEmpty()
+  } finally {
+    await browser.close()
+  }
+})
+
 test('weekly progress follows records and mistaken records can be deleted', async () => {
   const browser = await chromium.launch()
   try {
@@ -663,7 +724,7 @@ test('spoken Korean commands control only the active workout or rest timer', asy
     await speech.tap()
     await expect(intro).toBeHidden()
     await page.reload()
-    await button('루틴 시작').tap()
+    await button('이어하기').tap()
     await expect(speech).toHaveAttribute('aria-pressed', 'false')
     assert.equal(await page.evaluate(() => globalThis.speechEngine), undefined)
   } finally {
@@ -1147,6 +1208,7 @@ test('selecting a calendar day shows what was done that day', async () => {
           elapsedSeconds: null,
           date: new Date(2026, 11, 3, 10, 0).toISOString(),
         },
+        { id: 5, name: 'B 루틴', rows, elapsedSeconds: 45, date: new Date(2026, 10, 29, 9, 0).toISOString() },
       ],
     }
     await page.getByRole('button', { name: '백업' }).click()
@@ -1158,6 +1220,8 @@ test('selecting a calendar day shows what was done that day', async () => {
 
     const items = page.locator('#record-list li')
     const details = page.locator('#record-list dl')
+    const total = page.locator('#calendar-elapsed')
+    await expect(total).toHaveText('측정 시간 합계 2분 5초')
     const day = (number) => page.getByRole('button', { name: `${number}일 운동 완료`, exact: true })
     const clearSelection = page.getByRole('button', { name: '선택 해제' })
     await expect(items).toHaveCount(3)
@@ -1197,7 +1261,12 @@ test('selecting a calendar day shows what was done that day', async () => {
     await page.getByRole('button', { name: '이전 달' }).click()
     await expect(clearSelection).toBeHidden()
     await expect(day(30)).toHaveAttribute('aria-pressed', 'false')
-    await expect(items).toHaveCount(1)
+    await expect(items).toHaveCount(2)
+    await expect(total).toHaveText('측정 시간 합계 2분 15초')
+    await day(30).click()
+    await expect(total).toHaveText('측정 시간 합계 2분 15초')
+    await page.getByRole('button', { name: '다음 달' }).click()
+    await expect(total).toHaveText('측정 시간 합계 2분 5초')
   } finally {
     await browser.close()
   }
@@ -1407,6 +1476,7 @@ test('voice guidance follows the phase cues and remembers being turned off', asy
     assert.equal(await played(), 3)
 
     await page.reload()
+    await page.getByRole('button', { name: '기록 없이 종료' }).click()
     await page.getByRole('button', { name: '루틴 시작' }).click()
     await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await toggle.click()
@@ -1860,6 +1930,50 @@ test('exercises inside a routine can be reordered and saved', async () => {
     await reorder.click()
     await page.getByRole('button', { name: '변경 저장' }).click()
     await expect(page.locator('select[name="exercise"]').last()).toBeFocused()
+  } finally {
+    await browser.close()
+  }
+})
+
+test('duplicating a routine creates an independent draft and preserves check-only mode', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true })
+    await page.goto(`${service.baseUrl}/#library`)
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const edit = (name) => page.getByRole('article', { name, exact: true }).getByRole('button', { name: '수정' })
+    const names = page.locator('#routine-list h2')
+    const name = page.getByLabel('루틴 이름')
+    await button('새 루틴 만들기').click()
+    await expect(button('루틴 복제')).toBeHidden()
+    await name.fill('아침')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await button('루틴 등록').click()
+    await edit('아침').click()
+    await button('루틴 복제').click()
+    await expect(name).toHaveValue('아침 (복사본)')
+    await button('취소').click()
+    await expect(names).toHaveText(['아침'])
+    await edit('아침').click()
+    await page.locator('.exercise summary').click()
+    await page.getByLabel('세트', { exact: true }).fill('5')
+    await button('루틴 복제').click()
+    await name.fill('저녁')
+    await button('루틴 등록').click()
+    await expect(names).toHaveText(['아침', '저녁'])
+    await page.reload()
+    await edit('저녁').click()
+    await expect(page.locator('.exercise summary')).toContainText('5세트')
+    await page.getByLabel('체크만 하기').check()
+    await button('변경 저장').click()
+    await edit('저녁').click()
+    await button('루틴 복제').click()
+    await expect(page.getByLabel('체크만 하기')).toBeChecked()
+    await button('루틴 등록').click()
+    await expect(names).toHaveText(['아침', '저녁', '저녁 (복사본)'])
+    await edit('아침').click()
+    await expect(page.locator('.exercise summary')).toContainText('3세트')
+    await expect(page.getByLabel('체크만 하기')).not.toBeChecked()
   } finally {
     await browser.close()
   }
@@ -2584,6 +2698,130 @@ test('workouts longer than an hour show hours in the elapsed time', async () => 
     await expect(page.locator('#record-list li')).toContainText('실제 소요 시간 1시간 1분 21초')
     const [record] = await readRecords(page)
     assert.equal(record.elapsedSeconds, 3681)
+  } finally {
+    await browser.close()
+  }
+})
+
+test('skipping an exercise preserves only completed sets across resume and never edits the routine', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true })
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const skip = async () => {
+      await button('이 운동 건너뛰기').click()
+      await button('건너뛰기').click()
+    }
+    await page.goto(`${service.baseUrl}/#library`)
+    await button('새 루틴 만들기').click()
+    await page.getByLabel('루틴 이름').fill('두 운동')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await button('운동 추가').click()
+    await page.locator('select[name="exercise"]').last().selectOption('plank')
+    await button('루틴 등록').click()
+    await page.getByRole('navigation').getByRole('link', { name: '운동' }).click()
+    await button('루틴 시작').click()
+    await button('운동 시작').click()
+    await button('이 운동 건너뛰기').click()
+    await expect(page.getByRole('dialog')).toContainText('스쿼트')
+    await expect(page.locator('#session')).toHaveAttribute('data-paused', '')
+    await button('계속하기').click()
+    await expect(page.locator('#session')).not.toHaveAttribute('data-paused')
+    await button('세트 완료').click()
+    await expect(page.locator('#session')).toHaveAttribute('data-phase', 'rest')
+    await skip()
+    await expect(page.locator('#phase-title')).toHaveText('플랭크 시범')
+    await page.reload()
+    await button('이어하기').click()
+    await skip()
+    await expect(page.locator('#session-summary')).toHaveText('운동 1개 · 총 1세트')
+    await expect(page.locator('#session-week')).toBeVisible()
+    const [record] = await readRecords(page)
+    assert.deepEqual(
+      record.rows.map(({ exercise, sets }) => [exercise, sets]),
+      [['squat', 1]]
+    )
+    await button('운동 목록으로').click()
+    await button('루틴 시작').click()
+    await expect(page.locator('#session-progress')).toContainText('세트 1/3')
+    await skip()
+    await expect(page.locator('#phase-title')).toHaveText('플랭크 시범')
+    await skip()
+    await expect(page.locator('#session')).toBeHidden()
+    await expect(page.locator('#toast')).toContainText('기록하지 않았어요')
+    await page.reload()
+    await expect(button('루틴 시작')).toBeVisible()
+    await expect(button('이어하기')).toBeHidden()
+    assert.equal((await readRecords(page)).length, 1)
+  } finally {
+    await browser.close()
+  }
+})
+
+test('interrupted workouts resume paused across phases and finish with one measured summary', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 692 }, isMobile: true, hasTouch: true })
+    const now = new Date(2026, 11, 3, 12).getTime()
+    await page.clock.install({ time: now })
+    await page.clock.pauseAt(now + 60000)
+    await page.goto(`${service.baseUrl}/#library`)
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    await button('새 루틴 만들기').click()
+    await page.getByLabel('루틴 이름').fill('점심 운동')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await page.getByLabel('세트', { exact: true }).fill('2')
+    await page.getByLabel('횟수', { exact: true }).fill('2')
+    await page.locator('input[name="rest"]').fill('5')
+    await button('루틴 등록').click()
+    await page.getByRole('navigation').getByRole('link', { name: '운동' }).click()
+    await button('직접 기록').click()
+    await button('어제').click()
+    await page.getByRole('radio').check()
+    await button('완료 기록').click()
+    await expect(page.locator('#week-count')).toHaveText('1일 · 1회 완료')
+    const bar = page.getByRole('progressbar', { name: '전체 운동 진행률' })
+    const resume = async (phase, remaining, percent) => {
+      await page.reload()
+      await expect(page.locator('#unfinished-name')).toHaveText('점심 운동')
+      await page.clock.fastForward(60000)
+      await button('이어하기').click()
+      await expect(page.locator('#session')).toHaveAttribute('data-phase', phase)
+      await expect(page.locator('#session')).toHaveAttribute('data-paused', '')
+      await expect(page.locator('#session-clock')).toHaveText(remaining)
+      await expect(bar).toHaveAttribute('value', String(percent))
+      await button('계속').click()
+    }
+    await button('루틴 시작').click()
+    await page.clock.runFor(3000)
+    await resume('demo', '0:07', 0)
+    await page.clock.runFor(10000)
+    await resume('set', '0:03', 25)
+    await page.clock.runFor(5000)
+    await resume('rest', '0:03', 50)
+    await expect(page.locator('#session-percent')).toHaveText('1세트 남음 · 50%')
+    await page.clock.runFor(9000)
+    await expect(bar).toHaveAttribute('value', '100')
+    await expect(page.locator('#session-summary')).toHaveText('운동 1개 · 총 2세트')
+    await expect(page.locator('#session-elapsed')).toHaveText('실제 소요 시간 27초')
+    await expect(page.locator('#session-week')).toHaveText('이번 주 2일째 운동했어요.')
+    await page.reload()
+    await expect(page.locator('#week-count')).toHaveText('2일 · 2회 완료')
+    await expect(button('이어하기')).toBeHidden()
+    await button('루틴 시작').click()
+    await page.reload()
+    await button('기록 없이 종료').click()
+    await page.reload()
+    await expect(button('루틴 시작')).toBeVisible()
+    await expect(button('이어하기')).toBeHidden()
+    await button('루틴 시작').click()
+    await page.reload()
+    await expect(button('이어하기')).toBeVisible()
+    await page.clock.fastForward(12 * 60 * 60 * 1000)
+    await page.reload()
+    await expect(button('루틴 시작')).toBeVisible()
+    await expect(button('이어하기')).toBeHidden()
+    assert.equal((await readRecords(page)).length, 2)
   } finally {
     await browser.close()
   }

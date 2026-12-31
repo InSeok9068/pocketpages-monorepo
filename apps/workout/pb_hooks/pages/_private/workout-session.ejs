@@ -47,10 +47,24 @@
       </svg>
     </button>
     <button
+      id="skip-exercise"
+      class="quiet"
+      type="button"
+      aria-label="이 운동 건너뛰기"
+      title="이 운동 건너뛰기">
+      <svg
+        class="nav-icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true">
+        <path d="M5 5l11 7-11 7zM19 5v14" />
+      </svg>
+    </button>
+    <button
       id="end-session"
       class="quiet"
       type="button">
-      운동 종료
+      <span class="visually-hidden">운동</span>
+      종료
     </button>
   </header>
   <div
@@ -83,11 +97,15 @@
     id="speech-status"
     class="visually-hidden"
     role="status"></p>
-  <div
-    id="session-bar"
-    class="session-bar"
-    aria-hidden="true">
-    <span></span>
+  <div class="session-bar">
+    <progress
+      id="session-bar"
+      aria-label="전체 운동 진행률"
+      value="0"
+      max="100"></progress>
+    <span
+      id="session-percent"
+      aria-hidden="true"></span>
   </div>
   <div class="session-body">
     <div
@@ -100,7 +118,14 @@
       tabindex="-1"></h1>
     <p id="phase-instruction"></p>
     <p
+      id="session-summary"
+      hidden></p>
+    <p
       id="session-elapsed"
+      hidden></p>
+    <p
+      id="session-week"
+      class="muted"
       hidden></p>
     <dl
       id="phase-tips"

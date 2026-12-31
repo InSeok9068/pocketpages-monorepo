@@ -15,8 +15,10 @@ import {
   getSetSideSeconds,
   prepSeconds,
 } from './workout-exercises.js'
+import { activeDaysAtCompletion } from './workout-records.js'
 import { setSpeechControlVisible, setupSpeech } from './workout-speech.js'
 import { addRecord } from './workout-store.js'
+import { showToast } from './workout-toast.js'
 const actionDelay = 400
 const session = document.querySelector('#session')
 const progress = document.querySelector('#session-progress')
@@ -34,7 +36,10 @@ const timerBox = document.querySelector('#session-timer')
 const timerToggle = document.querySelector('#timer-toggle')
 const timerToggleLabel = timerToggle.firstElementChild
 const ring = document.querySelector('#session-ring')
-const sessionBar = document.querySelector('#session-bar span')
+const sessionBar = document.querySelector('#session-bar')
+const percentLabel = document.querySelector('#session-percent')
+const summary = document.querySelector('#session-summary')
+const weekLabel = document.querySelector('#session-week')
 const nextPreview = document.querySelector('#session-next')
 const playbackButton = document.querySelector('#demo-playback')
 const pauseButton = document.querySelector('#pause-timer')
@@ -42,6 +47,10 @@ const action = document.querySelector('#phase-action')
 const endButton = document.querySelector('#end-session')
 const voiceButton = document.querySelector('#voice-toggle')
 const endDialog = document.querySelector('#end-session-dialog')
+const skipButton = document.querySelector('#skip-exercise')
+const dialogTitle = document.querySelector('#end-session-title')
+const dialogDescription = document.querySelector('#end-session-description')
+const confirmButton = endDialog.querySelector('[value="end"]')
 
 let routine = []
 let activeRoutine = null
@@ -60,6 +69,97 @@ let onClose = null
 let onSaved = null
 let onSaveError = null
 
+const checkpointKey = 'workout-session-v1'
+let restoring = null
+let lastSavedAt = 0
+let totalSets = 0
+let doneSets = 0
+let completedSets = []
+
+/** 중단된 운동을 지웁니다. */
+export function discardSession() {
+  try {
+    localStorage.removeItem(checkpointKey)
+  } catch {
+    // 저장소가 차단돼도 운동은 진행할 수 있습니다.
+  }
+}
+
+/**
+ * 저장 당시와 운동 구성이 같은 경우에만 이어합니다.
+ * @param {object[]} routines 현재 루틴 목록
+ * @returns {object|null} 이어할 단계와 루틴
+ */
+export function readSession(routines) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(checkpointKey))
+    if (!saved) return null
+    const entry = routines.find((item) => item.id === saved.id && !item.checkOnly)
+    const row = entry?.rows[saved.exerciseIndex]
+    const age = Date.now() - saved.savedAt
+    if (
+      row
+      && Number.isInteger(saved.exerciseIndex)
+      && JSON.stringify(entry.rows) === saved.rows
+      && (saved.completedSets === undefined
+        || (Array.isArray(saved.completedSets)
+          && saved.completedSets.length === saved.exerciseIndex
+          && saved.completedSets.every(
+            (count, index) => Number.isInteger(count) && count >= 0 && count <= entry.rows[index].sets
+          )))
+      && Number.isInteger(saved.set)
+      && saved.set >= 1
+      && saved.set <= row.sets
+      && ['demo', 'set', 'rest'].includes(saved.phase)
+      && (saved.phase !== 'rest' || saved.exerciseIndex > 0 || saved.set > 1)
+      && Number.isFinite(saved.elapsed)
+      && saved.elapsed >= 0
+      && Number.isFinite(saved.remaining)
+      && saved.remaining >= 0
+      && age >= 0
+      && age < 12 * 60 * 60 * 1000
+    )
+      return { ...saved, entry }
+  } catch {
+    // 이전 버전의 손상된 상태는 복구하지 않습니다.
+  }
+  discardSession()
+  return null
+}
+
+function saveSession() {
+  if (session.hidden || !activeRoutine || session.dataset.phase === 'complete') return
+  const now = Date.now()
+  lastSavedAt = now
+  try {
+    localStorage.setItem(
+      checkpointKey,
+      JSON.stringify({
+        id: activeRoutine.id,
+        rows: JSON.stringify(routine),
+        exerciseIndex,
+        completedSets,
+        set,
+        phase: session.dataset.phase,
+        playback: Boolean(demo.dataset.playback),
+        savedAt: now,
+        elapsed: now - startedAt,
+        remaining: pausedMs ?? (timer === null ? 0 : Math.max(0, deadline - now)),
+      })
+    )
+  } catch {
+    // 운동 기록은 별도의 IndexedDB에 저장합니다.
+  }
+}
+
+function updateProgress(fraction = 0) {
+  const percent = doneSets === totalSets ? 100 : Math.min(99, Math.floor(((doneSets + fraction) / totalSets) * 100))
+  const text = doneSets === totalSets ? '100%' : `${totalSets - doneSets}세트 남음 · ${percent}%`
+  if (percentLabel.textContent === text) return
+  sessionBar.value = percent
+  percentLabel.textContent = text
+}
+
 function showNextPreview() {
   const next = routine[exerciseIndex + 1]
   nextPreview.textContent = next
@@ -71,9 +171,13 @@ function showNextPreview() {
 function showPhase(phase, heading, detail, label, callback, exerciseId) {
   resetTimer()
   session.dataset.phase = phase
-  const totalSets = routine.reduce((total, row) => total + row.sets, 0)
-  const doneSets = routine.slice(0, exerciseIndex).reduce((total, row) => total + row.sets, 0) + set - 1
-  sessionBar.style.inlineSize = `${(doneSets / totalSets) * 100}%`
+  skipButton.hidden = phase === 'complete' || (phase === 'rest' && set === 1)
+  const previousSets = completedSets.reduce((sum, count) => sum + count, 0)
+  doneSets = previousSets + set - 1
+  totalSets = routine.slice(exerciseIndex).reduce((sum, row) => sum + row.sets, previousSets)
+  updateProgress()
+  summary.hidden = phase !== 'complete'
+  weekLabel.hidden = true
   nextPreview.hidden = true
   title.textContent = heading
   instruction.textContent = detail
@@ -113,7 +217,9 @@ function countdown(seconds, done, onTick) {
   timerToggle.hidden = session.dataset.phase === 'demo'
   pauseButton.hidden = false
   tick = () => {
-    const remainingMs = Math.max(0, deadline - Date.now())
+    const remainingMs = pausedMs ?? Math.max(0, deadline - Date.now())
+    if (session.dataset.phase === 'set') updateProgress(1 - remainingMs / (seconds * 1000))
+    if (remainingMs > 0 && Date.now() - lastSavedAt >= 10000) saveSession()
     const remaining = Math.ceil(remainingMs / 1000)
     ring.style.strokeDashoffset = 100 - remainingMs / seconds / 10
     const text = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`
@@ -121,11 +227,18 @@ function countdown(seconds, done, onTick) {
     if (remaining === 0) done()
     else onTick?.(seconds - remaining)
   }
-  runTimer()
+  if (restoring) {
+    pausedMs = Math.max(1, Math.min(restoring.remaining, seconds * 1000))
+    showPaused(true)
+    tick()
+  } else {
+    runTimer()
+  }
 }
 
 function runTimer() {
   timer = setInterval(tick, 200)
+  saveSession()
   tick()
 }
 
@@ -153,6 +266,7 @@ function pauseTimer() {
   pausedMs = Math.max(0, deadline - Date.now())
   stopVoice()
   showPaused(true)
+  saveSession()
   return true
 }
 
@@ -176,8 +290,15 @@ function showDemo() {
     row.exercise
   )
   showNextPreview()
-  countdown(prepSeconds, showSet)
-  playCue('demo', row.exercise)
+  if (restoring?.playback) {
+    demo.dataset.playback = 'paused'
+    playbackButton.textContent = '시범 이어서 재생'
+    instruction.textContent = `${exercise.cue} 준비되면 운동 시작을 눌러 주세요.`
+    saveSession()
+  } else {
+    countdown(prepSeconds, showSet)
+    if (!restoring) playCue('demo', row.exercise)
+  }
 }
 
 function showSet() {
@@ -198,7 +319,7 @@ function showSet() {
       : `목표 ${goal} · 1회당 ${pace}초`
   showPhase('set', exercise.name, detail, '세트 완료', finishSet)
   showNextPreview()
-  playCue('start')
+  if (!restoring) playCue('start')
   if (timed || pace) {
     const sideSeconds = getSetSideSeconds(row)
     repProgress.hidden = timed && !exercise.sided
@@ -207,7 +328,7 @@ function showSet() {
       const currentSide = Math.floor(elapsed / sideSeconds)
       if (currentSide !== side) {
         side = currentSide
-        playCue('switch')
+        if (!restoring) playCue('switch')
       }
       const label = exercise.sided ? ['첫 번째 쪽', '반대쪽'][side] : '진행 박자'
       const rep = Math.floor((elapsed % sideSeconds) / pace) + 1
@@ -219,36 +340,68 @@ function showSet() {
     repProgress.dataset.goal = ''
     repProgress.toggleAttribute('data-sided', sides === 2)
     repProgress.textContent = goal
+    saveSession()
   }
 }
 
 function finishSet() {
   const row = routine[exerciseIndex]
   const nextExercise = set === row.sets
-  if (nextExercise) {
-    exerciseIndex += 1
-    set = 1
-  } else {
+  if (!nextExercise) {
     set += 1
+    showRest()
+    return
   }
+  advanceExercise(row.sets)
+}
 
+function advanceExercise(count) {
+  const skipped = count < routine[exerciseIndex].sets
+  completedSets.push(count)
+  exerciseIndex += 1
+  set = 1
   if (exerciseIndex === routine.length) {
+    const rows = routine.map((row, index) => ({ ...row, sets: completedSets[index] })).filter((row) => row.sets > 0)
+    if (!rows.length) {
+      closeSession()
+      showToast('완료한 세트가 없어 기록하지 않았어요.')
+      return
+    }
     const completedAt = Date.now()
     const elapsedSeconds = Math.max(0, Math.floor((completedAt - startedAt) / 1000))
     elapsedLabel.textContent = `실제 소요 시간 ${formatElapsedDuration(elapsedSeconds)}`
     endButton.hidden = true
     setSpeechControlVisible(false)
-    showPhase('complete', '루틴 완료', '오늘 정한 운동을 모두 마쳤어요.', '운동 목록으로', closeSession)
+    discardSession()
+    const partial = routine.some((row, index) => row.sets !== completedSets[index])
+    showPhase('complete', partial ? '운동 완료' : '루틴 완료', activeRoutine.name, '운동 목록으로', closeSession)
+    summary.textContent = `운동 ${rows.length}개 · 총 ${totalSets}세트`
     playCue('complete')
     allowScreenSleep()
-    addRecord(activeRoutine, elapsedSeconds, completedAt).then(onSaved, () => {
-      if (nextAction === closeSession && !session.hidden)
-        instruction.textContent = '운동을 마쳤지만 기록을 저장하지 못했어요.'
-      onSaveError()
-    })
+    addRecord({ ...activeRoutine, rows }, elapsedSeconds, completedAt).then(
+      () => {
+        if (nextAction === closeSession && !session.hidden) {
+          weekLabel.textContent = `이번 주 ${activeDaysAtCompletion(completedAt)}일째 운동했어요.`
+          weekLabel.hidden = false
+        }
+        onSaved()
+      },
+      () => {
+        if (nextAction === closeSession && !session.hidden)
+          instruction.textContent = '운동을 마쳤지만 기록을 저장하지 못했어요.'
+        onSaveError()
+      }
+    )
     return
   }
 
+  if (skipped) showDemo()
+  else showRest()
+}
+
+function showRest() {
+  const nextExercise = set === 1
+  const row = routine[nextExercise ? exerciseIndex - 1 : exerciseIndex]
   const advance = nextExercise ? showDemo : showSet
   const rest = nextExercise ? (row.transitionRest ?? row.rest) : row.rest
   if (rest === 0) {
@@ -265,10 +418,12 @@ function finishSet() {
     advance
   )
   countdown(rest, advance)
-  playCue('rest')
+  if (!restoring) playCue('rest')
 }
 
 function closeSession() {
+  activeRoutine = null
+  discardSession()
   onClose()
 }
 
@@ -279,6 +434,23 @@ export function requestSessionClose() {
     closeSession()
     return
   }
+  askToEnd(false)
+}
+
+function askToEnd(skip) {
+  const row = routine[exerciseIndex]
+  dialogTitle.textContent = skip ? `${exercises[row.exercise].name} 건너뛸까요?` : '운동을 끝낼까요?'
+  if (!skip) dialogDescription.textContent = '지금 끝내면 이번 운동은 기록되지 않아요.'
+  else if (exerciseIndex === routine.length - 1) {
+    dialogDescription.textContent = doneSets
+      ? `마지막 운동이에요. 완료한 ${doneSets}세트만 기록하고 끝내요.`
+      : '완료한 세트가 없어 기록 없이 운동을 끝내요.'
+  } else {
+    const next = exercises[routine[exerciseIndex + 1].exercise].name
+    dialogDescription.textContent = `${set > 1 ? `완료한 ${set - 1}세트는 남겨요. ` : ''}남은 ${row.sets - set + 1}세트를 건너뛰고 ${next} 운동으로 넘어가요.`
+  }
+  confirmButton.value = skip ? 'skip' : 'end'
+  confirmButton.textContent = skip ? '건너뛰기' : '끝내기'
   endDialog.returnValue = ''
   pausedByDialog = pauseTimer() || pausedByDialog
   endDialog.showModal()
@@ -294,22 +466,28 @@ function watchBack() {
 }
 
 /**
- * 루틴을 시범부터 진행합니다. 사용자 클릭 안에서 호출합니다.
+ * 루틴을 시작하거나 저장된 단계에서 일시정지 상태로 복원합니다.
  * @param {object} entry 진행할 루틴
+ * @param {object} [saved] 중단된 운동 상태
  * @returns {void}
  */
-export function startSession(entry) {
-  startedAt = Date.now()
+export function startSession(entry, saved) {
+  restoring = saved
+  startedAt = Date.now() - (saved?.elapsed ?? 0)
   routine = entry.rows
   activeRoutine = entry
-  exerciseIndex = 0
-  set = 1
+  exerciseIndex = saved?.exerciseIndex ?? 0
+  completedSets = saved?.completedSets ?? routine.slice(0, exerciseIndex).map((row) => row.sets)
+  set = saved?.set ?? 1
   session.hidden = false
   endButton.hidden = false
   setSpeechControlVisible(true)
   voiceButton.hidden = !startDevice(routine.map((row) => row.exercise))
   watchBack()
-  showDemo()
+  if (saved?.phase === 'set') showSet()
+  else if (saved?.phase === 'rest') showRest()
+  else showDemo()
+  restoring = null
 }
 
 /**
@@ -334,6 +512,10 @@ export function stopSession() {
  * @returns {void}
  */
 export function setupSession(handleClose, handleSaved, handleSaveError) {
+  window.addEventListener('pagehide', saveSession)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) saveSession()
+  })
   onClose = handleClose
   onSaved = handleSaved
   onSaveError = handleSaveError
@@ -347,6 +529,7 @@ export function setupSession(handleClose, handleSaved, handleSaveError) {
     const pause = demo.dataset.playback === 'playing'
     demo.dataset.playback = pause ? 'paused' : 'playing'
     playbackButton.textContent = pause ? '시범 이어서 재생' : '시범 일시정지'
+    saveSession()
   })
   function performPhaseAction() {
     if (session.hidden || endDialog.open || action.hasAttribute('aria-disabled')) return
@@ -367,6 +550,7 @@ export function setupSession(handleClose, handleSaved, handleSaveError) {
       else resumeTimer()
     }
   })
+  skipButton.addEventListener('click', () => askToEnd(true))
   endButton.addEventListener('click', requestSessionClose)
   voiceButton.setAttribute('aria-pressed', isVoiceOn())
   voiceButton.addEventListener('click', () => {
@@ -380,6 +564,10 @@ export function setupSession(handleClose, handleSaved, handleSaveError) {
       return
     }
     watchBack()
+    if (endDialog.returnValue === 'skip') {
+      advanceExercise(set - 1)
+      return
+    }
     if (pausedByDialog) resumeTimer()
     pausedByDialog = false
   })
