@@ -121,6 +121,40 @@ test('PIN을 다섯 번 틀리면 맞는 PIN도 잠시 막는다', async () => {
   assert.match((await user.post('/xapi/auth/sign-out', {})).headers.get('location'), /^\/sign-in/)
 })
 
+test('두 기기의 PIN 실패를 합산하고 5회마다 최대 15분까지 막으며 성공하면 초기화한다', async () => {
+  const email = 'shared-lockout@example.com'
+  const phone = await service.signUp(email)
+  await setPin(phone, '1234')
+  await phone.post('/api/app-lock/lock', {})
+  const pc = createBrowser(service.baseUrl)
+  await pc.post('/xapi/auth/sign-in', { email, password: 'deario-test-password' })
+  const records = 'collections/user_settings/records'
+  const filter = encodeURIComponent(`user_id = '${phone.id}'`)
+  const { items } = await service.admin('GET', `${records}?filter=${filter}`)
+  const path = `${records}/${items[0].id}`
+  let failures = 0
+  for (const [seconds, label] of [
+    [30, '30초'],
+    [60, '1분'],
+    [300, '5분'],
+    [900, '15분'],
+    [900, '15분'],
+  ]) {
+    for (let i = 0; i < 4; i++) assert.match(flash(await unlock(phone, '0000')), /올바르지 않습니다/)
+    const start = Date.now()
+    assert.ok(flash(await unlock(pc, '0000')).includes(label + ' 후 다시'))
+    assert.match(flash(await unlock(phone, '1234')), /후 다시/)
+    failures += 5
+    const settings = await service.admin('GET', path)
+    assert.equal(settings.app_lock_failures, failures)
+    const expiry = Date.parse(settings.app_lock_until) - seconds * 1000
+    assert.ok(expiry >= start && expiry <= Date.now())
+    await service.admin('PATCH', path, { app_lock_until: '' })
+  }
+  assert.equal((await unlock(phone, '1234')).headers.get('location'), '/')
+  assert.equal((await service.admin('GET', path)).app_lock_failures, 0)
+})
+
 test('설정은 기본값을 보여 주고 잘못된 값을 거절한다', async () => {
   const user = await service.signUp('settings@example.com')
   const read = async () => load(await (await user.get('/settings')).text())

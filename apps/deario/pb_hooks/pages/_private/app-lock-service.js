@@ -3,8 +3,8 @@ const { loadSettings } = require('./settings-data')
 
 const COOKIE_NAME = 'deario_unlock'
 const UNLOCK_SECONDS = 60 * 60 * 24 * 30
-const MAX_FAILURES = 5
-const LOCKOUT_SECONDS = 30
+const FAILURES_PER_STEP = 5
+const LOCKOUT_SECONDS = [30, 60, 300, 900]
 
 /**
  * 잠금 해제 쿠키를 서명할 키를 만듭니다. PIN이나 비밀번호를 바꾸면 이전 쿠키가 무효가 됩니다.
@@ -67,7 +67,18 @@ function isPinFormat(pin) {
 }
 
 /**
- * PIN을 확인하고 연속 실패를 기록합니다. 5번 틀리면 30초 동안 막습니다.
+ * PIN 재시도까지 남은 시간을 안내합니다.
+ * @param {number} seconds 남은 초
+ * @returns {string} 대기 안내
+ */
+function lockoutMessage(seconds) {
+  const minutes = Math.floor(seconds / 60)
+  const time = [minutes ? minutes + '분' : '', seconds % 60 ? (seconds % 60) + '초' : ''].join(' ').trim()
+  return 'PIN을 여러 번 틀렸습니다. ' + time + ' 후 다시 시도해주세요.'
+}
+
+/**
+ * PIN을 확인하고 연속 실패 5회마다 대기 시간을 늘립니다.
  * @param {any} txApp PocketBase 트랜잭션
  * @param {any} settings 사용자 설정 Record
  * @param {string} pin 입력한 PIN
@@ -76,7 +87,7 @@ function isPinFormat(pin) {
 function checkPin(txApp, settings, pin) {
   const lockedUntil = Date.parse(String(settings.get('app_lock_until')).replace(' ', 'T'))
   const remaining = Math.ceil((lockedUntil - Date.now()) / 1000)
-  if (remaining > 0) return 'PIN을 여러 번 틀렸습니다. ' + remaining + '초 후 다시 시도해주세요.'
+  if (remaining > 0) return lockoutMessage(remaining)
 
   if (settings.getRaw('app_lock_pin').validate(pin)) {
     settings.set('app_lock_failures', 0)
@@ -86,13 +97,16 @@ function checkPin(txApp, settings, pin) {
   }
 
   const failures = Number(settings.get('app_lock_failures')) + 1
-  const isLockout = failures >= MAX_FAILURES
-  settings.set('app_lock_failures', isLockout ? 0 : failures)
-  if (isLockout) {
-    settings.set('app_lock_until', dateutil.toDbDateTime(new Date(Date.now() + LOCKOUT_SECONDS * 1000)))
+  settings.set('app_lock_failures', failures)
+  let message = 'PIN이 올바르지 않습니다.'
+  if (failures % FAILURES_PER_STEP === 0) {
+    const step = Math.min(failures / FAILURES_PER_STEP, LOCKOUT_SECONDS.length)
+    const seconds = LOCKOUT_SECONDS[step - 1]
+    settings.set('app_lock_until', dateutil.toDbDateTime(new Date(Date.now() + seconds * 1000)))
+    message = lockoutMessage(seconds)
   }
   txApp.save(settings)
-  return 'PIN이 올바르지 않습니다.'
+  return message
 }
 
 /**
