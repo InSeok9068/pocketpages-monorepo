@@ -5,31 +5,54 @@ const nativePopover = typeof intro.showPopover === 'function'
 const status = document.querySelector('#speech-status')
 
 const preferenceKey = 'workout-speech'
-const listeningMessage = '듣는 중 · 정지 / 시작 / 다음 · 음성이 브라우저 서비스로 전송될 수 있어요.'
-const commands = new Map([
-  ['정지', '정지'],
-  ['점지', '정지'],
-  ['정지해', '정지'],
-  ['일시정지', '정지'],
-  ['일시 정지', '정지'],
-  ['멈춰', '정지'],
-  ['멈춰 줘', '정지'],
-  ['멈춰줘', '정지'],
-  ['멈춤', '정지'],
-  ['시작', '시작'],
-  ['시잠', '시작'],
-  ['시잔', '시작'],
-  ['시작해', '시작'],
-  ['다시 시작', '시작'],
-  ['재개', '시작'],
-  ['계속', '시작'],
-  ['계속해', '시작'],
-  ['계속 해', '시작'],
-  ['계속하기', '시작'],
-  ['다음', '다음'],
-  ['다움', '다음'],
-  ['다음 단계', '다음'],
-])
+const listeningMessage = '듣는 중 · 정지 / 시작 / 이전 / 다음 · 음성이 브라우저 서비스로 전송될 수 있어요.'
+const commands = new Map()
+const phrases = {
+  정지: [
+    '정지해',
+    '정지해 줘',
+    '정지요',
+    '중지',
+    '일시 정지',
+    '일시 정지해',
+    '멈춰',
+    '멈춰 줘',
+    '멈춤',
+    '잠깐 멈춰',
+    '점지',
+    '일시 점지',
+  ],
+  시작: [
+    '시작해',
+    '시작해 줘',
+    '시작요',
+    '다시 시작',
+    '다시 시작해',
+    '재시작',
+    '재개',
+    '계속',
+    '계속해',
+    '계속하기',
+    '계속해 줘',
+    '시잠',
+    '시잔',
+    '다시 시잠',
+    '다시 시잔',
+  ],
+  이전: ['이전으로', '이전으로 가', '이전 단계', '이전 단계로', '이전 단계로 가', '뒤로', '돌아가'],
+  다음: ['다음으로', '다음으로 가', '다음 단계', '다음 단계로', '다음 단계로 가', '넘어가', '다움', '다움 단계'],
+}
+
+function commandKey(phrase) {
+  return phrase
+    .normalize()
+    .replace(/\s+/g, '')
+    .replace(/[,.!?…、。！？]+$/, '')
+}
+
+for (const [command, aliases] of Object.entries(phrases)) {
+  for (const phrase of [command, ...aliases]) commands.set(commandKey(phrase), command)
+}
 const errorMessages = {
   'not-allowed': '음성 제어를 쓰려면 마이크를 허용해 주세요.',
   'service-not-allowed': '이 브라우저에서 음성 인식 서비스를 사용할 수 없어요.',
@@ -126,20 +149,14 @@ function startListening() {
     for (let index = event.resultIndex; index < event.results.length; index += 1) {
       const result = event.results[index]
       if (!result.isFinal) continue
-      const phrase = result[0].transcript
-        .normalize()
-        .trim()
-        .replace(/[,.!?…、。！？]+$/, '')
-        .trimEnd()
-        .replace(/\s+/g, ' ')
-      const matchedCommand = commands.get(phrase)
+      const matchedCommand = commands.get(commandKey(result[0].transcript))
 
       if (matchedCommand) {
         if (status.textContent !== listeningMessage) status.textContent = listeningMessage
         onCommand(matchedCommand)
         if (recognition !== current) return
       } else {
-        const message = '듣는 중 · 정지, 시작 또는 다음만 말해 주세요.'
+        const message = '듣는 중 · 정지, 시작, 이전 또는 다음만 말해 주세요.'
         if (status.textContent !== message) status.textContent = message
       }
     }
@@ -179,7 +196,7 @@ export function setSpeechControlVisible(visible) {
 
 /**
  * 마이크 버튼과 음성 명령을 연결합니다.
- * @param {(command: '정지' | '시작' | '다음') => void} handleCommand 인식된 운동 명령
+ * @param {(command: '정지' | '시작' | '이전' | '다음') => void} handleCommand 인식된 운동 명령
  */
 export function setupSpeech(handleCommand) {
   onCommand = handleCommand

@@ -82,16 +82,20 @@
       재개
     </p>
     <p>
+      <strong>이전</strong>
+      직전 단계 다시 시작
+    </p>
+    <p>
       <strong>다음</strong>
-      아래 버튼 실행
+      다음 단계로 이동
     </p>
     <p class="muted">브라우저가 음성을 처리해요.</p>
   </div>
   <p
     id="speech-help"
     class="visually-hidden">
-    켜 두면 운동을 시작할 때 말을 듣습니다. 정지와 시작으로 타이머를 제어하고, 다음으로 다음 단계에 갈 수 있어요. 음성이
-    브라우저 서비스로 전송될 수 있어요.
+    켜 두면 운동을 시작할 때 말을 듣습니다. 정지와 시작으로 타이머를 제어하고, 이전과 다음으로 단계를 이동할 수 있어요.
+    음성이 브라우저 서비스로 전송될 수 있어요.
   </p>
   <p
     id="speech-status"
@@ -198,6 +202,12 @@
       id="session-next"
       hidden></p>
     <div class="actions">
+      <button
+        id="previous-phase"
+        type="button"
+        hidden>
+        이전
+      </button>
       <button
         id="pause-timer"
         type="button"

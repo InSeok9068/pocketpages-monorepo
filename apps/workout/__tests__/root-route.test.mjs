@@ -593,7 +593,12 @@ test('spoken Korean commands control only the active workout or rest timer', asy
     const before = await layout()
     await speech.tap()
     await expect(intro).toBeVisible()
-    await expect(intro.locator('p:not(.muted)')).toHaveText(['정지 일시정지', '시작 재개', '다음 아래 버튼 실행'])
+    await expect(intro.locator('p:not(.muted)')).toHaveText([
+      '정지 일시정지',
+      '시작 재개',
+      '이전 직전 단계 다시 시작',
+      '다음 다음 단계로 이동',
+    ])
     await expect(speech).toHaveAttribute('aria-expanded', 'true')
     assert.deepEqual(await layout(), before)
     const box = await intro.boundingBox()
@@ -605,7 +610,7 @@ test('spoken Korean commands control only the active workout or rest timer', asy
     await expect(intro).toBeHidden()
     await expect(speech).toHaveAttribute('aria-expanded', 'false')
     assert.equal(await page.evaluate(() => localStorage.getItem('workout-speech')), 'on')
-    await expect(status).toContainText('듣는 중 · 정지 / 시작 / 다음')
+    await expect(status).toContainText('듣는 중 · 정지 / 시작 / 이전 / 다음')
     await expect(status).toHaveClass('visually-hidden')
     await expect(speech).toHaveAttribute('aria-pressed', 'true')
     await expect(speech).toHaveAttribute('data-listening', '')
@@ -630,14 +635,44 @@ test('spoken Korean commands control only the active workout or rest timer', asy
     await expect(clock).toHaveText(pausedDemo)
     await say('계속')
     await expect(session).not.toHaveAttribute('data-paused')
+    for (const [pause, resume] of [
+      ['잠깐 멈춰', '계속 해 줘'],
+      ['일 시 점 지', '다시 시잠'],
+      ['정 지 해줘!', '다시 시잔'],
+      ['중지', '다 시 시 작 해'],
+    ]) {
+      await say(pause)
+      await expect(session).toHaveAttribute('data-paused', '')
+      await say('다시 시작하지 마')
+      await expect(session).toHaveAttribute('data-paused', '')
+      await say(resume)
+      await expect(session).not.toHaveAttribute('data-paused')
+    }
     await say('다음에')
+    await say('다음으로 가면 안 돼')
     await say('다운')
     await expect(session).toHaveAttribute('data-phase', 'demo')
+    await expect(button('운동 시작')).toBeEnabled()
+    for (const [next, previous] of [
+      ['다 음', '이 전'],
+      ['다음으로 가', '이전 단계로 가'],
+      ['다 움 단 계.', '돌아가'],
+      ['넘어가', '뒤로'],
+    ]) {
+      await expect(button('운동 시작')).toBeEnabled()
+      await say(next)
+      await expect(button('이전')).toBeEnabled()
+      await say('이전에 했던 운동')
+      await say('뒤로 가지 마')
+      await expect(session).toHaveAttribute('data-phase', 'set')
+      await say(previous)
+      await expect(session).toHaveAttribute('data-phase', 'demo')
+    }
     await expect(button('운동 시작')).toBeEnabled()
     await say('  다움.  ')
     await expect(session).toHaveAttribute('data-phase', 'set')
     await say('정지할까')
-    await expect(status).toContainText('정지, 시작 또는 다음만 말해 주세요')
+    await expect(status).toContainText('정지, 시작, 이전 또는 다음만 말해 주세요')
     await say('정지', false)
     await say('전지')
     await expect(session).not.toHaveAttribute('data-paused')
@@ -698,6 +733,17 @@ test('spoken Korean commands control only the active workout or rest timer', asy
     await expect(button('휴식 건너뛰기')).toBeEnabled()
     await say('다음 단계')
     await expect(session).toHaveAttribute('data-phase', 'set')
+    await expect(button('이전')).toBeEnabled()
+    await say('이전')
+    await expect(session).toHaveAttribute('data-phase', 'rest')
+    await expect(button('이전')).toBeEnabled()
+    await say('이전 단계')
+    await expect(page.locator('#session-progress')).toContainText('세트 1/2')
+    await expect(button('세트 완료')).toBeEnabled()
+    await say('다음')
+    await expect(button('휴식 건너뛰기')).toBeEnabled()
+    await say('다음')
+    await expect(page.locator('#session-progress')).toContainText('세트 2/2')
     await expect(button('세트 완료')).toBeEnabled()
     await say('다음')
     await expect(session).toHaveAttribute('data-phase', 'complete')
@@ -2755,6 +2801,61 @@ test('workouts longer than an hour show hours in the elapsed time', async () => 
   }
 })
 
+test('previous retraces real phases, skipping zero rests and undoing completed sets', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true })
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const previous = button('이전')
+    const title = page.locator('#phase-title')
+    await page.goto(`${service.baseUrl}/#library`)
+    await button('새 루틴 만들기').click()
+    await page.getByLabel('루틴 이름').fill('단계 돌아가기')
+    await page.locator('select[name="exercise"]').selectOption('squat')
+    await page.getByLabel('세트', { exact: true }).fill('2')
+    await page.locator('input[name="rest"]').fill('0')
+    await page.getByLabel('다음 운동 전 휴식(초)', { exact: true }).fill('30')
+    await button('운동 추가').click()
+    await page.locator('select[name="exercise"]').last().selectOption('plank')
+    await page.getByLabel('세트', { exact: true }).last().fill('1')
+    await button('루틴 등록').click()
+    await page.getByRole('navigation').getByRole('link', { name: '운동' }).click()
+    await button('루틴 시작').click()
+    await expect(previous).toBeHidden()
+    await button('운동 시작').click()
+    await button('세트 완료').click()
+    await previous.click()
+    await expect(page.locator('#session-progress')).toContainText('세트 1/2')
+    await previous.click()
+    await expect(title).toHaveText('스쿼트 시범')
+    await expect(previous).toBeHidden()
+    await button('운동 시작').click()
+    await button('세트 완료').click()
+    await button('세트 완료').click()
+    await button('휴식 건너뛰기').click()
+    await expect(title).toHaveText('플랭크 시범')
+    await previous.click()
+    await expect(title).toHaveText('다음 운동 전 휴식')
+    await expect(page.locator('#session-clock')).toHaveText('0:30')
+    await previous.click()
+    await expect(page.locator('#session-progress')).toContainText('세트 2/2')
+    await button('세트 완료').click()
+    await button('휴식 건너뛰기').click()
+    await button('운동 시작').click()
+    await button('세트 완료').click()
+    await expect(previous).toBeHidden()
+    await expect(page.locator('#session-week')).toBeVisible()
+    const records = await readRecords(page)
+    assert.equal(records.length, 1)
+    assert.deepEqual(
+      records[0].rows.map((row) => row.sets),
+      [2, 1]
+    )
+  } finally {
+    await browser.close()
+  }
+})
+
 test('skipping an exercise preserves only completed sets across resume and never edits the routine', async () => {
   const browser = await chromium.launch()
   try {
@@ -2785,6 +2886,9 @@ test('skipping an exercise preserves only completed sets across resume and never
     await expect(page.locator('#phase-title')).toHaveText('플랭크 시범')
     await page.reload()
     await button('이어하기').click()
+    await button('이전').click()
+    await expect(page.locator('#phase-title')).toHaveText('세트 사이 휴식')
+    await skip()
     await skip()
     await expect(page.locator('#session-summary')).toHaveText('운동 1개 · 총 1세트')
     await expect(page.locator('#session-week')).toBeVisible()

@@ -45,6 +45,7 @@ const nextPreview = document.querySelector('#session-next')
 const playbackButton = document.querySelector('#demo-playback')
 const pauseButton = document.querySelector('#pause-timer')
 const action = document.querySelector('#phase-action')
+const previousButton = document.querySelector('#previous-phase')
 const endButton = document.querySelector('#end-session')
 const voiceButton = document.querySelector('#voice-toggle')
 const endDialog = document.querySelector('#end-session-dialog')
@@ -76,6 +77,8 @@ let lastSavedAt = 0
 let totalSets = 0
 let doneSets = 0
 let completedSets = []
+// 같은 세트 수라도 시범, 휴식, 운동 중 어느 단계에서 건너뛰었는지는 다를 수 있습니다.
+let skippedFrom = []
 
 /** 중단된 운동을 지웁니다. */
 export function discardSession() {
@@ -140,6 +143,7 @@ function saveSession() {
         rows: JSON.stringify(routine),
         exerciseIndex,
         completedSets,
+        skippedFrom,
         set,
         phase: session.dataset.phase,
         playback: Boolean(demo.dataset.playback),
@@ -172,6 +176,7 @@ function showNextPreview() {
 function showPhase(phase, heading, detail, label, callback, exerciseId) {
   resetTimer()
   session.dataset.phase = phase
+  previousButton.hidden = phase === 'complete' || (phase === 'demo' && exerciseIndex === 0)
   skipButton.hidden = phase === 'complete' || (phase === 'rest' && set === 1)
   const previousSets = completedSets.reduce((sum, count) => sum + count, 0)
   doneSets = previousSets + set - 1
@@ -207,7 +212,11 @@ function showPhase(phase, heading, detail, label, callback, exerciseId) {
   nextAction = callback
   action.setAttribute('aria-disabled', 'true')
   clearTimeout(actionTimer)
-  actionTimer = setTimeout(() => action.removeAttribute('aria-disabled'), actionDelay)
+  previousButton.disabled = true
+  actionTimer = setTimeout(() => {
+    action.removeAttribute('aria-disabled')
+    previousButton.disabled = false
+  }, actionDelay)
   title.focus()
   title.parentElement.scrollTop = 0
 }
@@ -345,6 +354,34 @@ function showSet() {
   }
 }
 
+function previousPhase() {
+  if (session.hidden || endDialog.open || previousButton.hidden || previousButton.disabled) return
+  stopVoice()
+  const phase = session.dataset.phase
+  if (phase === 'set') {
+    if (set === 1) return showDemo()
+    if (routine[exerciseIndex].rest > 0) return showRest()
+  }
+  if (set > 1) {
+    set -= 1
+    return showSet()
+  }
+
+  const row = routine[exerciseIndex - 1]
+  const count = completedSets.at(-1)
+  if (phase === 'demo' && count === row.sets && (row.transitionRest ?? row.rest) > 0) return showRest()
+
+  exerciseIndex -= 1
+  completedSets.pop()
+  const skippedPhase = skippedFrom.pop()
+  set = Math.min(count + 1, row.sets)
+  if (count < row.sets) {
+    if (!count && skippedPhase !== 'set') return showDemo()
+    if (count && skippedPhase === 'rest' && row.rest > 0) return showRest()
+  }
+  showSet()
+}
+
 function finishSet() {
   const row = routine[exerciseIndex]
   const nextExercise = set === row.sets
@@ -451,6 +488,7 @@ async function saveCompletion(item, retry) {
 
 function advanceExercise(count) {
   const skipped = count < routine[exerciseIndex].sets
+  skippedFrom.push(skipped ? session.dataset.phase : null)
   completedSets.push(count)
   exerciseIndex += 1
   set = 1
@@ -568,6 +606,7 @@ export function startSession(entry, saved) {
   activeRoutine = entry
   exerciseIndex = saved?.exerciseIndex ?? 0
   completedSets = saved?.completedSets ?? routine.slice(0, exerciseIndex).map((row) => row.sets)
+  skippedFrom = completedSets.map((_, index) => saved?.skippedFrom?.[index] ?? null)
   set = saved?.set ?? 1
   session.hidden = false
   endButton.hidden = false
@@ -631,6 +670,7 @@ export function setupSession(handleClose, handleSaved, handleSaveError) {
     nextAction?.()
   }
   action.addEventListener('click', performPhaseAction)
+  previousButton.addEventListener('click', previousPhase)
   for (const button of [pauseButton, timerToggle]) {
     button.addEventListener('click', () => {
       if (!pauseTimer()) resumeTimer()
@@ -638,7 +678,9 @@ export function setupSession(handleClose, handleSaved, handleSaveError) {
   }
   setupSpeech((command) => {
     if (session.hidden || endDialog.open || session.dataset.phase === 'complete') return
-    if (command === '다음') {
+    if (command === '이전') {
+      previousPhase()
+    } else if (command === '다음') {
       performPhaseAction()
     } else if (!pauseButton.hidden && !timerBox.hidden) {
       if (command === '정지') pauseTimer()

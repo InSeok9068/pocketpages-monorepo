@@ -1241,6 +1241,13 @@ button.timer-toggle:not(:disabled):hover {
   padding-block: 0.75rem max(1rem, env(safe-area-inset-bottom));
   background: #fff;
 }
+#previous-phase:not([hidden]) ~ button,
+#previous-phase {
+  padding-inline: 0.5rem;
+}
+#previous-phase {
+  flex: 0 0 20%;
+}
 #pause-timer {
   min-inline-size: 6rem;
   border-radius: 1rem;
@@ -1248,6 +1255,7 @@ button.timer-toggle:not(:disabled):hover {
 .session[data-paused] .session-timer :is(svg, .clock) {
   opacity: 0.5;
 }
+#previous-phase:disabled,
 #phase-action[aria-disabled='true'] {
   opacity: 1;
 }
