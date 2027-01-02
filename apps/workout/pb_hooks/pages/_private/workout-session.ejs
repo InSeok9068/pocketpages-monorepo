@@ -29,6 +29,7 @@
       class="quiet"
       type="button"
       aria-label="음성 제어"
+      title="길게 눌러 음성 인식 상태 확인"
       aria-describedby="speech-help"
       aria-controls="speech-intro"
       aria-pressed="false"
@@ -90,17 +91,27 @@
       다음 단계로 이동
     </p>
     <p class="muted">브라우저가 음성을 처리해요.</p>
+    <p
+      id="speech-diagnostics"
+      class="muted"
+      hidden></p>
   </div>
   <p
     id="speech-help"
     class="visually-hidden">
     켜 두면 운동을 시작할 때 말을 듣습니다. 정지와 시작으로 타이머를 제어하고, 이전과 다음으로 단계를 이동할 수 있어요.
-    음성이 브라우저 서비스로 전송될 수 있어요.
+    길게 누르면 인식 상태를 확인할 수 있어요. 음성이 브라우저 서비스로 전송될 수 있어요.
   </p>
   <p
     id="speech-status"
     class="visually-hidden"
     role="status"></p>
+  <button
+    id="speech-retry"
+    type="button"
+    hidden>
+    마이크 다시 연결
+  </button>
   <div class="session-bar">
     <progress
       id="session-bar"

@@ -997,6 +997,10 @@ html:has(:is(#session, #editor):not([hidden])) {
   background: var(--fill);
   color: var(--accent);
 }
+#speech-toggle[data-retrying] {
+  outline: 2px dashed currentColor;
+  outline-offset: -4px;
+}
 #speech-toggle[data-listening] {
   background: var(--accent);
   color: #fff;
